@@ -443,7 +443,13 @@ internal sealed class QueueWindow
         prevStyle.SetBorderWidthAll(2);
         var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         prev.AddThemeStyleboxOverride("panel", prevStyle);
-        prev.AddChild(new Label { Text = n > 1 ? $"⠿ {n} steps" : $"⠿ {entry.Skill}: {entry.TargetName}" });
+        var prevLabel = new Label { Text = n > 1 ? $"{n} steps" : $"{entry.Skill}: {entry.TargetName}", CustomMinimumSize = new Vector2(180, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        prevLabel.AddThemeColorOverride("font_color", new Color(1f, 0.95f, 0.8f));
+        prevLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0));
+        prevLabel.AddThemeConstantOverride("outline_size", 4);
+        prevLabel.AddThemeFontSizeOverride("font_size", 18);
+        var themeFont = _rows.GetThemeDefaultFont(); if (themeFont != null) prevLabel.AddThemeFontOverride("font", themeFont);
+        prev.AddChild(prevLabel);
         card.SetDragPreview(prev);
 
         // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
