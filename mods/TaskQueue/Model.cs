@@ -191,6 +191,12 @@ internal sealed class QueueModel
         var copies = src.Select(e => { var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!; c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; return c; }).ToList();
         Entries.InsertRange(Entries.IndexOf(src[^1]) + 1, copies); Touch(); return copies;
     }
+    /// <summary>Insert pasted steps right after the given entry (or at the end). Returns the inserted ones.</summary>
+    public void InsertAfter(QueueEntry? anchor, List<QueueEntry> es)
+    {
+        int at = anchor == null ? Entries.Count : Entries.IndexOf(anchor) + 1; if (at <= 0 && anchor != null) at = Entries.Count;
+        Entries.InsertRange(at, es); Touch();
+    }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
 }

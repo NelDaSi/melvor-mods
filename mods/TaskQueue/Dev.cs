@@ -65,6 +65,8 @@ internal sealed class Dev
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
             case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
             case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
+            case "copy": _window.CopySteps(); return "copied";
+            case "paste": _window.PasteSteps(); return "pasted";
             case "multi": { var ix = arg.Split(' ', 2); var sel = ix[1].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList();
                 if (ix[0] == "up") _model.MoveMany(sel, -1); else if (ix[0] == "down") _model.MoveMany(sel, 1); else if (ix[0] == "dup") _model.Duplicate(sel); else if (ix[0] == "rm") _model.RemoveMany(sel); return "ok"; }
             case "idle": { if (arg == "clear") { _model.Idle = null; _model.Touch(); return "idle cleared"; }

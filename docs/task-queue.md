@@ -48,6 +48,10 @@ If the queue was running when the game closed, it carries on once a character ha
 - **Default HP rule**: adding a combat step when no enabled "HP below %" rule exists also adds one at 40% (visible and removable on the Rules tab).
 - Plus the existing HP / food / item safety rules below. Dev: `cant`, `death-sim`.
 
+## Copy and paste steps
+
+Select steps on the Queue tab and press **Copy**: they go to the clipboard as a `TQ1:` code. **Paste** inserts the clipboard's steps after the last selected step (or at the end), as pending steps, and selects them. The code also works across queues and with a whole-queue share code (only its steps are pasted). Bad or foreign codes are refused with a message.
+
 ## Per-monster loadouts
 
 On the Add tab, the **Loadout (fights)** row picks one of your unlocked combat loadouts for a fight step. When the step's turn comes the queue stops the current action, switches to that loadout, checks the new gear can attack (ammo, runes, spell), and then starts the fight. The step shows "· loadout NAME" in the queue. "keep what I wear" does nothing. If the loadout is locked or gone, the step fails with a note and the queue moves on. Interrupts do not switch loadouts.

@@ -174,6 +174,8 @@ internal sealed class QueueWindow
         SelBtn("▲", () => { _model.MoveMany(_selected, -1); });
         SelBtn("▼", () => { _model.MoveMany(_selected, 1); });
         SelBtn("Duplicate", () => { var c = _model.Duplicate(_selected); _selected.Clear(); foreach (var e in c) _selected.Add(e); Rebuild(); });
+        SelBtn("Copy", CopySteps);
+        SelBtn("Paste", PasteSteps);
         SelBtn("Remove", () => RemoveSelected());
         queuePage.AddChild(sel);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -468,6 +470,24 @@ internal sealed class QueueWindow
     {
         var name = PickedSaved(); if (name == null) return;
         Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'.";
+    }
+
+    public void CopySteps()
+    {
+        var steps = _model.Entries.Where(_selected.Contains).ToList();
+        if (steps.Count == 0) { _msg.Text = "Select the steps to copy first."; return; }
+        DisplayServer.ClipboardSet(SavedQueues.EncodeSteps(steps)); _msg.Text = $"Copied {steps.Count} step(s). Use Paste here or in another queue.";
+    }
+
+    public void PasteSteps()
+    {
+        var f = SavedQueues.Parse(DisplayServer.ClipboardGet(), out var why);
+        if (f == null) { _msg.Text = why; return; }
+        if (f.Entries.Count == 0) { _msg.Text = "The clipboard code has no steps."; return; }
+        var anchor = _model.Entries.LastOrDefault(_selected.Contains);
+        var added = f.Entries; _model.InsertAfter(anchor, added);
+        _selected.Clear(); foreach (var e in added) _selected.Add(e); Rebuild();
+        _msg.Text = $"Pasted {added.Count} step(s){(anchor == null ? " at the end" : " after the selection")}.";
     }
 
     private void CopyCode()

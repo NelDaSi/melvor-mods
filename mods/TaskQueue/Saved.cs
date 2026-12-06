@@ -44,9 +44,19 @@ internal sealed class SavedQueues
         _model.Replace(copy); return true;
     }
 
-    public string ExportCode()
+    public string ExportCode() => Encode(Snapshot());
+
+    /// <summary>Share code of just these steps (fresh state), in the same format as a whole queue.</summary>
+    public static string EncodeSteps(IEnumerable<QueueEntry> steps)
     {
-        var raw = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(Snapshot(), Json));
+        var f = JsonSerializer.Deserialize<QueueFile>(JsonSerializer.Serialize(new QueueFile { Entries = steps.ToList() }))!;
+        foreach (var e in f.Entries) { e.State = EntryState.Pending; e.Note = ""; e.RunBase = 0; e.RunKills = 0; e.RunElapsedMs = 0; }
+        return Encode(f);
+    }
+
+    private static string Encode(QueueFile f)
+    {
+        var raw = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(f, Json));
         using var ms = new MemoryStream();
         using (var gz = new GZipStream(ms, CompressionLevel.SmallestSize, true)) gz.Write(raw);
         return Prefix + Convert.ToBase64String(ms.ToArray());
