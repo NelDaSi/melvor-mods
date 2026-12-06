@@ -477,7 +477,7 @@ internal sealed class QueueWindow
         var gv = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gv.AddThemeConstantOverride("separation", 5);
         foreach (var de in _dragSet)
         {
-            var gr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gr.AddThemeConstantOverride("separation", 6);
+            var gr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gr.AddThemeConstantOverride("separation", 12);
             gr.AddChild(Grip());
             gr.AddChild(new Label { Text = _rowText.TryGetValue(de, out var rt) ? rt : de.TargetName, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0), Modulate = new Color(1f, 0.95f, 0.75f, 0.9f), MouseFilter = Control.MouseFilterEnum.Ignore });
             gv.AddChild(gr);
@@ -721,7 +721,7 @@ internal sealed class QueueWindow
             n++;
             var entry = e;
             var product = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)?.Product?.DisplayName.ToString();
-            var row = new HBoxContainer();
+            var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 12);
             var icon = e.State switch { EntryState.Running => "▶", EntryState.Done => "✔", EntryState.Failed => "✖", EntryState.Skipped => "↷", _ => "•" };
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
