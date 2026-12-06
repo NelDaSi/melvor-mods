@@ -2,6 +2,9 @@ using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Data.Items;
 using GamesByMalcs.Melvor2.Components.ArtisanAction;
 using GamesByMalcs.Melvor2.Components.CraftingAction;
+using GamesByMalcs.Melvor2.Components.Characters;
+using GamesByMalcs.Melvor2.Components.CombatAreas;
+using GamesByMalcs.Melvor2.Entities.Combat;
 using GamesByMalcs.Melvor2.Entities.Cooking;
 using GamesByMalcs.Melvor2.Entities.Firemaking;
 using GamesByMalcs.Melvor2.Entities.Fishing;
@@ -30,13 +33,15 @@ internal sealed class SkillTarget
     public bool Unlocked { get; init; } = true;
     /// <summary>Uses up ingredients, so the game stops the action by itself when they run out.</summary>
     public bool Consumes { get; init; }
+    /// <summary>A fighting target: offers the "kill N" rule, and has no skill level to watch.</summary>
+    public bool IsCombat { get; init; }
     public string Key => $"{Skill}/{Id}";
 }
 
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
 internal static class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Combat" };
 
     public static Action<string>? Log;
 
@@ -82,6 +87,23 @@ internal static class Skills
     }
 
     private static Item? FirstItem(System.Collections.Generic.IEnumerable<ItemQuantity> q) => q.FirstOrDefault()?.Item;
+
+    // ---- combat kill counter: one subscription to the player's enemy-killed event, removed on mod shutdown
+    public static int KillCount;
+    private static EnemyComponent? _killSource;
+    private static EventHandler<EnemyKilledEventArgs>? _killHandler;
+    private static void HookKills(CombatEntity ce)
+    {
+        if (ReferenceEquals(_killSource, ce.Enemy)) return;
+        UnhookKills();
+        _killHandler = (_, _) => KillCount++;
+        _killSource = ce.Enemy; ce.Enemy.Killed += _killHandler;
+    }
+    public static void UnhookKills()
+    {
+        if (_killSource != null && _killHandler != null) _killSource.Killed -= _killHandler;
+        _killSource = null; _killHandler = null;
+    }
 
     public static List<SkillTarget> All(Game g)
     {
@@ -161,6 +183,36 @@ internal static class Skills
                     Unlocked = th.Action.CanThieveRecipe(active) && rec.ShowInMilestones,
                 });
             }
+
+        var cb = ents.OfType<CombatEntity>().FirstOrDefault();
+        if (cb != null)
+        {
+            HookKills(cb);
+            foreach (var active in cb.Areas.ActiveAreas.Values)
+            {
+                bool areaOpen = active.UnlockRequirements.AreMet;
+                if (active.Area is CombatArea area)
+                    foreach (var enemy in area.Enemies)
+                    {
+                        var en = enemy;
+                        list.Add(new SkillTarget
+                        {
+                            Skill = "Combat", Id = $"{area.LocalId}/{en.LocalId}", Name = $"{en.DisplayName} ({area.DisplayName})", IsCombat = true, Consumes = true,
+                            Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
+                            Start = () => StartAction(cb.Action, () => cb.Areas.SelectEnemy(area, en)),
+                            IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen && en.Requirements.AreMet,
+                        });
+                    }
+                else if (active.Area is Dungeon dg)
+                    list.Add(new SkillTarget
+                    {
+                        Skill = "Combat", Id = "dungeon/" + dg.LocalId, Name = $"Dungeon: {dg.DisplayName}", IsCombat = true, Consumes = true,
+                        Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
+                        Start = () => StartAction(cb.Action, () => cb.Areas.SelectDungeon(dg)),
+                        IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen,
+                    });
+            }
+        }
 
         void Artisan(string skill, ArtisanActionComponent act, Func<int> lvl)
             => AddCrafting(list, skill, act, lvl, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);

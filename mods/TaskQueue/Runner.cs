@@ -12,7 +12,7 @@ internal sealed class Runner
     private readonly QueueModel _model;
     private QueueEntry? _current;
     private SkillTarget? _target;
-    private int _baseline;
+    private int _baseline, _killBaseline;
     private ulong _startedMs;
     private int _frames;
     private int _notRunningChecks;
@@ -62,7 +62,7 @@ internal sealed class Runner
             {
                 // the game stops crafting by itself when the ingredients run out: end this entry and go on
                 var e = _current; _current = null;
-                e.State = e.Rule == RuleType.Forever ? EntryState.Done : EntryState.Failed; e.Note = "stopped: out of ingredients?";
+                e.State = e.Rule == RuleType.Forever ? EntryState.Done : EntryState.Failed; e.Note = _target.IsCombat ? "combat stopped (died or stopped)" : "stopped: out of ingredients?";
                 _ctx.Log.Info($"queue: {_target.Name} stopped by the game (ingredients?)"); _target = null; _model.Touch(); Advance(); return;
             }
             if (_notRunningChecks >= 8) { Status = "Paused: action was stopped outside the queue"; _current.State = EntryState.Pending; _current = null; _target = null; State = RunnerState.Paused; _model.Touch(); Changed?.Invoke(); }
@@ -152,6 +152,8 @@ internal sealed class Runner
                 { int n = t.Count(t.Product) - _baseline; return (n >= e.Value, $"{n:N0}/{e.Value:N0} gained"); }
             case RuleType.ItemAtLeast:
                 { int n = _ctx.CurrentGame is Game gg ? Skills.CountItem(gg, e.ItemId) : -1; if (n < 0) throw new InvalidOperationException("unknown item"); return (n >= e.Value, $"{n:N0}/{e.Value:N0} {e.ItemName}"); }
+            case RuleType.Kills:
+                { int n = Skills.KillCount - _killBaseline; return (n >= e.Value, $"{n:N0}/{e.Value:N0} kills"); }
             case RuleType.LevelReach:
                 { int l = t.Level(); return (l >= e.Value, $"level {l}/{e.Value}"); }
             case RuleType.Minutes:
@@ -191,7 +193,7 @@ internal sealed class Runner
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _ranSomethingThisLap = true;
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
-            _baseline = t.Product != null ? t.Count(t.Product) : 0;
+            _baseline = t.Product != null ? t.Count(t.Product) : 0; _killBaseline = Skills.KillCount;
             _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
             _model.Touch(); Changed?.Invoke(); return;

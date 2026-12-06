@@ -32,7 +32,7 @@ internal sealed class QueueWindow
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
         (RuleType.Gain, "gain N of its item"), (RuleType.OwnAtLeast, "until you own N of its item"),
-        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.LevelReach, "until skill level N"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
+        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.Kills, "kill N enemies"), (RuleType.LevelReach, "until skill level N"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
@@ -91,7 +91,7 @@ internal sealed class QueueWindow
     private void FillRules()
     {
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
-        _shownRules = Rules.Where(r => t?.Product != null || r.Rule is RuleType.LevelReach or RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
+        _shownRules = Rules.Where(r => r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }
