@@ -428,11 +428,77 @@ internal sealed class QueueWindow
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
     }
 
-    /// <summary>After a drag ends (dropped or cancelled) redraw the rows so the dimmed source and the drop highlight go away.</summary>
-    private async System.Threading.Tasks.Task RestoreAfterDrag()
+    private bool _dragActive;
+    private List<QueueEntry> _dragSet = new();
+    private PanelContainer? _ghost;
+    private int _ghostVersion;
+    private readonly Dictionary<QueueEntry, Control> _cardOf = new();
+
+    private Variant StartDrag(QueueEntry entry, PanelContainer card)
+    {
+        if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
+        _dragSet = _model.Entries.Where(_selected.Contains).ToList();
+        int n = _dragSet.Count;
+        var prevStyle = new StyleBoxFlat { BgColor = new Color(0.25f, 0.2f, 0.06f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 6, ContentMarginBottom = 6 };
+        prevStyle.SetBorderWidthAll(2);
+        var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        prev.AddThemeStyleboxOverride("panel", prevStyle);
+        prev.AddChild(new Label { Text = n > 1 ? $"⠿ {n} steps" : $"⠿ {entry.Skill}: {entry.TargetName}" });
+        card.SetDragPreview(prev);
+
+        // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
+        var cards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToList();
+        float h = cards.Sum(c => c.Size.Y) + 5 * Math.Max(0, cards.Count - 1);
+        var gap = new StyleBoxFlat { BgColor = new Color(1f, 0.82f, 0.3f, 0.10f), BorderColor = new Color(1f, 0.82f, 0.3f, 0.8f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
+        gap.SetBorderWidthAll(2);
+        _ghost = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, h) };
+        _ghost.AddThemeStyleboxOverride("panel", gap);
+        _ghost.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        _rows.AddChild(_ghost); _rows.MoveChild(_ghost, cards.Count > 0 ? cards[0].GetIndex() : 0);
+        foreach (var c in cards) c.Visible = false;
+        _rows.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        _dragActive = true;
+        _ = EndDragWatch();
+        return Variant.From(0);
+    }
+
+    /// <summary>Move the gap next to the hovered card and slide the other cards to their new places.</summary>
+    private async void PlaceGhost(Control over, bool before)
+    {
+        if (_ghost == null || over == _ghost || !over.Visible) return;
+        int ci = over.GetIndex(), gi = _ghost.GetIndex();
+        int to = (before ? ci : ci + 1); if (gi < ci) to--;
+        if (to == gi) return;
+        var old = _rows.GetChildren().OfType<Control>().Where(c => c.Visible).ToDictionary(c => c, c => c.Position.Y);
+        int version = ++_ghostVersion;
+        _rows.MoveChild(_ghost, to);
+        await _rows.ToSignal((SceneTree)Engine.GetMainLoop(), SceneTree.SignalName.ProcessFrame);
+        if (version != _ghostVersion) return;
+        foreach (var (c, oldY) in old)
+        {
+            if (!GodotObject.IsInstanceValid(c)) continue;
+            float newY = c.Position.Y; if (Math.Abs(oldY - newY) < 1) continue;
+            c.Position = new Vector2(c.Position.X, oldY);
+            var tw = c.CreateTween(); tw.TweenProperty(c, "position:y", newY, 0.14).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        }
+    }
+
+    private void CommitDrag()
+    {
+        if (!_dragActive || _ghost == null) return;
+        int at = _rows.GetChildren().OfType<Control>().TakeWhile(c => c != _ghost).Count(c => c.Visible);
+        var set = _dragSet; _dragActive = false; _ghost = null;
+        _model.MoveToIndex(set, at);
+        Rebuild();
+    }
+
+    /// <summary>When the drag ends without a drop (or after one) redraw the list so nothing stays hidden.</summary>
+    private async System.Threading.Tasks.Task EndDragWatch()
     {
         var tree = (SceneTree)Engine.GetMainLoop();
-        for (int i = 0; i < 3600 && _rows.GetViewport().GuiIsDragging(); i++) await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        for (int i = 0; i < 7200 && GodotObject.IsInstanceValid(_rows) && _rows.GetViewport().GuiIsDragging(); i++) await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        _dragActive = false; _ghost = null;
         if (GodotObject.IsInstanceValid(_rows)) Rebuild();
     }
 
@@ -588,7 +654,8 @@ internal sealed class QueueWindow
 
     private void Rebuild()
     {
-        _dirty = false;
+        if (_dragActive) { _dirty = true; return; }
+        _dirty = false; _cardOf.Clear();
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
         if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add tab to put something in it." });
         foreach (var c in _intrRows.GetChildren()) { _intrRows.RemoveChild(c); c.QueueFree(); }
@@ -639,39 +706,12 @@ internal sealed class QueueWindow
             row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
             var card = Card(row, _selected.Contains(entry));
             card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
-            // drag a step onto another to move it there (a selected step drags the whole selection)
-            var normalStyle = card.GetThemeStylebox("panel");
-            var dropStyle = new StyleBoxFlat { BgColor = new Color(0.2f, 0.17f, 0.08f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
-            dropStyle.SetBorderWidthAll(3);
-            card.MouseExited += () => card.AddThemeStyleboxOverride("panel", normalStyle);
+            // drag a step: the rest slide apart to open a gap where it will land (a selected step drags the whole selection)
+            _cardOf[entry] = card;
             card.SetDragForwarding(
-                Callable.From<Vector2, Variant>(pos =>
-                {
-                    if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
-                    int n = _selected.Count;
-                    var prevStyle = new StyleBoxFlat { BgColor = new Color(0.25f, 0.2f, 0.06f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 6, ContentMarginBottom = 6 };
-                    prevStyle.SetBorderWidthAll(2);
-                    var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-                    prev.AddThemeStyleboxOverride("panel", prevStyle);
-                    prev.AddChild(new Label { Text = n > 1 ? $"⠿ {n} steps" : $"⠿ {entry.Skill}: {entry.TargetName}" });
-                    card.SetDragPreview(prev);
-                    card.Modulate = new Color(1, 1, 1, 0.45f);
-                    _ = RestoreAfterDrag();
-                    return Variant.From(_model.Entries.IndexOf(entry));
-                }),
-                Callable.From<Vector2, Variant, bool>((_, d) =>
-                {
-                    bool ok = d.VariantType == Variant.Type.Int;
-                    if (ok) card.AddThemeStyleboxOverride("panel", dropStyle);
-                    return ok;
-                }),
-                Callable.From<Vector2, Variant>((_, d) =>
-                {
-                    if (d.VariantType != Variant.Type.Int) return;
-                    int from = (int)d; if (from < 0 || from >= _model.Entries.Count) return;
-                    var src = _model.Entries[from];
-                    _model.MoveTo(_selected.Contains(src) ? _selected.ToList() : new List<QueueEntry> { src }, entry);
-                }));
+                Callable.From<Vector2, Variant>(pos => StartDrag(entry, card)),
+                Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; PlaceGhost(card, p.Y < card.Size.Y / 2); return true; }),
+                Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
             _rows.AddChild(card);
         }
     }

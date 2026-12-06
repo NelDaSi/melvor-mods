@@ -50,7 +50,7 @@ If the queue was running when the game closed, it carries on once a character ha
 
 ## Drag to reorder
 
-Drag a step onto another step on the Queue tab to move it there: dragging down puts it after the target, dragging up puts it before. Dragging a selected step moves the whole selection. The ▲/▼ buttons still work.
+Drag a step on the Queue tab: it leaves the list, the other steps slide apart to open a gold gap where it will land (upper half of a step = before it, lower half = after it), and the step drops into the gap when you let go. Dragging a selected step moves the whole selection. Letting go outside the list, or pressing Escape, cancels. The ▲/▼ buttons still work.
 
 ## Plan an item
 

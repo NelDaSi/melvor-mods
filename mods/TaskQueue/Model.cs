@@ -207,6 +207,15 @@ internal sealed class QueueModel
         int at = Entries.IndexOf(target) + (down ? 1 : 0);
         Entries.InsertRange(at, moving); Touch();
     }
+    /// <summary>Move the entries (kept in order) so they sit at index `at` of the list that is left once they are taken out.</summary>
+    public void MoveToIndex(IEnumerable<QueueEntry> es, int at)
+    {
+        var set = es.ToHashSet(); var moving = Entries.Where(set.Contains).ToList(); if (moving.Count == 0) return;
+        var before = Entries.ToList();
+        Entries.RemoveAll(set.Contains);
+        Entries.InsertRange(Math.Clamp(at, 0, Entries.Count), moving);
+        if (!Entries.SequenceEqual(before)) Touch();
+    }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
 }
