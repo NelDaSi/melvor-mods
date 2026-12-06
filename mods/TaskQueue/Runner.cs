@@ -21,11 +21,25 @@ internal sealed class Runner
     private ulong _intrStartedMs;
     private readonly Dictionary<Interrupt, ulong> _cooldown = new();
 
-    public RunnerState State { get; private set; } = RunnerState.Idle;
+    private RunnerState _state = RunnerState.Idle;
+    public RunnerState State { get => _state; private set { _state = value; _model.WasRunning = value == RunnerState.Running; } }
+    private bool _resumePending;
+    private Game? _resumeGame;
+    private int _resumeFrames;
     public string Status { get; private set; } = "Idle";
     public event Action? Changed;
 
-    public Runner(IModContext ctx, QueueModel model) { _ctx = ctx; _model = model; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info; }
+    public Runner(IModContext ctx, QueueModel model)
+    {
+        _ctx = ctx; _model = model; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info;
+        _resumePending = model.WasRunning;
+        model.BeforeSave += () =>
+        {
+            if (_current == null || State != RunnerState.Running) return;
+            _current.RunBase = _baseline; _current.RunKills = Skills.KillCount - _killBaseline;
+            _current.RunElapsedMs = Godot.Time.GetTicksMsec() - _startedMs;
+        };
+    }
 
     public void Start()
     {
@@ -47,8 +61,69 @@ internal sealed class Runner
 
     private void OnFrame()
     {
-        if (State != RunnerState.Running || ++_frames % 12 != 0) return;
+        ++_frames;
+        if (_resumePending) { try { TryResume(); } catch (Exception ex) { _ctx.Log.Error("queue resume failed", ex); _resumePending = false; } return; }
+        if (State != RunnerState.Running) return;
+        if (_frames % 4 == 0) { try { if (CheckGuards()) return; } catch (Exception ex) { _ctx.Log.Error("guard check failed", ex); } }
+        if (_frames % 600 == 0) _model.Save(); // keeps the saved progress fresh in case the game is closed without a clean shutdown
+        if (_frames % 12 != 0) return;
         try { Tick(); } catch (Exception ex) { _ctx.Log.Error("queue tick failed", ex); Fail("error: " + ex.Message); }
+    }
+
+    /// <summary>Dev only: forget the in-memory run the way a restart would (the game's action keeps going) and resume from the saved state.</summary>
+    public void SimulateRestart() { _model.Save(); _current = null; _target = null; _intr = null; _intrTarget = null; _state = RunnerState.Idle; _resumePending = true; _resumeGame = null; _resumeFrames = 175; _baseline = 0; _killBaseline = 0; }
+
+    /// <summary>After a restart: carry on with what was running. Waits until a character has been open for a moment.</summary>
+    private void TryResume()
+    {
+        if (_ctx.CurrentGame is not Game g) { _resumeGame = null; _resumeFrames = 0; return; }
+        if (!ReferenceEquals(g, _resumeGame)) { _resumeGame = g; _resumeFrames = 0; }
+        if (++_resumeFrames < 180) return; // let the game finish loading and work out the time away
+        _resumePending = false;
+        var e = _model.Entries.FirstOrDefault(x => x.State == EntryState.Running);
+        double awayMs = _model.SavedUtc == default ? 0 : Math.Max(0, (DateTime.UtcNow - _model.SavedUtc).TotalMilliseconds);
+        if (e == null) { Start(); return; }
+        var all = Skills.All(g);
+        var t = all.FirstOrDefault(x => x.Skill == e.Skill && x.Id == e.TargetId);
+        if (t == null) { e.State = EntryState.Failed; e.Note = "target not found after restart"; _model.WasRunning = false; _model.Touch(); return; }
+        _ctx.Log.Info($"queue: resuming {t.Name} after restart (away {awayMs / 60000:0.0} min)");
+        bool adopted = t.IsRunning();
+        if (adopted) { _current = e; _target = t; State = RunnerState.Running; Status = "Resumed"; _notRunningChecks = -20; }
+        else { e.State = EntryState.Pending; State = RunnerState.Running; Status = "Resuming…"; Advance(); }
+        if (_current != e) { _model.Touch(); Changed?.Invoke(); return; } // it was skipped or failed while starting
+        _baseline = e.RunBase; _killBaseline = Skills.KillCount - e.RunKills;
+        // the time the game was closed counts for a timed entry when the game carried on with the action meanwhile
+        _startedMs = Godot.Time.GetTicksMsec() - (ulong)Math.Max(0, e.RunElapsedMs + (adopted ? awayMs : 0));
+        e.Note = adopted ? "resumed after restart" : "restarted after restart";
+        _model.Touch(); Changed?.Invoke();
+    }
+
+    /// <summary>Safety rules. True when one tripped and the queue was paused.</summary>
+    private bool CheckGuards()
+    {
+        if (_ctx.CurrentGame is not Game g || _model.Guards.Count == 0) return false;
+        bool fighting = _target?.IsCombat == true || _intrTarget?.IsCombat == true;
+        foreach (var gd in _model.Guards)
+        {
+            if (!gd.Enabled) continue;
+            string? why = null;
+            switch (gd.Kind)
+            {
+                case GuardKind.HpBelow when fighting:
+                    { var hp = Skills.PlayerHpPercent(g); if (hp is double h && h < gd.Value) why = $"HP {h:0}% is below {gd.Value}%"; break; }
+                case GuardKind.FoodBelow when fighting:
+                    { int n = Skills.FoodCount(g); if (n >= 0 && n < gd.Value) why = $"only {n:N0} food left (limit {gd.Value:N0})"; break; }
+                case GuardKind.ItemBelow:
+                    { int n = Skills.CountItem(g, gd.ItemId); if (n >= 0 && n < gd.Value) why = $"{gd.ItemName}: {n:N0} left (limit {gd.Value:N0})"; break; }
+            }
+            if (why == null) continue;
+            _ctx.Log.Warn($"queue: guard tripped: {why}");
+            var cur = _current; Pause();
+            Status = "Stopped by safety rule: " + why;
+            if (cur != null) cur.Note = "safety: " + why;
+            _model.Touch(); Changed?.Invoke(); return true;
+        }
+        return false;
     }
 
     private void Tick()

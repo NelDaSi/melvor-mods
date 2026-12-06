@@ -19,7 +19,9 @@ internal sealed class QueueWindow
     private OptionButton _itemPick = null!;
     private List<(string Id, string Name)> _itemMatches = new();
     private Label _msg = null!;
-    private VBoxContainer _intrRows = null!;
+    private VBoxContainer _intrRows = null!, _guardRows = null!;
+    private OptionButton _guardKind = null!;
+    private SpinBox _guardValue = null!;
     private SpinBox _intrBelow = null!, _intrRefill = null!;
     private SpinBox _value = null!;
     private Button _startPause = null!;
@@ -171,6 +173,14 @@ internal sealed class QueueWindow
         f4.AddChild(new Label { Text = "do the target above until it is" }); f4.AddChild(_intrRefill); f4.AddChild(addI);
         box.AddChild(f4);
 
+        box.AddChild(new Label { Text = "Safety rules (pause the queue and stop the action when tripped)" });
+        _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 2); box.AddChild(_guardRows);
+        var f5 = new HBoxContainer();
+        _guardKind = gs.Button(new OptionButton()); _guardKind.AddItem("HP below % (combat)"); _guardKind.AddItem("Combat food below (count)"); _guardKind.AddItem("Picked item below (count)");
+        _guardValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 30, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
+        var addG = gs.Button(new Button { Text = "Add safety rule" }); addG.Pressed += AddGuard;
+        f5.AddChild(_guardKind); f5.AddChild(_guardValue); f5.AddChild(addG); box.AddChild(f5);
+
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
@@ -210,6 +220,20 @@ internal sealed class QueueWindow
         _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 
+    private void AddGuard()
+    {
+        var kind = (GuardKind)_guardKind.Selected; int v = (int)_guardValue.Value;
+        if (kind == GuardKind.HpBelow && v > 99) { _msg.Text = "HP percent must be 1-99."; return; }
+        (string Id, string Name)? item = null;
+        if (kind == GuardKind.ItemBelow)
+        {
+            if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item to watch (the Item row)."; return; }
+            item = _itemMatches[_itemPick.Selected];
+        }
+        _msg.Text = "";
+        _model.AddGuard(new Guard { Kind = kind, Value = v, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
+    }
+
     private void AddInterrupt()
     {
         if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target above first."; return; }
@@ -236,6 +260,18 @@ internal sealed class QueueWindow
             irow.AddChild(new Label { Text = ir.Describe() + (ir.Note != "" ? $"  [{ir.Note}]" : ""), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveInterrupt(ir);
             irow.AddChild(del); _intrRows.AddChild(irow);
+        }
+        foreach (var c in _guardRows.GetChildren()) { _guardRows.RemoveChild(c); c.QueueFree(); }
+        if (_model.Guards.Count == 0) _guardRows.AddChild(new Label { Text = "  none" });
+        foreach (var gd in _model.Guards.ToList())
+        {
+            var g2 = gd; var grow = new HBoxContainer();
+            var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = g2.Enabled, Text = g2.Enabled ? "On" : "Off", Modulate = g2.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) });
+            on.Toggled += v => { g2.Enabled = v; _model.Touch(); };
+            grow.AddChild(on);
+            grow.AddChild(new Label { Text = "stop if " + g2.Describe(), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
+            grow.AddChild(del); _guardRows.AddChild(grow);
         }
         int n = 0;
         foreach (var e in _model.Entries.ToList())

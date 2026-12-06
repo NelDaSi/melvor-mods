@@ -20,6 +20,12 @@ Start/Pause; "Repeat queue" loops (a lap that ran nothing ends the loop); Reset 
 - A gathering action stopped outside the queue pauses the queue instead of fighting you.
 - The game refusing to start an entry (locked, level, no ingredients) fails that entry.
 
+## Resume after restart
+If the queue was running when the game closed, it carries on once a character has been open for a few seconds: the running entry is adopted (if the game resumed the action itself) or started again, with its progress kept (gained-count baseline, kills, minutes; the time the game was closed counts for a timed entry when the action carried on). Progress is saved about every 10 s while running. Kills made while the game was closed are not counted by a kill rule.
+
+## Safety rules
+Guards checked ~15 times a second while the queue runs: **HP below %** and **combat food below N** (combat entries only), and **picked item below N** (any entry). When one trips, the queue pauses, the action stops and the entry notes why. Dev: `hp`, `guard hp|food|item <n> [item]`, `guard clear`, `restart-sim`.
+
 ## Interrupt rules
 "If you own fewer than N of item X, run target T until you own M of X, then resume." Checked while the queue runs; the interrupted entry resumes afterwards and time spent in the interrupt does not count against a timed entry.
 Add one: pick skill/target and the item in the add form, set the two amounts, **Add interrupt**. Each rule has an On/Off toggle and ✕. If an interrupt cannot start or is stopped by the game it is paused for 2 minutes. It never fires while the current entry already is its target.

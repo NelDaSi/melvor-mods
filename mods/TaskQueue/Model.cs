@@ -24,6 +24,10 @@ public sealed class QueueEntry
     public string ItemName { get; set; } = "";
     [JsonConverter(typeof(JsonStringEnumConverter))] public EntryState State { get; set; } = EntryState.Pending;
     public string Note { get; set; } = "";
+    /// <summary>Saved progress of a running entry so it can carry on after a restart: item baseline, kills done, and ms spent.</summary>
+    public int RunBase { get; set; }
+    public int RunKills { get; set; }
+    public double RunElapsedMs { get; set; }
 
     public string DescribeWhen(string? productName) => When switch
     {
@@ -63,8 +67,29 @@ public sealed class Interrupt
     public string Describe() => $"if you own < {Below:N0} {ItemName}: {Skill} {TargetName} until {RefillTo:N0}";
 }
 
+public enum GuardKind { HpBelow, FoodBelow, ItemBelow }
+
+/// <summary>Safety rule: when it trips, the queue pauses and stops the running action.</summary>
+public sealed class Guard
+{
+    public bool Enabled { get; set; } = true;
+    [JsonConverter(typeof(JsonStringEnumConverter))] public GuardKind Kind { get; set; } = GuardKind.HpBelow;
+    public int Value { get; set; } = 30;
+    public string ItemId { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string Describe() => Kind switch
+    {
+        GuardKind.HpBelow => $"HP below {Value}% (combat)",
+        GuardKind.FoodBelow => $"selected combat food below {Value:N0} (combat)",
+        _ => $"you own < {Value:N0} {ItemName}",
+    };
+}
+
 public sealed class QueueFile
 {
+    public List<Guard> Guards { get; set; } = new();
+    public bool WasRunning { get; set; }
+    public DateTime SavedUtc { get; set; }
     public List<Interrupt> Interrupts { get; set; } = new();
     public List<QueueEntry> Entries { get; set; } = new();
     public bool Loop { get; set; }
@@ -76,7 +101,13 @@ internal sealed class QueueModel
     public List<QueueEntry> Entries { get; private set; } = new();
     public bool Loop { get; set; }
     public List<Interrupt> Interrupts { get; private set; } = new();
+    public List<Guard> Guards { get; private set; } = new();
+    /// <summary>The runner was running when last saved: carry on once a character is open.</summary>
+    public bool WasRunning { get; set; }
+    public DateTime SavedUtc { get; private set; }
     public event Action? Changed;
+    /// <summary>Raised just before writing so the runner can store its live progress.</summary>
+    public event Action? BeforeSave;
 
     public QueueModel(string dataDir) { _path = Path.Combine(dataDir, "queue.json"); }
 
@@ -86,17 +117,23 @@ internal sealed class QueueModel
         {
             if (!File.Exists(_path)) return;
             var f = JsonSerializer.Deserialize<QueueFile>(File.ReadAllText(_path)); Entries = f?.Entries ?? new(); Loop = f?.Loop ?? false; Interrupts = f?.Interrupts ?? new();
-            foreach (var e in Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending; // a run never survives a restart
+            Guards = f?.Guards ?? new(); WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
+            // a Running entry is kept only when the runner was running: it is picked up again once a character is open
+            if (!WasRunning) foreach (var e in Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
         }
         catch { Entries = new(); }
     }
 
     public void Save()
     {
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts }, new JsonSerializerOptions { WriteIndented = true })); }
+        try { BeforeSave?.Invoke(); } catch { }
+        SavedUtc = DateTime.UtcNow;
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts, Guards = Guards, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
         catch { }
     }
 
+    public void AddGuard(Guard g) { Guards.Add(g); Touch(); }
+    public void RemoveGuard(Guard g) { Guards.Remove(g); Touch(); }
     public void AddInterrupt(Interrupt i) { Interrupts.Add(i); Touch(); }
     public void RemoveInterrupt(Interrupt i) { Interrupts.Remove(i); Touch(); }
     public void Touch() { Save(); Changed?.Invoke(); }

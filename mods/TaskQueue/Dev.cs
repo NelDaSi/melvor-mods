@@ -46,6 +46,15 @@ internal sealed class Dev
         var g = _ctx.CurrentGame as Game;
         switch (sp[0])
         {
+            case "hp": return $"hp%={Skills.PlayerHpPercent(g!)} food={Skills.FoodCount(g!)}";
+            case "guard":
+                {   // guard hp|food|item value [item name]   (or: guard clear)
+                    if (arg == "clear") { _model.Guards.Clear(); _model.Touch(); return "guards cleared"; }
+                    var p = arg.Split(' ', 3); var k = p[0] == "hp" ? GuardKind.HpBelow : p[0] == "food" ? GuardKind.FoodBelow : GuardKind.ItemBelow;
+                    var it = k == GuardKind.ItemBelow ? Skills.AllItems(g!).First(i => i.Name.Equals(p[2], StringComparison.OrdinalIgnoreCase)) : default;
+                    _model.AddGuard(new Guard { Kind = k, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
+                }
+            case "restart-sim": _runner.SimulateRestart(); return "simulated";
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;

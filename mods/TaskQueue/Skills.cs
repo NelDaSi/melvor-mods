@@ -53,6 +53,20 @@ internal static class Skills
         return bank.Inventory.GetQuantity(item);
     }
 
+    /// <summary>Player hitpoints as 0-100, or null when there is no combat entity.</summary>
+    public static double? PlayerHpPercent(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return null;
+        var h = cb.Player.Health; return h.Max <= 0 ? null : 100.0 * h.Current / h.Max;
+    }
+
+    /// <summary>How many of the selected combat food the player owns; -1 when none is selected.</summary>
+    public static int FoodCount(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); var f = cb?.Food.SelectedFood;
+        return f == null ? -1 : cb!.Food.Inventory.GetQuantity(f.Item);
+    }
+
     private static List<(string Id, string Name)>? _items;
     /// <summary>All items in the game (id, display name), sorted by name. Cached per Game load.</summary>
     public static List<(string Id, string Name)> AllItems(Game g) =>
