@@ -16,6 +16,26 @@ internal sealed class TopBar
     private int _frames;
     private bool _dirty = true;
     private bool _hadGame;
+    private Button? _menuBtn;
+
+    /// <summary>"Mods" entry in the game's Menu (hamburger) popup, right after Settings.</summary>
+    private void SyncMenu()
+    {
+        if (_menuBtn != null && GodotObject.IsInstanceValid(_menuBtn) && _menuBtn.IsInsideTree()) return;
+        var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        var settings = root.FindChild("SettingsButton", true, false) as Button;
+        var anchor = settings ?? root.FindChild("SkipOnboardingButton", true, false) as Button;
+        var box = anchor?.GetParent();
+        if (anchor == null || box == null || !_reg.TryGet("host/Mods", out var w)) return;
+        var b = new Button { Text = "Mods", CustomMinimumSize = anchor.CustomMinimumSize, SizeFlagsHorizontal = anchor.SizeFlagsHorizontal, FocusMode = anchor.FocusMode };
+        foreach (var st in new[] { "normal", "hover", "pressed", "focus", "disabled" }) { var sb = anchor.GetThemeStylebox(st); if (sb != null) b.AddThemeStyleboxOverride(st, sb); }
+        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" }) b.AddThemeColorOverride(c, anchor.GetThemeColor(c));
+        b.AddThemeFontSizeOverride("font_size", anchor.GetThemeFontSize("font_size"));
+        var f = anchor.GetThemeFont("font"); if (f != null) b.AddThemeFontOverride("font", f);
+        b.Pressed += () => w.Toggle();
+        box.AddChild(b); box.MoveChild(b, anchor.GetIndex() + 1);
+        _menuBtn = b;
+    }
 
     public TopBar(WindowRegistry reg) { _reg = reg; reg.Changed += () => _dirty = true; }
 
@@ -25,8 +45,10 @@ internal sealed class TopBar
         bool game = GameLocator.Current != null;
         var nav = game ? FindNav() : null;
         if (nav != _nav || game != _hadGame) { _inBar.Clear(); _nav = nav; _hadGame = game; _dirty = true; }
+        if (!game && _menuBtn != null) { _menuBtn = null; _dirty = true; }
         if (game && nav == null) return; // game is open but the header is not built yet
-        if (!_dirty && (nav == null || _inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()))) { return; }
+        if (game) SyncMenu();
+        if (!_dirty && (nav == null || _inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()))) return;
         _dirty = false;
         SyncFloating(!game);
         SyncBar(nav);
@@ -60,7 +82,7 @@ internal sealed class TopBar
         foreach (var b in _inBar.Values) if (GodotObject.IsInstanceValid(b)) { b.GetParent()?.RemoveChild(b); b.QueueFree(); }
         _inBar.Clear();
         if (nav == null) return;
-        foreach (var w in _reg.Windows.Where(x => x.TopBar))
+        foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods"))
         { var b = Make(w, 52); nav.AddChild(b); _inBar[w] = b; }
     }
 

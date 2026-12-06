@@ -77,6 +77,17 @@ internal sealed class Dev
                     Dump(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root, 0, false);
                     return sb.ToString();
                 }
+            case "find":
+                {   // find text: paths + types of every node whose Text contains it
+                    var sb = new System.Text.StringBuilder();
+                    void Walk(Godot.Node n)
+                    {
+                        var t = n is Godot.Button b ? b.Text : n is Godot.Label l ? l.Text : null;
+                        if (t != null && t.Contains(arg, StringComparison.OrdinalIgnoreCase)) { sb.Append(n.GetPath()).Append(" : ").Append(n.GetType().FullName).Append(" > ").Append(n.GetParent()?.GetType().FullName).Append(" vis=").Append((n as Godot.CanvasItem)?.IsVisibleInTree()).Append('\n'); }
+                        foreach (var c in n.GetChildren()) Walk(c);
+                    }
+                    Walk(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root); return sb.ToString();
+                }
             case "ui-info": return _window.Info();
             case "ui-drag":
                 {   // ui-drag x y dx dy : press at (x,y), move by (dx,dy), release (real input events)
