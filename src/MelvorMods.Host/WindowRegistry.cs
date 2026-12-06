@@ -89,7 +89,7 @@ internal sealed class WindowRegistry
     public void CancelCapture() { _capturing = null; Changed?.Invoke(); }
 
     private static readonly Key[] Modifiers = { Key.Ctrl, Key.Shift, Key.Alt, Key.Meta };
-    private static readonly Key[] AllKeys = Enum.GetValues<Key>().Where(k => k != Key.None && !Modifiers.Contains(k) && (long)k < (long)Key.Special).ToArray();
+    private static readonly Key[] AllKeys = Enum.GetValues<Key>().Where(k => k != Key.None && !Modifiers.Contains(k)).ToArray();
 
     /// <summary>Called every frame on the main thread.</summary>
     public void Poll()
@@ -121,7 +121,6 @@ internal sealed class WindowRegistry
         if (Input.IsKeyPressed(Key.Escape)) { Changed?.Invoke(); return; }
         var key = AllKeys.First(Input.IsKeyPressed);
         SetKey(w, new KeyChord(key, Input.IsKeyPressed(Key.Ctrl), Input.IsKeyPressed(Key.Shift), Input.IsKeyPressed(Key.Alt)));
-        foreach (var k in AllKeys) _ = k; // keep hold state; next Poll waits for release via _down
         foreach (var x in _windows) _down[x] = true;
     }
 }
