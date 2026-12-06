@@ -152,6 +152,8 @@ internal sealed class Dev
                         var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[6], StringComparison.OrdinalIgnoreCase));
                         e.ItemId = it.Id; e.ItemName = it.Name;
                     }
+                    // optional 8th field: extra goals, "Rule:Value;Rule:Value"
+                    if (p.Length > 7 && p[7] != "") e.Extra = p[7].Split(';').Select(x => x.Split(':')).Select(x => new Goal { Rule = Enum.Parse<RuleType>(x[0]), Value = int.Parse(x[1]) }).ToList();
                     _model.Add(e); return "added " + e.TargetName;
                 }
             default: return "unknown";

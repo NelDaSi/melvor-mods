@@ -219,20 +219,33 @@ internal sealed class Runner
 
     private (bool met, string progress) Evaluate(QueueEntry e, SkillTarget t)
     {
-        switch (e.Rule)
+        var parts = new List<string>();
+        var goals = new[] { (e.Rule, e.Value, e.ItemId, e.ItemName) }.Concat(e.Extra.Select(g => (g.Rule, g.Value, g.ItemId, g.ItemName)));
+        foreach (var (rule, value, itemId, itemName) in goals)
+        {
+            var (met, progress) = EvaluateGoal(rule, value, itemId, itemName, t);
+            if (met) return (true, e.Extra.Count == 0 ? progress : $"{progress} (goal reached)");
+            parts.Add(progress);
+        }
+        return (false, string.Join("  |  ", parts));
+    }
+
+    private (bool met, string progress) EvaluateGoal(RuleType rule, int value, string itemId, string itemName, SkillTarget t)
+    {
+        switch (rule)
         {
             case RuleType.OwnAtLeast when t.Product != null:
-                { int n = t.Count(t.Product); return (n >= e.Value, $"{n:N0}/{e.Value:N0}"); }
+                { int n = t.Count(t.Product); return (n >= value, $"{n:N0}/{value:N0}"); }
             case RuleType.Gain when t.Product != null:
-                { int n = t.Count(t.Product) - _baseline; return (n >= e.Value, $"{n:N0}/{e.Value:N0} gained"); }
+                { int n = t.Count(t.Product) - _baseline; return (n >= value, $"{n:N0}/{value:N0} gained"); }
             case RuleType.ItemAtLeast:
-                { int n = _ctx.CurrentGame is Game gg ? Skills.CountItem(gg, e.ItemId) : -1; if (n < 0) throw new InvalidOperationException("unknown item"); return (n >= e.Value, $"{n:N0}/{e.Value:N0} {e.ItemName}"); }
+                { int n = _ctx.CurrentGame is Game gg ? Skills.CountItem(gg, itemId) : -1; if (n < 0) throw new InvalidOperationException("unknown item"); return (n >= value, $"{n:N0}/{value:N0} {itemName}"); }
             case RuleType.Kills:
-                { int n = Skills.KillCount - _killBaseline; return (n >= e.Value, $"{n:N0}/{e.Value:N0} kills"); }
+                { int n = Skills.KillCount - _killBaseline; return (n >= value, $"{n:N0}/{value:N0} kills"); }
             case RuleType.LevelReach:
-                { int l = t.Level(); return (l >= e.Value, $"level {l}/{e.Value}"); }
+                { int l = t.Level(); return (l >= value, $"level {l}/{value}"); }
             case RuleType.Minutes:
-                { double m = (Godot.Time.GetTicksMsec() - _startedMs) / 60000.0; return (m >= e.Value, $"{m:0.0}/{e.Value} min"); }
+                { double m = (Godot.Time.GetTicksMsec() - _startedMs) / 60000.0; return (m >= value, $"{m:0.0}/{value} min"); }
             case RuleType.Forever:
                 return (false, "until stopped");
             default:

@@ -69,7 +69,7 @@ internal static class GameModal
         c.OffsetTransformEnabled = true;
         c.OffsetTransformPosition = new Vector2(0, 32);
         c.Modulate = new Color(c.Modulate.R, c.Modulate.G, c.Modulate.B, 0f);
-        var t = c.CreateTween().SetParallel(true);
+        var t = c.CreateTween().SetParallel(true).SetPauseMode(Tween.TweenPauseMode.Process); // runs even when the game has paused the tree (e.g. mid-combat)
         t.TweenProperty(c, "offset_transform_position", new Vector2(0, 0), 0.2).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
         t.TweenProperty(c, "modulate:a", 1f, 0.2).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
     }

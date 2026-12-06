@@ -20,6 +20,9 @@ Start/Pause; "Repeat queue" loops (a lap that ran nothing ends the loop); Reset 
 - A gathering action stopped outside the queue pauses the queue instead of fighting you.
 - The game refusing to start an entry (locked, level, no ingredients) fails that entry.
 
+## Multiple goals per step
+A step can have up to 4 goals; it ends when any one is met and the note says which. In the add form pick a rule + value and press **+ or** to stash it, repeat, then pick the last goal and press **Add**. **Clear goals** (or changing the target) discards the stash. Gain/own baselines, kills and minutes are shared by all goals of the step. Dev: 8th field of `add`, e.g. `Minutes:1;Gain:50000`.
+
 ## Resume after restart
 If the queue was running when the game closed, it carries on once a character has been open for a few seconds: the running entry is adopted (if the game resumed the action itself) or started again, with its progress kept (gained-count baseline, kills, minutes; the time the game was closed counts for a timed entry when the action carried on). Progress is saved about every 10 s while running. Kills made while the game was closed are not counted by a kill rule.
 

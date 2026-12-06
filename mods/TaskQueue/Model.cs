@@ -10,8 +10,19 @@ public enum EntryState { Pending, Running, Done, Failed, Skipped }
 /// <summary>Optional "only do this if…" check evaluated when the entry's turn comes. If not met the entry is skipped.</summary>
 public enum WhenType { Always, ProductBelow, ProductAtLeast, LevelBelow, LevelAtLeast, ItemBelow, ItemAtLeast }
 
+/// <summary>An extra "or until…" goal of a step. The step ends when its main rule or any of these is met.</summary>
+public sealed class Goal
+{
+    [JsonConverter(typeof(JsonStringEnumConverter))] public RuleType Rule { get; set; } = RuleType.Gain;
+    public int Value { get; set; } = 100;
+    public string ItemId { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string Describe(string? skill, string? productName) => QueueEntry.DescribeRule(Rule, Value, skill, productName, ItemName);
+}
+
 public sealed class QueueEntry
 {
+    public List<Goal> Extra { get; set; } = new();
     public string Skill { get; set; } = "";
     public string TargetId { get; set; } = "";
     public string TargetName { get; set; } = "";
@@ -40,16 +51,19 @@ public sealed class QueueEntry
         _ => "",
     };
 
-    public string Describe(string? productName) => Rule switch
+    public static string DescribeRule(RuleType rule, int value, string? skill, string? productName, string itemName) => rule switch
     {
-        RuleType.OwnAtLeast => $"until you own {Value:N0}{(productName == null ? "" : " " + productName)}",
-        RuleType.Gain => $"gain {Value:N0}{(productName == null ? "" : " " + productName)}",
-        RuleType.ItemAtLeast => $"until you own {Value:N0} {ItemName}",
-        RuleType.LevelReach => $"until {Skill} level {Value}",
-        RuleType.Minutes => $"for {Value} min",
-        RuleType.Kills => $"kill {Value:N0}",
+        RuleType.OwnAtLeast => $"until you own {value:N0}{(productName == null ? "" : " " + productName)}",
+        RuleType.Gain => $"gain {value:N0}{(productName == null ? "" : " " + productName)}",
+        RuleType.ItemAtLeast => $"until you own {value:N0} {itemName}",
+        RuleType.LevelReach => $"until {skill} level {value}",
+        RuleType.Minutes => $"for {value} min",
+        RuleType.Kills => $"kill {value:N0}",
         _ => "until stopped",
     };
+
+    public string Describe(string? productName) =>
+        string.Join(" or ", new[] { DescribeRule(Rule, Value, Skill, productName, ItemName) }.Concat(Extra.Select(g => g.Describe(Skill, productName))));
 }
 
 /// <summary>"When you own fewer than Below of the watched item, do Target until you own RefillTo of it, then carry on with the queue."</summary>

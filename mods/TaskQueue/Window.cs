@@ -24,6 +24,8 @@ internal sealed class QueueWindow
     private SpinBox _guardValue = null!;
     private SpinBox _intrBelow = null!, _intrRefill = null!;
     private SpinBox _value = null!;
+    private readonly List<Goal> _pendingGoals = new();
+    private Label _pendingLbl = null!;
     private Button _startPause = null!;
     private List<SkillTarget> _targets = new();
     private List<SkillTarget> _shownTargets = new();
@@ -147,13 +149,16 @@ internal sealed class QueueWindow
         _skill = gs.Button(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
         _target = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) });
-        _target.ItemSelected += _ => FillRules();
+        _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); };
         f1.AddChild(_skill); f1.AddChild(_target); box.AddChild(f1);
         var f2 = new HBoxContainer();
         _rule = gs.Button(new OptionButton());
         _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         var add = gs.Button(new Button { Text = "Add" }); add.Pressed += AddEntry;
-        f2.AddChild(_rule); f2.AddChild(_value); box.AddChild(f2);
+        var orBtn = gs.Button(new Button { Text = "+ or" }); orBtn.Pressed += AddOrGoal;
+        var orClr = gs.Button(new Button { Text = "Clear goals" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); };
+        _pendingLbl = new Label { Modulate = new Color(0.8f, 0.9f, 1f), AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
+        f2.AddChild(_rule); f2.AddChild(_value); f2.AddChild(orBtn); f2.AddChild(orClr); box.AddChild(f2); box.AddChild(_pendingLbl);
         var fi = new HBoxContainer();
         fi.AddChild(new Label { Text = "Item:" });
         _itemSearch = new LineEdit { PlaceholderText = "search any item (for item rules/conditions)…", CustomMinimumSize = new Vector2(260, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -206,6 +211,31 @@ internal sealed class QueueWindow
         _model.Touch();
     }
 
+    private bool CurrentGoal(out Goal goal, out string why)
+    {
+        goal = new(); why = "";
+        if (_shownRules.Count == 0) { why = "Pick a target first."; return false; }
+        var rule = _shownRules[Math.Max(0, Math.Min(_rule.Selected, _shownRules.Count - 1))].Rule;
+        (string Id, string Name)? item = _itemPick.Selected >= 0 && _itemPick.Selected < _itemMatches.Count ? _itemMatches[_itemPick.Selected] : null;
+        if (rule == RuleType.ItemAtLeast && item == null) { why = "Search and pick an item first (the Item row)."; return false; }
+        goal = new Goal { Rule = rule, Value = (int)_value.Value, ItemId = rule == RuleType.ItemAtLeast ? item!.Value.Id : "", ItemName = rule == RuleType.ItemAtLeast ? item!.Value.Name : "" };
+        return true;
+    }
+
+    private void ShowPending()
+    {
+        var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
+        _pendingLbl.Visible = _pendingGoals.Count > 0;
+        _pendingLbl.Text = "Goals so far: " + string.Join("  or  ", _pendingGoals.Select(g => g.Describe(t?.Skill, t?.Product?.DisplayName.ToString()))) + "  — pick one more and press Add";
+    }
+
+    private void AddOrGoal()
+    {
+        if (_pendingGoals.Count >= 3) { _msg.Text = "At most 4 goals per step."; return; }
+        if (!CurrentGoal(out var g, out var why)) { _msg.Text = why; return; }
+        _msg.Text = ""; _pendingGoals.Add(g); ShowPending();
+    }
+
     private void AddEntry()
     {
         if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) return;
@@ -217,7 +247,14 @@ internal sealed class QueueWindow
         if ((rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast) && item == null)
         { _msg.Text = "Search and pick an item first (the Item row)."; return; }
         _msg.Text = "";
-        _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
+        var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
+        if (_pendingGoals.Count > 0)
+        {   // the goals gathered with "+ or" come first; the form's own goal is the last one
+            var all = _pendingGoals.Concat(new[] { new Goal { Rule = rule, Value = (int)_value.Value, ItemId = rule == RuleType.ItemAtLeast ? item?.Id ?? "" : "", ItemName = rule == RuleType.ItemAtLeast ? item?.Name ?? "" : "" } }).ToList();
+            entry.Rule = all[0].Rule; entry.Value = all[0].Value; entry.ItemId = all[0].ItemId != "" ? all[0].ItemId : entry.ItemId; entry.ItemName = all[0].ItemName != "" ? all[0].ItemName : entry.ItemName;
+            entry.Extra = all.Skip(1).ToList(); _pendingGoals.Clear(); ShowPending();
+        }
+        _model.Add(entry);
     }
 
     private void AddGuard()
