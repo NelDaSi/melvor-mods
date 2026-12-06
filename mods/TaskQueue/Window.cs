@@ -19,6 +19,9 @@ internal sealed class QueueWindow
     private OptionButton _itemPick = null!;
     private List<(string Id, string Name)> _itemMatches = new();
     private Label _msg = null!;
+    public SavedQueues Saved { get; }
+    private LineEdit _saveName = null!, _codeBox = null!;
+    private OptionButton _savedPick = null!;
     private VBoxContainer _intrRows = null!, _guardRows = null!;
     private OptionButton _guardKind = null!;
     private SpinBox _guardValue = null!;
@@ -45,8 +48,9 @@ internal sealed class QueueWindow
         (WhenType.ItemBelow, "only if you own fewer than N of the picked item"), (WhenType.ItemAtLeast, "only if you own at least N of the picked item"), (WhenType.LevelBelow, "only if skill level is below N"), (WhenType.LevelAtLeast, "only if skill level is at least N"),
     };
 
-    public QueueWindow(IModContext ctx, QueueModel model, Runner runner)
+    public QueueWindow(IModContext ctx, QueueModel model, Runner runner, SavedQueues saved)
     {
+        Saved = saved;
         _ctx = ctx; _model = model; _runner = runner;
         model.Changed += () => _dirty = true;
         runner.Changed += () => { _dirty = true; };
@@ -187,6 +191,22 @@ internal sealed class QueueWindow
         var addG = gs.Button(new Button { Text = "Add safety rule" }); addG.Pressed += AddGuard;
         f5.AddChild(_guardKind); f5.AddChild(_guardValue); f5.AddChild(addG); box.AddChild(f5);
 
+        box.AddChild(new HSeparator());
+        box.AddChild(new Label { Text = "Saved queues and share codes" });
+        var f6 = new HBoxContainer();
+        _saveName = new LineEdit { PlaceholderText = "name…", CustomMinimumSize = new Vector2(180, 0) };
+        var saveB = gs.Button(new Button { Text = "Save current" }); saveB.Pressed += SaveCurrent;
+        _savedPick = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(180, 0) });
+        var loadB = gs.Button(new Button { Text = "Load" }); loadB.Pressed += LoadSaved;
+        var delB = gs.Button(new Button { Text = "Delete" }); delB.Pressed += DeleteSaved;
+        f6.AddChild(_saveName); f6.AddChild(saveB); f6.AddChild(_savedPick); f6.AddChild(loadB); f6.AddChild(delB); box.AddChild(f6);
+        var f7 = new HBoxContainer();
+        var copyB = gs.Button(new Button { Text = "Copy share code" }); copyB.Pressed += CopyCode;
+        _codeBox = new LineEdit { PlaceholderText = "paste a TQ1: code here…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(240, 0) };
+        var impB = gs.Button(new Button { Text = "Import" }); impB.Pressed += ImportCode;
+        f7.AddChild(copyB); f7.AddChild(_codeBox); f7.AddChild(impB); box.AddChild(f7);
+        FillSaved();
+
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
@@ -257,6 +277,51 @@ internal sealed class QueueWindow
             entry.Extra = all.Skip(1).ToList(); _pendingGoals.Clear(); ShowPending();
         }
         _model.Add(entry);
+    }
+
+    private void FillSaved(string? select = null)
+    {
+        _savedPick.Clear();
+        var names = Saved.Names.ToList();
+        foreach (var n in names) _savedPick.AddItem(n);
+        if (names.Count > 0) _savedPick.Select(Math.Max(0, select == null ? 0 : names.IndexOf(select)));
+    }
+
+    private string? PickedSaved() => _savedPick.Selected >= 0 ? _savedPick.GetItemText(_savedPick.Selected) : null;
+
+    private void SaveCurrent()
+    {
+        var name = _saveName.Text.Trim();
+        if (name == "") { _msg.Text = "Type a name to save the queue under."; return; }
+        Saved.Save(name); FillSaved(name); _msg.Text = $"Saved as '{name}'.";
+    }
+
+    private void LoadSaved()
+    {
+        var name = PickedSaved(); if (name == null) { _msg.Text = "No saved queue picked."; return; }
+        if (_runner.State == RunnerState.Running) _runner.Pause();
+        _msg.Text = Saved.Load(name) ? $"Loaded '{name}' (replaced the queue; press Start)." : "That queue no longer exists.";
+    }
+
+    private void DeleteSaved()
+    {
+        var name = PickedSaved(); if (name == null) return;
+        Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'.";
+    }
+
+    private void CopyCode()
+    {
+        var code = Saved.ExportCode(); DisplayServer.ClipboardSet(code); _codeBox.Text = code;
+        _msg.Text = $"Share code of the current queue copied to the clipboard ({code.Length:N0} characters).";
+    }
+
+    private void ImportCode()
+    {
+        var code = _codeBox.Text.Trim();
+        if (code == "") code = DisplayServer.ClipboardGet().Trim();
+        var name = _saveName.Text.Trim(); if (name == "") name = "Imported " + DateTime.Now.ToString("MM-dd HH:mm");
+        if (!Saved.Import(code, name, out var why)) { _msg.Text = why; return; }
+        FillSaved(name); _codeBox.Text = ""; _msg.Text = $"Imported as '{name}'. Pick it and press Load.";
     }
 
     private void AddGuard()

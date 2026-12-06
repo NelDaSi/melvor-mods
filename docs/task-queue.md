@@ -20,6 +20,9 @@ Start/Pause; "Repeat queue" loops (a lap that ran nothing ends the loop); Reset 
 - A gathering action stopped outside the queue pauses the queue instead of fighting you.
 - The game refusing to start an entry (locked, level, no ingredients) fails that entry.
 
+## Saved queues and share codes
+Bottom of the window. **Save current** stores the queue (steps, repeat flag, interrupt rules; not run progress, not safety rules) under the typed name in `saved-queues.json` (same name overwrites). **Load** replaces the current queue (pausing it first; press Start), **Delete** removes one. **Copy share code** puts a `TQ1:` code (gzip+base64 JSON) on the clipboard and in the box; paste somebody's code into the box (or leave it empty to read the clipboard) and press **Import**: it is stored as a saved queue (named by the name box, else "Imported <date>"), then Load it. Steps for things the game does not have fail when reached. Action Queue (`AQ…`) codes are not readable. Dev: `save`, `load`, `saved`, `code`, `import <name> <code>`.
+
 ## Sell and Equip steps
 Skills "Sell" and "Equip" add instant steps, done when their turn comes (nothing keeps running; the queue moves straight on). **Sell**: pick the item in the Item row; the value is how many to keep (0 = sell all) and it sells through the game's own bank sale. **Equip**: either "Equip picked item" (puts the whole bank stack on in the first free slot; "none in the bank" if there is none) or "Loadout: …" (switches the game's loadout; locked ones fail). A lap of a repeating queue that holds only instant steps ends the queue instead of looping forever. Not covered yet: unequip, food/bait/toolbelt equip, per-monster loadouts.
 

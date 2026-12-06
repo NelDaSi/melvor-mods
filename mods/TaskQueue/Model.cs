@@ -147,6 +147,8 @@ internal sealed class QueueModel
         catch { }
     }
 
+    /// <summary>Swap in another queue (entries, repeat flag, interrupts). Guards stay as they are.</summary>
+    public void Replace(QueueFile f) { Entries = f.Entries; Loop = f.Loop; Interrupts = f.Interrupts; Touch(); }
     public void AddGuard(Guard g) { Guards.Add(g); Touch(); }
     public void RemoveGuard(Guard g) { Guards.Remove(g); Touch(); }
     public void AddInterrupt(Interrupt i) { Interrupts.Add(i); Touch(); }

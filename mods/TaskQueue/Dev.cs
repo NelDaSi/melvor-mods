@@ -55,6 +55,11 @@ internal sealed class Dev
                     _model.AddGuard(new Guard { Kind = k, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
                 }
             case "restart-sim": _runner.SimulateRestart(); return "simulated";
+            case "save": _window.Saved.Save(arg); return "saved " + arg;
+            case "load": if (_runner.State == RunnerState.Running) _runner.Pause(); return _window.Saved.Load(arg) ? "loaded" : "no such queue";
+            case "saved": return string.Join(", ", _window.Saved.Names);
+            case "code": return _window.Saved.ExportCode();
+            case "import": return _window.Saved.Import(arg.Split(' ', 2)[1], arg.Split(' ', 2)[0], out var why) ? "imported" : why;
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
