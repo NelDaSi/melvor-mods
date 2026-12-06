@@ -42,6 +42,12 @@ Status line and Start/Repeat/Reset/Clear buttons stay on top; four tabs below: *
 ## Resume after restart
 If the queue was running when the game closed, it carries on once a character has been open for a few seconds: the running entry is adopted (if the game resumed the action itself) or started again, with its progress kept (gained-count baseline, kills, minutes; the time the game was closed counts for a timed entry when the action carried on). Progress is saved about every 10 s while running. Kills made while the game was closed are not counted by a kill rule.
 
+## Safe combat
+- **Death**: if the character dies during a fight step (or a combat interrupt) the queue pauses at once ("Your character died") instead of moving on to the next step and walking back in.
+- **Can't attack**: out of arrows/bolts (the weapon's ammo type is not equipped), out of runes for the chosen spell, or no spell picked: a running fight is stopped and the queue paused; a fight step is not started at all in that state ("not started: out of ammo"). Without this the game keeps the fight going while the monster hits you.
+- **Default HP rule**: adding a combat step when no enabled "HP below %" rule exists also adds one at 40% (visible and removable on the Rules tab).
+- Plus the existing HP / food / item safety rules below. Dev: `cant`, `death-sim`.
+
 ## Safety rules
 Guards checked ~15 times a second while the queue runs: **HP below %** and **combat food below N** (combat entries only), and **picked item below N** (any entry). When one trips, the queue pauses, the action stops and the entry notes why. Dev: `hp`, `guard hp|food|item <n> [item]`, `guard clear`, `restart-sim`.
 

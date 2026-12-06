@@ -12,7 +12,7 @@ internal sealed class Runner
     private readonly QueueModel _model;
     private QueueEntry? _current;
     private SkillTarget? _target;
-    private int _baseline, _killBaseline;
+    private int _baseline, _killBaseline, _deathBaseline;
     private ulong _startedMs;
     private int _frames;
     private int _notRunningChecks;
@@ -111,7 +111,7 @@ internal sealed class Runner
         if (adopted) { _current = e; _target = t; State = RunnerState.Running; Status = "Resumed"; _notRunningChecks = -20; }
         else { e.State = EntryState.Pending; State = RunnerState.Running; Status = "Resuming…"; Advance(); }
         if (_current != e) { _model.Touch(); Changed?.Invoke(); return; } // it was skipped or failed while starting
-        _baseline = e.RunBase; _killBaseline = Skills.KillCount - e.RunKills;
+        _baseline = e.RunBase; _killBaseline = Skills.KillCount - e.RunKills; _deathBaseline = Skills.DeathCount;
         // the time the game was closed counts for a timed entry when the game carried on with the action meanwhile
         _startedMs = Godot.Time.GetTicksMsec() - (ulong)Math.Max(0, e.RunElapsedMs + (adopted ? awayMs : 0));
         e.Note = adopted ? "resumed after restart" : "restarted after restart";
@@ -121,8 +121,22 @@ internal sealed class Runner
     /// <summary>Safety rules. True when one tripped and the queue was paused.</summary>
     private bool CheckGuards()
     {
-        if (_ctx.CurrentGame is not Game g || _model.Guards.Count == 0) return false;
+        if (_ctx.CurrentGame is not Game g) return false;
         bool fighting = _target?.IsCombat == true || _intrTarget?.IsCombat == true;
+        if (fighting && Skills.DeathCount > _deathBaseline)
+        {
+            _ctx.Log.Warn("queue: the character died; pausing");
+            var cur = _current; Pause(); Status = "Your character died: the queue is paused.";
+            if (cur != null) cur.Note = "paused: the character died";
+            _model.Touch(); Changed?.Invoke(); return true;
+        }
+        if (fighting && Skills.CannotAttack(g) is { Length: > 0 } cant)
+        {
+            _ctx.Log.Warn($"queue: cannot attack ({cant}); stopping the fight");
+            var cur = _current; Pause(); Status = $"Stopped the fight: {cant}. Queue paused.";
+            if (cur != null) cur.Note = "paused: " + cant;
+            _model.Touch(); Changed?.Invoke(); return true;
+        }
         foreach (var gd in _model.Guards)
         {
             if (!gd.Enabled) continue;
@@ -195,7 +209,7 @@ internal sealed class Runner
                 _ctx.Log.Warn($"queue: interrupt '{i.Describe()}' could not start");
                 ResumeCurrent(g); _model.Touch(); return true;
             }
-            _intr = i; _intrTarget = t; _intrStartedMs = now; _notRunningChecks = -20; i.Note = "running";
+            _intr = i; _intrTarget = t; _intrStartedMs = now; _deathBaseline = Skills.DeathCount; _notRunningChecks = -20; i.Note = "running";
             _ctx.Log.Info($"queue: interrupt: {i.Describe()} (own {n:N0})");
             Status = $"Interrupt: {t!.Name} (own {n:N0} {i.ItemName})"; _model.Touch(); return true;
         }
@@ -344,12 +358,13 @@ internal sealed class Runner
                 next.State = r.ok ? EntryState.Done : EntryState.Failed; next.Note = r.note; _ctx.Log.Info($"queue: {next.Skill} {t.Name}: {r.note}");
                 continue;
             }
+            if (t.IsCombat && Skills.CannotAttack(g) is { Length: > 0 } cant) { next.State = EntryState.Failed; next.Note = "not started: " + cant; _ctx.Log.Warn($"queue: {t.Name} not started: {cant}"); continue; }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _ranSomethingThisLap = true;
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
-            _baseline = t.Product != null ? t.Count(t.Product) : 0; _killBaseline = Skills.KillCount;
+            _baseline = t.Product != null ? t.Count(t.Product) : 0; _killBaseline = Skills.KillCount; _deathBaseline = Skills.DeathCount;
             _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
             _model.Touch(); Changed?.Invoke(); return;

@@ -71,6 +71,8 @@ internal sealed class Dev
                 _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch(); return "idle " + t.Name; }
             case "est": { var all = Skills.All(g!); return string.Join("\n", _model.Entries.Select((e, i) => $"{i + 1}. {(_runner.Estimate(e, all.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)) is double ms ? Pace.Format(ms) + $" ({ms / 1000:0}s)" : "?")}")); }
             case "stop": g!.ActionManager.TryStopActive(true); return "stopped";
+            case "cant": return "cannot attack: '" + Skills.CannotAttack(g!) + "' deaths=" + Skills.DeathCount;
+            case "death-sim": Skills.DeathCount++; return "deaths=" + Skills.DeathCount;
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;

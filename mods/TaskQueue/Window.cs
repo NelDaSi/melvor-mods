@@ -344,6 +344,11 @@ internal sealed class QueueWindow
             entry.Extra = all.Skip(1).ToList(); _pendingGoals.Clear(); ShowPending();
         }
         _model.Add(entry);
+        if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
+        {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
+            _model.AddGuard(new Guard { Kind = GuardKind.HpBelow, Value = 40 });
+            _msg.Text = "Added a safety rule: the queue stops if HP drops below 40% (see the Rules tab).";
+        }
     }
 
     private List<Control> _pages = new();

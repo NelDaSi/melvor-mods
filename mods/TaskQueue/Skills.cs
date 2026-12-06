@@ -108,6 +108,10 @@ internal static class Skills
 
     // ---- combat kill counter: one subscription to the player's enemy-killed event, removed on mod shutdown
     public static int KillCount;
+    /// <summary>Times the player died since the mod loaded (one subscription, like the kill counter).</summary>
+    public static int DeathCount;
+    private static CharacterComponent? _deathSource;
+    private static EventHandler<EventArgs>? _deathHandler;
     private static EnemyComponent? _killSource;
     private static EventHandler<EnemyKilledEventArgs>? _killHandler;
     private static void HookKills(CombatEntity ce)
@@ -116,11 +120,30 @@ internal static class Skills
         UnhookKills();
         _killHandler = (_, _) => KillCount++;
         _killSource = ce.Enemy; ce.Enemy.Killed += _killHandler;
+        _deathHandler = (_, _) => DeathCount++;
+        _deathSource = ce.Player; ce.Player.Died += _deathHandler;
     }
     public static void UnhookKills()
     {
         if (_killSource != null && _killHandler != null) _killSource.Killed -= _killHandler;
         _killSource = null; _killHandler = null;
+        if (_deathSource != null && _deathHandler != null) _deathSource.Died -= _deathHandler;
+        _deathSource = null; _deathHandler = null;
+    }
+
+    /// <summary>Why the player cannot attack right now ("out of ammo", "out of runes", "no spell picked"), or "" when it can. The game would otherwise keep the fight going while the monster hits.</summary>
+    public static string CannotAttack(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return "";
+        var weapon = cb.Equipment.CurrentWeapon.Weapon;
+        var ammo = weapon.RequiredAmmoType;
+        if (ammo != null && !cb.Equipment.IsAmmoEquipped(ammo)) return "out of ammo";
+        if (cb.Player.GetSelectedStance(weapon.Type).CombatStyle.UsesSpells)
+        {
+            var spell = cb.MagicSpells.SelectedSpell; if (spell == null) return "no spell picked";
+            if (spell.RuneStats.RuneCosts.Values.Any(v => cb.MagicSpells.Inventory.GetQuantity(v.Value.Item) < v.Value.Quantity)) return "out of runes";
+        }
+        return "";
     }
 
     private static SkillTarget InstantTarget(string skill, string id, string name, bool needsItem, Func<QueueEntry, (bool, string)> run) => new()
