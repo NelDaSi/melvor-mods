@@ -36,7 +36,7 @@ internal sealed class QueueWindow
     private bool _dirty = true;
     private readonly HashSet<QueueEntry> _selected = new();
     private QueueEntry? _anchor;
-    private Label _selLabel = null!;
+    private Label _selLabel = null!, _idleLabel = null!;
     private int _frames;
 
     private static readonly (RuleType Rule, string Label)[] Rules =
@@ -80,7 +80,7 @@ internal sealed class QueueWindow
     {
         if (!Visible || ++_frames % 10 != 0) return;
         if (_dirty) Rebuild();
-        _status.Text = $"Status: {_runner.Status}";
+        _status.Text = $"Status: {_runner.Status}{TotalLeft()}";
         _startPause.Text = _runner.State == RunnerState.Running ? "Pause" : "Start";
         if (_targets.Count == 0 && _ctx.CurrentGame != null) LoadTargets();
     }
@@ -245,6 +245,14 @@ internal sealed class QueueWindow
         rulesPage.AddChild(Section("Safety rules"));
         _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rulesPage.AddChild(_guardRows);
 
+        rulesPage.AddChild(Section("When the queue ends"));
+        _idleLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
+        rulesPage.AddChild(Card(_idleLabel));
+        var idleRow = new HBoxContainer(); idleRow.AddThemeConstantOverride("separation", 6);
+        var idleSet = gs.Button(new Button { Text = "Use the target picked on the Add tab" }); idleSet.Pressed += SetIdle;
+        var idleClear = gs.Button(new Button { Text = "Do nothing" }); idleClear.Pressed += () => { _model.Idle = null; _model.Touch(); };
+        idleRow.AddChild(idleSet); idleRow.AddChild(idleClear); rulesPage.AddChild(idleRow);
+
         // Saved tab
         savedPage.AddChild(Section("Save the current queue"));
         var f6 = new HBoxContainer();
@@ -362,6 +370,29 @@ internal sealed class QueueWindow
         var sb = new StyleBoxFlat { BgColor = selected ? new Color(0.16f, 0.14f, 0.07f, 0.95f) : new Color(0.05f, 0.05f, 0.05f, 0.85f), BorderColor = selected ? new Color(0.93f, 0.84f, 0.6f) : new Color(0.22f, 0.22f, 0.22f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
         sb.SetBorderWidthAll(1);
         card.AddThemeStyleboxOverride("panel", sb); card.AddChild(content); return card;
+    }
+
+    /// <summary>"about 1h 20m left" for the whole queue; "+ more" when some steps cannot be estimated yet.</summary>
+    private string TotalLeft()
+    {
+        if (_runner.State != RunnerState.Running) return "";
+        double total = 0; bool unknown = false; int open = 0;
+        foreach (var e in _model.Entries)
+        {
+            if (e.State is not (EntryState.Pending or EntryState.Running)) continue;
+            open++; var ms = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
+            if (ms is double m) total += m; else unknown = true;
+        }
+        if (open == 0 || (total <= 0 && unknown)) return "";
+        return $"   (about {Pace.Format(total)} left{(unknown ? " + more" : "")})";
+    }
+
+    private void SetIdle()
+    {
+        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target on the Add tab first."; return; }
+        var t = _shownTargets[_target.Selected];
+        if (t.Instant != null) { _msg.Text = "Pick something that keeps running (a skill action or a fight)."; return; }
+        _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
     }
 
     private void SelectClick(QueueEntry e, bool toggle, bool range)
@@ -484,6 +515,7 @@ internal sealed class QueueWindow
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
             grow.AddChild(del); _guardRows.AddChild(Card(grow));
         }
+        _idleLabel.Text = _model.Idle == null ? "Nothing: the character stands still once the queue is done." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName} and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
         _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
         int n = 0;
@@ -495,7 +527,9 @@ internal sealed class QueueWindow
             var row = new HBoxContainer();
             var icon = e.State switch { EntryState.Running => "▶", EntryState.Done => "✔", EntryState.Failed => "✖", EntryState.Skipped => "↷", _ => "•" };
             var when = e.DescribeWhen(product);
-            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(when != "" ? $" ({when})" : "")}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
+            var est = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
+            var left = est is double ms && e.State is EntryState.Pending or EntryState.Running ? $"  ~{Pace.Format(ms)}" : "";
+            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(when != "" ? $" ({when})" : "")}{left}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
             if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
             var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);

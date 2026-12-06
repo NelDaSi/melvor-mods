@@ -100,8 +100,17 @@ public sealed class Guard
     };
 }
 
+/// <summary>What to do when the queue has finished: start this target and keep it going.</summary>
+public sealed class IdleAction
+{
+    public string Skill { get; set; } = "";
+    public string TargetId { get; set; } = "";
+    public string TargetName { get; set; } = "";
+}
+
 public sealed class QueueFile
 {
+    public IdleAction? Idle { get; set; }
     public List<Guard> Guards { get; set; } = new();
     public bool WasRunning { get; set; }
     public DateTime SavedUtc { get; set; }
@@ -117,6 +126,7 @@ internal sealed class QueueModel
     public bool Loop { get; set; }
     public List<Interrupt> Interrupts { get; private set; } = new();
     public List<Guard> Guards { get; private set; } = new();
+    public IdleAction? Idle { get; set; }
     /// <summary>The runner was running when last saved: carry on once a character is open.</summary>
     public bool WasRunning { get; set; }
     public DateTime SavedUtc { get; private set; }
@@ -132,7 +142,7 @@ internal sealed class QueueModel
         {
             if (!File.Exists(_path)) return;
             var f = JsonSerializer.Deserialize<QueueFile>(File.ReadAllText(_path)); Entries = f?.Entries ?? new(); Loop = f?.Loop ?? false; Interrupts = f?.Interrupts ?? new();
-            Guards = f?.Guards ?? new(); WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
+            Guards = f?.Guards ?? new(); Idle = f?.Idle; WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
             // a Running entry is kept only when the runner was running: it is picked up again once a character is open
             if (!WasRunning) foreach (var e in Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
         }
@@ -143,7 +153,7 @@ internal sealed class QueueModel
     {
         try { BeforeSave?.Invoke(); } catch { }
         SavedUtc = DateTime.UtcNow;
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts, Guards = Guards, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts, Guards = Guards, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
         catch { }
     }
 

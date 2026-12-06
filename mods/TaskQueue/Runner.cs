@@ -20,6 +20,7 @@ internal sealed class Runner
     private SkillTarget? _intrTarget;
     private ulong _intrStartedMs;
     private readonly Dictionary<Interrupt, ulong> _cooldown = new();
+    private readonly Pace _pace;
 
     private RunnerState _state = RunnerState.Idle;
     public RunnerState State { get => _state; private set { _state = value; _model.WasRunning = value == RunnerState.Running; } }
@@ -29,9 +30,9 @@ internal sealed class Runner
     public string Status { get; private set; } = "Idle";
     public event Action? Changed;
 
-    public Runner(IModContext ctx, QueueModel model)
+    public Runner(IModContext ctx, QueueModel model, Pace pace)
     {
-        _ctx = ctx; _model = model; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info;
+        _ctx = ctx; _model = model; _pace = pace; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info;
         _resumePending = model.WasRunning;
         model.BeforeSave += () =>
         {
@@ -163,6 +164,7 @@ internal sealed class Runner
             return;
         }
         _notRunningChecks = 0;
+        LearnPace(_current, _target);
         var (met, progress) = Evaluate(_current, _target);
         Status = $"Running: {_target.Name} — {progress}";
         if (met)
@@ -236,6 +238,44 @@ internal sealed class Runner
         if (!ok) Fail("could not resume " + _target.Name);
     }
 
+    private static IEnumerable<(RuleType Rule, int Value)> Goals(QueueEntry e) => new[] { (e.Rule, e.Value) }.Concat(e.Extra.Select(g => (g.Rule, g.Value)));
+
+    /// <summary>Record how long one item / kill takes on this target, from the run so far.</summary>
+    private void LearnPace(QueueEntry e, SkillTarget t)
+    {
+        double elapsed = Godot.Time.GetTicksMsec() - _startedMs;
+        if (elapsed < 15000) return;
+        if (Goals(e).Any(g => g.Rule is RuleType.Gain or RuleType.OwnAtLeast) && t.Product != null)
+        { int done = t.Count(t.Product) - _baseline; if (done >= 3) _pace.Learn(Pace.Key(t.Skill, t.Id, "item"), elapsed / done); }
+        else if (Goals(e).Any(g => g.Rule == RuleType.Kills))
+        { int done = Skills.KillCount - _killBaseline; if (done >= 3) _pace.Learn(Pace.Key(t.Skill, t.Id, "kill"), elapsed / done); }
+    }
+
+    /// <summary>Milliseconds this entry still needs (the soonest of its goals that can be estimated), or null when unknown.</summary>
+    public double? Estimate(QueueEntry e, SkillTarget? t)
+    {
+        if (e.State is EntryState.Done or EntryState.Skipped or EntryState.Failed) return 0;
+        bool running = ReferenceEquals(e, _current);
+        double elapsed = running ? Godot.Time.GetTicksMsec() - _startedMs : 0;
+        double? best = null;
+        void Take(double? ms) { if (ms != null && (best == null || ms < best)) best = ms; }
+        foreach (var (rule, value) in Goals(e))
+        {
+            switch (rule)
+            {
+                case RuleType.Once: Take(0); break;
+                case RuleType.Minutes: Take(Math.Max(0, value * 60000.0 - elapsed)); break;
+                case RuleType.Gain when t?.Product != null:
+                    { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "item")); if (r != null) Take(Math.Max(0, value - (running ? t.Count(t.Product) - _baseline : 0)) * r); break; }
+                case RuleType.OwnAtLeast when t?.Product != null:
+                    { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "item")); if (r != null) Take(Math.Max(0, value - t.Count(t.Product)) * r); break; }
+                case RuleType.Kills when t != null:
+                    { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "kill")); if (r != null) Take(Math.Max(0, value - (running ? Skills.KillCount - _killBaseline : 0)) * r); break; }
+            }
+        }
+        return best;
+    }
+
     private (bool met, string progress) Evaluate(QueueEntry e, SkillTarget t)
     {
         var parts = new List<string>();
@@ -289,7 +329,9 @@ internal sealed class Runner
             if (next == null)
             {
                 try { _target?.Stop(); } catch { }
-                _target = null; _current = null; State = RunnerState.Idle; Status = "Queue finished"; Changed?.Invoke(); return;
+                _target = null; _current = null; State = RunnerState.Idle; Status = "Queue finished";
+                StartIdle(g);
+                Changed?.Invoke(); return;
             }
             all ??= Skills.All(g);
             var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
@@ -312,6 +354,17 @@ internal sealed class Runner
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
             _model.Touch(); Changed?.Invoke(); return;
         }
+    }
+
+    /// <summary>The queue has finished: start the "when the queue ends" target, if one is set.</summary>
+    private void StartIdle(Game g)
+    {
+        var idle = _model.Idle; if (idle == null) return;
+        var t = Skills.All(g).FirstOrDefault(x => x.Skill == idle.Skill && x.Id == idle.TargetId && x.Instant == null);
+        bool ok = false;
+        try { if (t != null) { g.ActionManager.TryStopActive(true); ok = t.Start(); } } catch (Exception ex) { _ctx.Log.Error("idle start failed", ex); }
+        Status = ok ? $"Queue finished — now doing {t!.Name}" : $"Queue finished (could not start {idle.TargetName})";
+        _ctx.Log.Info($"queue: idle action {idle.TargetName}: {(ok ? "started" : "failed")}");
     }
 
     private bool _ranSomethingThisLap;

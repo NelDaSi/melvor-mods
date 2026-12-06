@@ -66,6 +66,11 @@ internal sealed class Dev
             case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
             case "multi": { var ix = arg.Split(' ', 2); var sel = ix[1].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList();
                 if (ix[0] == "up") _model.MoveMany(sel, -1); else if (ix[0] == "down") _model.MoveMany(sel, 1); else if (ix[0] == "dup") _model.Duplicate(sel); else if (ix[0] == "rm") _model.RemoveMany(sel); return "ok"; }
+            case "idle": { if (arg == "clear") { _model.Idle = null; _model.Touch(); return "idle cleared"; }
+                var p = arg.Split('|'); var t = Skills.All(g!).First(x => x.Skill == p[0] && x.Name == p[1]);
+                _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch(); return "idle " + t.Name; }
+            case "est": { var all = Skills.All(g!); return string.Join("\n", _model.Entries.Select((e, i) => $"{i + 1}. {(_runner.Estimate(e, all.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)) is double ms ? Pace.Format(ms) + $" ({ms / 1000:0}s)" : "?")}")); }
+            case "stop": g!.ActionManager.TryStopActive(true); return "stopped";
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
