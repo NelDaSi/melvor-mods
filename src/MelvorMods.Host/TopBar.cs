@@ -47,11 +47,11 @@ internal sealed class TopBar
         var nav = game ? FindNav() : null;
         if (nav != _nav || game != _hadGame) { _inBar.Clear(); _nav = nav; _hadGame = game; _dirty = true; }
         if (!game && _menuBtn != null) { _menuBtn = null; _dirty = true; }
+        UpdateFloating(game);
         if (game && nav == null) return; // game is open but the header is not built yet
         if (game) SyncMenu();
         if (!_dirty && (nav == null || _inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()))) return;
         _dirty = false;
-        SyncFloating(!game);
         SyncBar(nav);
     }
 
@@ -87,22 +87,47 @@ internal sealed class TopBar
         { var b = Make(w, 52); nav.AddChild(b); _inBar[w] = b; }
     }
 
-    private void SyncFloating(bool show)
+    private Label? _selLabel;
+    private Button? _logout;
+
+    private static T? FindText<T>(Node n, string text) where T : Control
+    {
+        if (n is T c && (c is Label l ? l.Text : c is Button b ? b.Text : null) == text) return c;
+        foreach (var ch in n.GetChildren()) { var r = FindText<T>(ch, text); if (r != null) return r; }
+        return null;
+    }
+
+    private static bool Alive(Control? c) => c != null && GodotObject.IsInstanceValid(c) && c.IsInsideTree();
+
+    /// <summary>Floating Mods button: only on the character-selection page, just left of the Logout button.</summary>
+    private void UpdateFloating(bool game)
     {
         if (_floatLayer == null || !GodotObject.IsInstanceValid(_floatLayer))
         {
             _floatLayer = new CanvasLayer { Layer = 90, Name = "MelvorModsTopBar" };
-            _floatRow = new HBoxContainer();
-            _floatRow.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopRight);
-            _floatRow.GrowHorizontal = Control.GrowDirection.Begin;
-            _floatRow.OffsetTop = 10; _floatRow.OffsetRight = -14;
-            _floatRow.AddThemeConstantOverride("separation", 6);
+            _floatRow = new HBoxContainer { Visible = false };
             _floatLayer.AddChild(_floatRow);
             ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_floatLayer);
+            _dirty = true;
         }
-        _floatLayer.Visible = show;
-        foreach (var c in _floatRow!.GetChildren()) { _floatRow.RemoveChild(c); c.QueueFree(); }
-        // before a character is open only the loader's own menu makes sense
-        foreach (var w in _reg.Windows.Where(x => x.Id == "host/Mods")) _floatRow.AddChild(Make(w, 36));
+        if (_dirty)
+        {
+            foreach (var c in _floatRow!.GetChildren()) { _floatRow.RemoveChild(c); c.QueueFree(); }
+            if (_reg.TryGet("host/Mods", out var w)) _floatRow.AddChild(Make(w, 36));
+        }
+        bool show = false;
+        if (!game)
+        {
+            var root = ((SceneTree)Engine.GetMainLoop()).Root;
+            if (!Alive(_selLabel)) _selLabel = FindText<Label>(root, "Character Selection");
+            if (!Alive(_logout)) _logout = FindText<Button>(root, "Logout");
+            show = Alive(_selLabel) && _selLabel!.IsVisibleInTree() && Alive(_logout) && _logout!.IsVisibleInTree();
+            if (show)
+            {
+                var r = _logout!.GetGlobalRect(); var size = _floatRow!.GetCombinedMinimumSize();
+                _floatRow.Position = new Vector2(r.Position.X - size.X - 10, r.Position.Y + (r.Size.Y - size.Y) / 2);
+            }
+        }
+        _floatRow!.Visible = show;
     }
 }
