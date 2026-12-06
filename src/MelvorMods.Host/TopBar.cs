@@ -84,8 +84,34 @@ internal sealed class TopBar
         var label = new Label { Text = w.Title, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         label.AddThemeFontSizeOverride("font_size", 14);
         col.AddChild(icon); col.AddChild(label); b.AddChild(col);
-        var win = w; b.Pressed += () => win.Toggle();
+        var win = w; b.Pressed += () => { HideTip(); win.Toggle(); };
+        b.MouseEntered += () => ShowTip(b, win);
+        b.MouseExited += HideTip;
         return b;
+    }
+
+    private static CanvasLayer? _tipLayer;
+
+    private static void HideTip() { if (_tipLayer != null && GodotObject.IsInstanceValid(_tipLayer)) _tipLayer.Visible = false; }
+
+    /// <summary>Tooltip in the game's tooltip style, below the button like the game's own nav tooltips.</summary>
+    private static void ShowTip(Control anchor, ModWindow w)
+    {
+        if (_tipLayer != null && GodotObject.IsInstanceValid(_tipLayer)) { _tipLayer.GetParent()?.RemoveChild(_tipLayer); _tipLayer.QueueFree(); }
+        _tipLayer = new CanvasLayer { Layer = 95, Name = "MelvorModsTooltip" };
+        var p = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        p.AddThemeStyleboxOverride("panel", GameStyle.Tooltip());
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        col.AddThemeConstantOverride("separation", 4);
+        var t = new Label { Text = w.Title, MouseFilter = Control.MouseFilterEnum.Ignore }; t.AddThemeFontSizeOverride("font_size", 18);
+        col.AddChild(t);
+        var d = new Label { Text = "Queue skilling and combat tasks and run them in order." + (w.Chord.IsNone ? "" : $"\nHotkey: {w.KeyLabel}"), MouseFilter = Control.MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(260, 0) };
+        d.AddThemeFontSizeOverride("font_size", 14); d.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
+        col.AddChild(d); p.AddChild(col); _tipLayer.AddChild(p);
+        ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_tipLayer);
+        var vp = anchor.GetViewportRect().Size;
+        var r = anchor.GetGlobalRect();
+        p.Position = new Vector2(Math.Min(r.Position.X, vp.X - 320), r.End.Y + 4);
     }
 
     private void SyncBar(Node? nav)

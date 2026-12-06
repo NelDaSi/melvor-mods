@@ -106,6 +106,8 @@ internal sealed class QueueWindow
         var gs = _ctx.GameStyle;
         var holder = _panel = new VBoxContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
+        var back = new PanelContainer();
+        back.AddThemeStyleboxOverride("panel", gs.Backing());
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", gs.Panel());
         var margin = new MarginContainer();
@@ -123,16 +125,19 @@ internal sealed class QueueWindow
         var close = gs.CloseButton(); close.Pressed += Toggle;
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); head.AddChild(close); box.AddChild(head);
         _title = ribbon;
-        ribbon.GuiInput += ev =>
+        void Drag(InputEvent ev, bool onlyTop)
         {
-            if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed;
+            if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed && (!onlyTop || mb.Position.Y < 46);
             else if (ev is InputEventMouseMotion mm && _dragging && _panel != null)
             {
                 var vp = _panel.GetViewportRect().Size;
                 var np = _panel.Position + mm.Relative;
                 _panel.Position = new Vector2(Math.Clamp(np.X, -_panel.Size.X + 80, vp.X - 80), Math.Clamp(np.Y, 0, vp.Y - 40));
             }
-        };
+        }
+        // the panel overlaps the ribbon, so the panel's top strip drags too
+        ribbon.GuiInput += ev => Drag(ev, false);
+        panel.GuiInput += ev => Drag(ev, true);
 
         _status = new Label { Text = "Status: Idle" }; box.AddChild(_status);
 
@@ -190,7 +195,7 @@ internal sealed class QueueWindow
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
-        margin.AddChild(box); panel.AddChild(margin); holder.AddChild(panel); _layer.AddChild(holder);
+        margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back); _layer.AddChild(holder);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
 

@@ -55,6 +55,8 @@ public interface IGameStyle
 {
     /// <summary>The textured panel background used by the game's dialogs.</summary>
     Godot.StyleBox Panel();
+    /// <summary>Opaque dark fill to put behind Panel() when the window is not drawn over a dimmed backdrop (the panel texture is semi-transparent).</summary>
+    Godot.StyleBox Backing();
     /// <summary>The cream title ribbon; overlap it onto the top edge of the panel.</summary>
     Godot.Control Ribbon(string text);
     Godot.Button CloseButton();

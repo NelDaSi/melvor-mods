@@ -5,7 +5,7 @@ namespace MelvorMods.Host;
 /// <summary>Borrows the game's own UI styleboxes (taken from its Settings panel) so mod UI looks native. Falls back to plain styles if the game's nodes are not around.</summary>
 internal static class GameStyle
 {
-    private static StyleBox? _navH, _navP;
+    private static StyleBox? _navH, _navP, _tip;
     private static StyleBox? _panel, _ribbon, _closeN, _closeH, _closeP, _btnN, _btnH, _btnP;
     private static bool _loaded;
 
@@ -24,12 +24,12 @@ internal static class GameStyle
         if (_loaded) return true;
         var root = ((SceneTree)Engine.GetMainLoop()).Root;
         var nav = FindByType(root, "SimpleNavigationButton") as Control;
-        if (nav != null) { _navH = Copy(nav, "hover"); _navP = Copy(nav, "pressed"); }
+        if (nav != null) { _navH = Copy(nav, "hover"); _navP = Copy(nav, "pressed"); _tip = Copy(nav.GetNodeOrNull<Control>("Tooltip/TextPanel"), "panel"); }
         var settings = FindByType(root, "SettingsPanel");
         if (settings == null) return false;
         _panel = Copy(settings.GetNodeOrNull<Control>("MarginContainer/PanelContainer"), "panel");
-        _ribbon = Copy(settings.GetNodeOrNull<Control>("Control3/PanelContainer2"), "panel");
-        var close = settings.GetNodeOrNull<Control>("Control2/MarginContainer/CloseButton");
+        _ribbon = Copy(settings.GetNodeOrNull<Control>("MarginContainer/Control3/PanelContainer2"), "panel");
+        var close = settings.GetNodeOrNull<Control>("MarginContainer/Control2/MarginContainer/CloseButton");
         _closeN = Copy(close, "normal"); _closeH = Copy(close, "hover"); _closeP = Copy(close, "pressed");
         var b = FindByName(settings, "GameSettingsButton") as Control;
         _btnN = Copy(b, "normal"); _btnH = Copy(b, "hover"); _btnP = Copy(b, "pressed");
@@ -50,6 +50,11 @@ internal static class GameStyle
         b.AddThemeStyleboxOverride("hover", h);
         b.AddThemeStyleboxOverride("pressed", Dup(_navP, h));
     }
+
+    public static StyleBox Tooltip() { Load(); return Dup(_tip, Ui.Solid()); }
+
+    /// <summary>Opaque dark base for the (semi-transparent) game panel texture, for windows that are not shown over a dimmed backdrop.</summary>
+    public static StyleBox Backing() => new StyleBoxFlat { BgColor = new Color(0.10f, 0.10f, 0.10f, 1f) };
 
     public static StyleBox Panel() { Load(); return Dup(_panel, Ui.Solid()); }
 
@@ -98,6 +103,7 @@ internal static class GameStyle
 internal sealed class GameStyleApi : IGameStyle
 {
     public StyleBox Panel() => GameStyle.Panel();
+    public StyleBox Backing() => GameStyle.Backing();
     public Control Ribbon(string text) => GameStyle.Ribbon(text);
     public Button CloseButton() => GameStyle.CloseButton();
     public T Button<T>(T button) where T : Button { GameStyle.Style(button); return button; }
