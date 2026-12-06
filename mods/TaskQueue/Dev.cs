@@ -63,6 +63,18 @@ internal sealed class Dev
                     _model.AddInterrupt(new Interrupt { ItemId = it.Id, ItemName = it.Name, Below = int.Parse(p[1]), RefillTo = int.Parse(p[2]), Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
                     return "interrupt added";
                 }
+            case "ui-move": { var n = arg.Split(' ').Select(float.Parse).ToArray(); _window.SimulateDrag(new Godot.Vector2(n[0], n[1])); return _window.Info(); }
+            case "ui-info": return _window.Info();
+            case "ui-drag":
+                {   // ui-drag x y dx dy : press at (x,y), move by (dx,dy), release (real input events)
+                    var n = arg.Split(' ').Select(float.Parse).ToArray(); var from = new Godot.Vector2(n[0], n[1]); var to = from + new Godot.Vector2(n[2], n[3]);
+                    Godot.Input.UseAccumulatedInput = false;
+                    Godot.Input.ParseInputEvent(new Godot.InputEventMouseMotion { Position = from, GlobalPosition = from }); Godot.Input.FlushBufferedEvents();
+                    Godot.Input.ParseInputEvent(new Godot.InputEventMouseButton { ButtonIndex = Godot.MouseButton.Left, Pressed = true, Position = from, GlobalPosition = from }); Godot.Input.FlushBufferedEvents();
+                    Godot.Input.ParseInputEvent(new Godot.InputEventMouseMotion { Position = to, GlobalPosition = to, Relative = to - from, ButtonMask = Godot.MouseButtonMask.Left }); Godot.Input.FlushBufferedEvents();
+                    Godot.Input.ParseInputEvent(new Godot.InputEventMouseButton { ButtonIndex = Godot.MouseButton.Left, Pressed = false, Position = to, GlobalPosition = to });
+                    return "dragged";
+                }
             case "ui-search": _window.Search(arg); return "ok";
             case "add":
                 {

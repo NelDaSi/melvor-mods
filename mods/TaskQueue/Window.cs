@@ -11,6 +11,9 @@ internal sealed class QueueWindow
     private readonly QueueModel _model;
     private readonly Runner _runner;
     private CanvasLayer? _layer;
+    private PanelContainer? _panel;
+    private bool _dragging;
+    private Label? _title;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
     private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
@@ -100,7 +103,7 @@ internal sealed class QueueWindow
     {
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 90, Visible = false, Name = "TaskQueueWindow" };
-        var panel = new PanelContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
+        var panel = _panel = new PanelContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
         panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
         {
             BgColor = new Color(0.09f, 0.10f, 0.13f, 1f), BorderColor = new Color(0.38f, 0.40f, 0.50f, 1f),
@@ -112,18 +115,32 @@ internal sealed class QueueWindow
         var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8);
 
         var head = new HBoxContainer();
-        var title = new Label { Text = "Task Queue", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var title = new Label { Text = "Task Queue  (drag here to move)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
         title.AddThemeFontSizeOverride("font_size", 22);
         var close = new Button { Text = "✕" }; close.Pressed += Toggle;
         head.AddChild(title); head.AddChild(close); box.AddChild(head);
+        _title = title;
+        title.MouseDefaultCursorShape = Control.CursorShape.Move;
+        title.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed;
+            else if (ev is InputEventMouseMotion mm && _dragging && _panel != null)
+            {
+                var vp = _panel.GetViewportRect().Size;
+                var np = _panel.Position + mm.Relative;
+                _panel.Position = new Vector2(Math.Clamp(np.X, -_panel.Size.X + 80, vp.X - 80), Math.Clamp(np.Y, 0, vp.Y - 40));
+            }
+        };
 
         _status = new Label { Text = "Status: Idle" }; box.AddChild(_status);
 
         var ctl = new HBoxContainer();
         _startPause = new Button { Text = "Start" };
         _startPause.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else { PrepareRestart(); _runner.Start(); } };
-        var loop = new CheckBox { Text = "Repeat queue", ButtonPressed = _model.Loop };
-        loop.Toggled += on => { _model.Loop = on; _model.Touch(); };
+        var loop = new Button { ToggleMode = true, ButtonPressed = _model.Loop };
+        void ShowLoop() { loop.Text = _model.Loop ? "Repeat queue: ON" : "Repeat queue: off"; loop.Modulate = _model.Loop ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
+        ShowLoop();
+        loop.Toggled += on => { _model.Loop = on; ShowLoop(); _model.Touch(); };
         var reset = new Button { Text = "Reset all" }; reset.Pressed += () => _model.ResetAll();
         var clear = new Button { Text = "Clear finished" }; clear.Pressed += () => _model.ClearFinished();
         ctl.AddChild(_startPause); ctl.AddChild(loop); ctl.AddChild(reset); ctl.AddChild(clear); box.AddChild(ctl);
@@ -174,6 +191,18 @@ internal sealed class QueueWindow
         margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
+
+    /// <summary>Dev: feed the title bar the same events a real mouse drag produces.</summary>
+    public void SimulateDrag(Vector2 by)
+    {
+        Ensure(); if (_title == null) return;
+        void Send(InputEvent e) => _title.EmitSignal(Control.SignalName.GuiInput, e);
+        Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
+        Send(new InputEventMouseMotion { Relative = by, ButtonMask = MouseButtonMask.Left });
+        Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false });
+    }
+
+    public string Info() => _panel == null ? "no panel" : $"panel pos={_panel.Position} size={_panel.Size} viewport={_panel.GetViewportRect().Size} dragging={_dragging}";
 
     /// <summary>Used by the dev driver: type into the item search box.</summary>
     public void Search(string text) { Ensure(); _itemSearch.Text = text; FillItems(text); }
@@ -228,7 +257,8 @@ internal sealed class QueueWindow
         foreach (var i in _model.Interrupts.ToList())
         {
             var ir = i; var irow = new HBoxContainer();
-            var on = new CheckBox { ButtonPressed = ir.Enabled }; on.Toggled += v => { ir.Enabled = v; _model.Touch(); };
+            var on = new Button { ToggleMode = true, ButtonPressed = ir.Enabled, Text = ir.Enabled ? "On" : "Off", Modulate = ir.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) };
+            on.Toggled += v => { ir.Enabled = v; _model.Touch(); };
             irow.AddChild(on);
             irow.AddChild(new Label { Text = ir.Describe() + (ir.Note != "" ? $"  [{ir.Note}]" : ""), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
             var del = new Button { Text = "✕" }; del.Pressed += () => _model.RemoveInterrupt(ir);
