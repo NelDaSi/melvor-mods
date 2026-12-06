@@ -2,7 +2,7 @@
 
 ## Hot reload (no game restart)
 `scripts/deploy.sh --reload` builds everything, installs into `~/melvor-mods-runtime`, and reloads mods in the running game.
-Changes to a **mod** hot-reload. Changes to **Core, Host or Abstractions** need a full game restart (the deploy script prints a NOTE when the running game's loader differs from what is on disk: the Host writes `loaded.txt` with the SHA-256 of every core/host file and the shim it loaded, and deploy.sh compares against that; no game running = never a note).
+Changes to a **mod** hot-reload. Changes to **Core, Host or Abstractions** need a full game restart (the deploy script prints a NOTE when the running game's loader differs from what is on disk: deploy.sh stamps a hash of the loader sources into `deployed.stamp`, the Host copies it to `loaded.txt` at startup, and deploy.sh compares the two (compiled bytes are not used, they vary with how dotnet was invoked); no game running = never a note).
 If a hot reload does not seem to apply: `scripts/ctl.sh reload task-queue`, then check the log.
 
 ## Logs

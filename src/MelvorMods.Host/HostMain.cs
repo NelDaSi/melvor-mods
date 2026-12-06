@@ -4,16 +4,13 @@ namespace MelvorMods.Host;
 
 public static class HostMain
 {
-    /// <summary>Records which loader files this process actually loaded, so deploy.sh can tell if a restart is really needed.</summary>
+    /// <summary>Copies deploy.sh's source stamp (hash of the loader sources it deployed) to loaded.txt: what this process is running, so deploy.sh can tell if a restart is really needed.</summary>
     private static void WriteLoadedManifest(string home, string path, FileLog log)
     {
         try
         {
-            var files = new List<string>();
-            foreach (var sub in new[] { "core", "host" })
-                if (Directory.Exists(Path.Combine(home, sub))) files.AddRange(Directory.GetFiles(Path.Combine(home, sub), "*.dll").OrderBy(f => f, StringComparer.Ordinal));
-            var shim = Path.Combine(home, "libmelvormods.dylib"); if (File.Exists(shim)) files.Add(shim);
-            File.WriteAllLines(path, files.Select(f => $"{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f))).ToLowerInvariant()}  {Path.GetRelativePath(home, f)}"));
+            var stamp = Path.Combine(home, "deployed.stamp");
+            File.WriteAllText(path, File.Exists(stamp) ? File.ReadAllText(stamp) : "unknown\n");
         }
         catch (Exception ex) { log.Warn("could not write loaded.txt: " + ex.Message); }
     }

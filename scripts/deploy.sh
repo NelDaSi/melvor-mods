@@ -22,17 +22,17 @@ HOST_AFTER=$(cat "$H"/host/*.dll "$H"/core/*.dll | shasum | cut -c1-12)
 clang -arch arm64 -dynamiclib -O1 -o "$H/libmelvormods.dylib" native/shim.c
 codesign -f -s - "$H/libmelvormods.dylib" 2>/dev/null
 echo "deployed to $H"
-# Does the running game need a restart? Compare what it loaded (loaded.txt, written by the Host at startup)
-# with what is on disk now. Not running -> never. Old host without loaded.txt -> fall back to the last-deploy hash.
+# Does the running game need a restart? deployed.stamp = hash of the loader sources (src/, native/, build props) as deployed;
+# the Host copies it to loaded.txt when the game starts. Compiled bytes are not used: they vary with how dotnet was invoked.
+# Not running -> never. Old host without a matching loaded.txt -> assume yes if the loader changed since the last deploy.
+stamp_now() { { find src native Directory.Build.props -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.c' -o -name '*.props' \) -not -path '*/obj/*' -not -path '*/bin/*' | sort | xargs shasum -a 256; } | shasum -a 256 | cut -c1-16; }
+OLD_STAMP=$(cat "$H/deployed.stamp" 2>/dev/null || true)
+NEW_STAMP=$(stamp_now)
+echo "$NEW_STAMP" > "$H/deployed.stamp"
 restart_needed() {
   pgrep -x Melvor2 >/dev/null 2>&1 || return 1
-  if [ -f "$H/loaded.txt" ]; then
-    while read -r sum file; do
-      [ -f "$H/$file" ] && [ "$(shasum -a 256 "$H/$file" | cut -d' ' -f1)" = "$sum" ] || return 0
-    done < "$H/loaded.txt"
-    return 1
-  fi
-  [ "$HOST_BEFORE" != "$HOST_AFTER" ]
+  if [ -f "$H/loaded.txt" ] && [ "$(wc -l < "$H/loaded.txt")" -le 1 ]; then [ "$(cat "$H/loaded.txt")" != "$NEW_STAMP" ]; return; fi
+  return 0   # the running Host predates the stamp: it needs one restart to start using it
 }
 if restart_needed; then echo "NOTE: the running game has an older loader (core/host/shim): restart it to pick up the change."; fi
 if [ "${1:-}" = "--reload" ]; then
