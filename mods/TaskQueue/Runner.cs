@@ -26,7 +26,7 @@ internal sealed class Runner
     public void Start()
     {
         if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
-        State = RunnerState.Running; Status = "Starting…"; Advance();
+        _ranSomethingThisLap = false; State = RunnerState.Running; Status = "Starting…"; Advance();
     }
 
     public void Pause()
@@ -92,6 +92,13 @@ internal sealed class Runner
         while (true)
         {
             var next = _model.Entries.FirstOrDefault(e => e.State == EntryState.Pending);
+            if (next == null && _model.Loop && _ranSomethingThisLap)
+            {
+                // start another lap: everything that finished or was skipped becomes pending again
+                foreach (var e in _model.Entries.Where(e => e.State is EntryState.Done or EntryState.Skipped or EntryState.Failed)) { e.State = EntryState.Pending; e.Note = ""; }
+                _ranSomethingThisLap = false;
+                next = _model.Entries.FirstOrDefault(e => e.State == EntryState.Pending);
+            }
             if (next == null)
             {
                 try { _target?.Stop(); } catch { }
@@ -100,14 +107,31 @@ internal sealed class Runner
             all ??= Skills.All(g);
             var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
             if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
+            if (!WhenMet(next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked or level too low?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
+            _ranSomethingThisLap = true;
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
             _baseline = t.Product != null ? t.Count(t.Product) : 0;
             _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
             _model.Touch(); Changed?.Invoke(); return;
+        }
+    }
+
+    private bool _ranSomethingThisLap;
+
+    private static bool WhenMet(QueueEntry e, SkillTarget t, out string why)
+    {
+        why = "";
+        switch (e.When)
+        {
+            case WhenType.ProductBelow when t.Product != null: { int n = t.Count(t.Product); why = $"own {n:N0}, not below {e.WhenValue:N0}"; return n < e.WhenValue; }
+            case WhenType.ProductAtLeast when t.Product != null: { int n = t.Count(t.Product); why = $"own {n:N0}, below {e.WhenValue:N0}"; return n >= e.WhenValue; }
+            case WhenType.LevelBelow: { int l = t.Level(); why = $"level {l} is not below {e.WhenValue}"; return l < e.WhenValue; }
+            case WhenType.LevelAtLeast: { int l = t.Level(); why = $"level {l} is below {e.WhenValue}"; return l >= e.WhenValue; }
+            default: return true;
         }
     }
 

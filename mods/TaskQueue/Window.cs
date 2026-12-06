@@ -13,7 +13,8 @@ internal sealed class QueueWindow
     private CanvasLayer? _layer;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
-    private OptionButton _skill = null!, _target = null!, _rule = null!;
+    private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
+    private SpinBox _whenValue = null!;
     private SpinBox _value = null!;
     private Button _startPause = null!;
     private List<SkillTarget> _targets = new();
@@ -25,6 +26,12 @@ internal sealed class QueueWindow
     {
         (RuleType.Gain, "gain N of its item"), (RuleType.OwnAtLeast, "until you own N of its item"),
         (RuleType.LevelReach, "until skill level N"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
+    };
+
+    private static readonly (WhenType When, string Label)[] Whens =
+    {
+        (WhenType.Always, "always"), (WhenType.ProductBelow, "only if you own fewer than N of its item"), (WhenType.ProductAtLeast, "only if you own at least N of its item"),
+        (WhenType.LevelBelow, "only if skill level is below N"), (WhenType.LevelAtLeast, "only if skill level is at least N"),
     };
 
     public QueueWindow(IModContext ctx, QueueModel model, Runner runner)
@@ -61,7 +68,7 @@ internal sealed class QueueWindow
 
     private void FillTargets()
     {
-        _target.Clear(); _shownTargets = _targets.Where(t => t.Skill == Skills.Names[Math.Max(0, _skill.Selected)]).ToList();
+        _target.Clear(); _shownTargets = _targets.Where(t => t.Unlocked && t.Skill == Skills.Names[Math.Max(0, _skill.Selected)]).ToList();
         foreach (var t in _shownTargets) _target.AddItem(t.Name);
     }
 
@@ -85,9 +92,11 @@ internal sealed class QueueWindow
         var ctl = new HBoxContainer();
         _startPause = new Button { Text = "Start" };
         _startPause.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else { PrepareRestart(); _runner.Start(); } };
+        var loop = new CheckBox { Text = "Repeat queue", ButtonPressed = _model.Loop };
+        loop.Toggled += on => { _model.Loop = on; _model.Touch(); };
         var reset = new Button { Text = "Reset all" }; reset.Pressed += () => _model.ResetAll();
         var clear = new Button { Text = "Clear finished" }; clear.Pressed += () => _model.ClearFinished();
-        ctl.AddChild(_startPause); ctl.AddChild(reset); ctl.AddChild(clear); box.AddChild(ctl);
+        ctl.AddChild(_startPause); ctl.AddChild(loop); ctl.AddChild(reset); ctl.AddChild(clear); box.AddChild(ctl);
 
         box.AddChild(new HSeparator());
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 240), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
@@ -105,7 +114,11 @@ internal sealed class QueueWindow
         _rule = new OptionButton(); foreach (var r in Rules) _rule.AddItem(r.Label);
         _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         var add = new Button { Text = "Add" }; add.Pressed += AddEntry;
-        f2.AddChild(_rule); f2.AddChild(_value); f2.AddChild(add); box.AddChild(f2);
+        f2.AddChild(_rule); f2.AddChild(_value); box.AddChild(f2);
+        var f3 = new HBoxContainer();
+        _when = new OptionButton(); foreach (var w in Whens) _when.AddItem(w.Label);
+        _whenValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
+        f3.AddChild(new Label { Text = "Condition:" }); f3.AddChild(_when); f3.AddChild(_whenValue); f3.AddChild(add); box.AddChild(f3);
 
         margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
@@ -114,7 +127,7 @@ internal sealed class QueueWindow
     private void PrepareRestart()
     {
         // restarting after a pause/finish: anything not Done runs again
-        foreach (var e in _model.Entries.Where(e => e.State is EntryState.Failed)) e.State = EntryState.Pending;
+        foreach (var e in _model.Entries.Where(e => e.State is EntryState.Failed or EntryState.Skipped)) { e.State = EntryState.Pending; e.Note = ""; }
         _model.Touch();
     }
 
@@ -123,7 +136,7 @@ internal sealed class QueueWindow
         if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) return;
         var t = _shownTargets[_target.Selected];
         var rule = Rules[Math.Max(0, _rule.Selected)].Rule;
-        _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value });
+        _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = Whens[Math.Max(0, _when.Selected)].When, WhenValue = (int)_whenValue.Value });
     }
 
     private void Rebuild()
@@ -138,8 +151,9 @@ internal sealed class QueueWindow
             var entry = e;
             var product = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)?.Product?.DisplayName.ToString();
             var row = new HBoxContainer();
-            var icon = e.State switch { EntryState.Running => "▶", EntryState.Done => "✔", EntryState.Failed => "✖", _ => "•" };
-            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
+            var icon = e.State switch { EntryState.Running => "▶", EntryState.Done => "✔", EntryState.Failed => "✖", EntryState.Skipped => "↷", _ => "•" };
+            var when = e.DescribeWhen(product);
+            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(when != "" ? $" ({when})" : "")}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
             if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
             var up = new Button { Text = "▲" }; up.Pressed += () => _model.Move(entry, -1);

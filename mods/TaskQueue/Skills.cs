@@ -20,6 +20,8 @@ internal sealed class SkillTarget
     public required Func<bool> Start { get; init; }
     public required Func<bool> IsRunning { get; init; }
     public required Action Stop { get; init; }
+    /// <summary>The game's own requirements for this target are met (level, quest, event…).</summary>
+    public bool Unlocked { get; init; } = true;
     public string Key => $"{Skill}/{Id}";
 }
 
@@ -48,7 +50,7 @@ internal static class Skills
 
         var wc = ents.OfType<WoodcuttingEntity>().FirstOrDefault();
         if (wc != null)
-            foreach (var tree in wc.Action.Trees.Values.Where(t => !t.IsHidden))
+            foreach (var tree in wc.Action.Trees.Values)
             {
                 var t = tree;
                 list.Add(new SkillTarget
@@ -56,13 +58,13 @@ internal static class Skills
                     Skill = "Woodcutting", Id = t.Recipe.LocalId, Name = t.Recipe.DisplayName.ToString(), Product = t.Recipe.Product.Item,
                     Level = () => wc.Experience.Level, Count = i => wc.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(wc.Action, () => wc.Action.SelectTree(t)),
-                    IsRunning = () => wc.Action.IsStarted, Stop = () => wc.Action.TryStop(true),
+                    IsRunning = () => wc.Action.IsStarted, Stop = () => wc.Action.TryStop(true), Unlocked = t.Recipe.Requirements.AreMet,
                 });
             }
 
         var mn = ents.OfType<MiningEntity>().FirstOrDefault();
         if (mn != null)
-            foreach (var rock in mn.Action.Rocks.Values.Where(r => !r.IsHidden))
+            foreach (var rock in mn.Action.Rocks.Values)
             {
                 var r = rock;
                 list.Add(new SkillTarget
@@ -70,7 +72,7 @@ internal static class Skills
                     Skill = "Mining", Id = r.Recipe.LocalId, Name = r.Recipe.DisplayName.ToString(), Product = r.Recipe.Product.Item,
                     Level = () => mn.Experience.Level, Count = i => mn.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(mn.Action, () => mn.Action.SelectRock(r)),
-                    IsRunning = () => mn.Action.IsStarted, Stop = () => mn.Action.TryStop(true),
+                    IsRunning = () => mn.Action.IsStarted, Stop = () => mn.Action.TryStop(true), Unlocked = r.Recipe.Requirements.AreMet,
                 });
             }
 
@@ -84,7 +86,7 @@ internal static class Skills
                     Skill = "Fishing", Id = kv.Key.LocalId, Name = $"{kv.Key.DisplayName} ({kv.Key.Location.DisplayName})",
                     Level = () => fs.Experience.Level, Count = i => fs.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(fs.Action, () => { fs.Action.SetCurrentLocation(active.ActiveLocation); fs.Action.SelectRecipe(active); }),
-                    IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true),
+                    IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true), Unlocked = kv.Key.Requirements.AreMet,
                 });
             }
         return list;
