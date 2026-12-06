@@ -269,7 +269,7 @@ internal sealed class QueueWindow
         { _msg.Text = "Search and pick an item first (the Item row)."; return; }
         if (t.NeedsItem && item == null) { _msg.Text = "Search and pick an item first (the Item row)."; return; }
         _msg.Text = "";
-        var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.NeedsItem ? $"{(t.Skill == "Sell" ? "Sell" : "Equip")} {item!.Value.Name}" : t.Name, Rule = rule, Value = rule == RuleType.Once ? (int)_value.Value : Math.Max(1, (int)_value.Value), When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
+        var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.NeedsItem ? $"{(t.Skill == "Sell" ? "Sell" : t.Id == "equip" ? "Equip" : t.Id == "unequip" ? "Take off" : t.Id == "bait" ? "Bait" : "Food " + t.Id[5..])} {item!.Value.Name}" : t.Name, Rule = rule, Value = rule == RuleType.Once ? (int)_value.Value : Math.Max(1, (int)_value.Value), When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
         if (_pendingGoals.Count > 0)
         {   // the goals gathered with "+ or" come first; the form's own goal is the last one
             var all = _pendingGoals.Concat(new[] { new Goal { Rule = rule, Value = (int)_value.Value, ItemId = rule == RuleType.ItemAtLeast ? item?.Id ?? "" : "", ItemName = rule == RuleType.ItemAtLeast ? item?.Name ?? "" : "" } }).ToList();

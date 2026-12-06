@@ -154,12 +154,47 @@ internal static class Skills
         return (moved, moved ? $"equipped {item.DisplayName}" : "the game did not equip it");
     }
 
+    private static (bool, string) UnequipItem(Game g, QueueEntry e)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().First();
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        if (!cb.Equipment.IsItemEquipped(item)) return (true, "not worn");
+        return cb.Equipment.TryUnequipItem(item) ? (true, $"took off {item.DisplayName}") : (false, "the game would not take it off (bank full?)");
+    }
+
+    private static (bool, string) PickFood(Game g, GamesByMalcs.Melvor2.Components.CombatFood.FoodComponent food, QueueEntry e)
+    {
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        if (food.SelectedFood?.Item == item) return (true, "already selected");
+        if (CountItem(g, e.ItemId) <= 0) return (false, "none of it in the bank");
+        food.SelectFood(item);
+        return food.SelectedFood?.Item == item ? (true, $"food is now {item.DisplayName}") : (false, "that is not food this skill can eat");
+    }
+
+    private static (bool, string) PickBait(Game g, FishingEntity fe, QueueEntry e)
+    {
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        if (fe.BaitComponent.SelectedBait == item) return (true, "already selected");
+        if (!fe.BaitComponent.BaitItems.Contains(item)) return (false, "not a fishing bait");
+        if (CountItem(g, e.ItemId) <= 0) return (false, "none of it in the bank");
+        fe.BaitComponent.SelectBait(item);
+        return fe.BaitComponent.SelectedBait == item ? (true, $"bait is now {item.DisplayName}") : (false, "the game did not select it");
+    }
+
     public static List<SkillTarget> All(Game g)
     {
         var list = new List<SkillTarget>();
         var ents = g.Entities.GetAllObjects().ToList();
         list.Add(InstantTarget("Sell", "sell", "Sell picked item (value = keep this many)", true, e => SellItem(g, e)));
         list.Add(InstantTarget("Equip", "equip", "Equip picked item", true, e => EquipItem(g, e)));
+        list.Add(InstantTarget("Equip", "unequip", "Take off picked item", true, e => UnequipItem(g, e)));
+        foreach (var fe in ents.OfType<GamesByMalcs.Melvor2.Components.CombatFood.IFoodEntity>())
+        {
+            var food = fe.Food; var nm = fe.GetType().Name.Replace("Entity", "");
+            list.Add(InstantTarget("Equip", "food/" + nm, $"Food for {nm}: picked item", true, e => PickFood(g, food, e)));
+        }
+        var fish = ents.OfType<FishingEntity>().FirstOrDefault();
+        if (fish != null) list.Add(InstantTarget("Equip", "bait", "Fishing bait: picked item", true, e => PickBait(g, fish, e)));
         var cbe = ents.OfType<CombatEntity>().FirstOrDefault();
         if (cbe != null)
             foreach (var ls in cbe.Loadouts.ActiveLoadouts.Values)
