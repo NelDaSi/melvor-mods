@@ -11,3 +11,6 @@ Mod loader + mods for Melvor Idle 2 (Godot/.NET, no built-in mod support). Singl
 Runtime home: `~/melvor-mods-runtime/` (`mods/`, `data/`, `loader.log`).
 
 Status: loader + placeholder module scaffolded. **Injection into the game is unsolved** (see docs/injection.md).
+
+## Launching
+Double-click `~/Applications/Melvor Mods.app` (a tiny wrapper that runs `scripts/launch.sh`; Steam must be running). The Steam Play button starts the game *without* mods.
