@@ -15,6 +15,7 @@ internal sealed class ModHost
     private Assembly? _game;
     private readonly WindowRegistry _windows;
     private readonly ModsMenu _menu;
+    private readonly TopBar _topBar;
     private readonly ControlChannel _control;
     private readonly System.Runtime.Loader.AssemblyLoadContext _parent;
 
@@ -23,7 +24,8 @@ internal sealed class ModHost
         _modsDir = modsDir; _log = log; _parent = parent;
         _windows = new WindowRegistry(Paths.Home, log);
         _menu = new ModsMenu(_windows, () => Reload((string?)null));
-        _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1);
+        _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
+        _topBar = new TopBar(_windows);
         _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows);
     }
 
@@ -124,7 +126,7 @@ internal sealed class ModHost
 
     public void RaiseFrame()
     {
-        try { _windows.Poll(); _menu.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
+        try { _windows.Poll(); _menu.Frame(); _topBar.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
         foreach (var l in _loaded.ToList()) l.Ctx.RaiseFrame();
     }
 
@@ -161,7 +163,7 @@ internal sealed class ModContext : IModContext
     private readonly WindowRegistry _windows;
     public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows)
     { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
-    public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None) => _windows.Add(Manifest.Id, title, toggle, defaultKey);
+    public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false) => _windows.Add(Manifest.Id, title, toggle, defaultKey, topBarButton);
     public ModManifest Manifest { get; }
     public string ModDirectory { get; }
     public string DataDirectory { get; }

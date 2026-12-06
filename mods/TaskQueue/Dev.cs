@@ -64,6 +64,19 @@ internal sealed class Dev
                     return "interrupt added";
                 }
             case "ui-move": { var n = arg.Split(' ').Select(float.Parse).ToArray(); _window.SimulateDrag(new Godot.Vector2(n[0], n[1])); return _window.Info(); }
+            case "tree":
+                {   // tree depth [name filter]: dump the scene tree (names, types, visibility, global rects)
+                    var a = arg.Split(' ', 2); int depth = int.Parse(a[0]); var f = a.Length > 1 ? a[1] : "";
+                    var sb = new System.Text.StringBuilder();
+                    void Dump(Godot.Node n, int d, bool on)
+                    {
+                        on |= f == "" || n.Name.ToString().Contains(f, StringComparison.OrdinalIgnoreCase);
+                        if (on) sb.Append(new string(' ', d)).Append(n.Name).Append(" : ").Append(n.GetType().Name).Append(n is Godot.Control c ? $" vis={c.IsVisibleInTree()} {c.GetGlobalRect()}" : "").Append(n is Godot.BaseButton b ? $" '{(b as Godot.Button)?.Text}'" : "").Append('\n');
+                        if (d < depth + (on && f != "" ? 0 : 0)) foreach (var ch in n.GetChildren()) Dump(ch, d + 1, on);
+                    }
+                    Dump(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root, 0, false);
+                    return sb.ToString();
+                }
             case "ui-info": return _window.Info();
             case "ui-drag":
                 {   // ui-drag x y dx dy : press at (x,y), move by (dx,dy), release (real input events)

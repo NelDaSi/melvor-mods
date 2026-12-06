@@ -16,7 +16,7 @@ public sealed class TaskQueueMod : IMod
         _runner = new Runner(context, _model);
         _window = new QueueWindow(context, _model, _runner);
         _dev = new Dev(context, _model, _runner, _window);
-        context.AddWindow("Task Queue", _window.Toggle, Godot.Key.F7);
+        context.AddWindow("Task Queue", _window.Toggle, Godot.Key.F7, topBarButton: true);
         context.Log.Info($"Task Queue loaded ({_model.Entries.Count} saved entries).");
     }
 

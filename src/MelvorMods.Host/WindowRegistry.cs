@@ -32,6 +32,7 @@ internal sealed class ModWindow : IModWindow
     public string Title { get; }
     public KeyChord Default { get; }
     public KeyChord Chord { get; set; }
+    public bool TopBar { get; init; }
     public string KeyLabel => Chord.ToString();
     public event Action? Changed;
     public void Toggle() => _toggle();
@@ -59,10 +60,10 @@ internal sealed class WindowRegistry
     public ModWindow? Capturing => _capturing;
     public event Action? Changed;
 
-    public ModWindow Add(string modId, string title, Action toggle, Key defaultKey)
+    public ModWindow Add(string modId, string title, Action toggle, Key defaultKey, bool topBar = false)
     {
         var id = $"{modId}/{title}";
-        var w = new ModWindow(id, title, new KeyChord(defaultKey), toggle);
+        var w = new ModWindow(id, title, new KeyChord(defaultKey), toggle) { TopBar = topBar };
         if (_saved.TryGetValue(id, out var s)) w.Chord = KeyChord.Parse(s);
         _windows.Add(w); _down[w] = false;
         _log.Info($"window '{id}' registered, key {w.KeyLabel}");

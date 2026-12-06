@@ -29,7 +29,7 @@ public interface IModContext
     /// Registers a toggle (typically opens/closes your window) in the Mods menu (F1) with a rebindable hotkey.
     /// The user's chosen key is persisted by the loader.
     /// </summary>
-    IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None);
+    IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false);
 }
 
 public interface IModLog
