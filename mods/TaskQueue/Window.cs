@@ -442,6 +442,7 @@ internal sealed class QueueWindow
     private PanelContainer? _ghost;
     private int _ghostVersion;
     private readonly Dictionary<QueueEntry, Control> _cardOf = new();
+    private readonly Dictionary<QueueEntry, string> _rowText = new();
 
     private Variant StartDrag(QueueEntry entry, PanelContainer card)
     {
@@ -468,10 +469,20 @@ internal sealed class QueueWindow
         // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
         var cards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToList();
         float h = cards.Sum(c => c.Size.Y) + 5 * Math.Max(0, cards.Count - 1);
-        var gap = new StyleBoxFlat { BgColor = new Color(1f, 0.82f, 0.3f, 0.10f), BorderColor = new Color(1f, 0.82f, 0.3f, 0.8f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3 };
+        var gap = new StyleBoxFlat { BgColor = new Color(1f, 0.82f, 0.3f, 0.10f), BorderColor = new Color(1f, 0.82f, 0.3f, 0.8f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
         gap.SetBorderWidthAll(2);
         _ghost = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, h) };
         _ghost.AddThemeStyleboxOverride("panel", gap);
+        // the gap shows what is being moved, in labels of the window itself (so the font is right)
+        var gv = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gv.AddThemeConstantOverride("separation", 5);
+        foreach (var de in _dragSet)
+        {
+            var gr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gr.AddThemeConstantOverride("separation", 6);
+            gr.AddChild(Grip());
+            gr.AddChild(new Label { Text = _rowText.TryGetValue(de, out var rt) ? rt : de.TargetName, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0), Modulate = new Color(1f, 0.95f, 0.75f, 0.9f), MouseFilter = Control.MouseFilterEnum.Ignore });
+            gv.AddChild(gr);
+        }
+        _ghost.AddChild(gv);
         _ghost.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _rows.AddChild(_ghost); _rows.MoveChild(_ghost, cards.Count > 0 ? cards[0].GetIndex() : 0);
         foreach (var c in cards) c.Visible = false;
@@ -716,6 +727,7 @@ internal sealed class QueueWindow
             var est = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
             var left = est is double ms && e.State is EntryState.Pending or EntryState.Running ? $"  ~{Pace.Format(ms)}" : "";
             var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(e.Loadout != "" ? $" · loadout {e.LoadoutName}" : "")}{(when != "" ? $" ({when})" : "")}{left}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
+            _rowText[e] = text.Text;
             if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
             var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);
