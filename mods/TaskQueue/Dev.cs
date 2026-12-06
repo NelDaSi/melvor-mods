@@ -110,6 +110,14 @@ internal sealed class Dev
                     Dump(start, 0); return sb.ToString();
                 }
             case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
+            case "emit": {   // emit signal nodePath
+                var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]); if (n == null) return "no node"; n.EmitSignal(a[0]); return "emitted"; }
+            case "styles": {   // styles nodePath: theme styleboxes/colors a control has (by name)
+                var c = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull<Godot.Control>(arg); if (c == null) return "no control";
+                var o = new System.Text.StringBuilder(c.GetType().BaseType?.FullName + "\n");
+                foreach (var nm in new[] { "normal", "hover", "pressed", "disabled", "focus", "panel", "hover_pressed" })
+                    if (c.HasThemeStylebox(nm)) { var b = c.GetThemeStylebox(nm); o.Append(nm + ": " + b.GetType().Name + (b is Godot.StyleBoxTexture t ? " " + t.Texture?.ResourcePath + " modulate=" + t.ModulateColor : b is Godot.StyleBoxFlat f ? " " + f.BgColor : "") + "\n"); }
+                return o.ToString(); }
             case "find":
                 {   // find text: paths + types of every node whose Text contains it
                     var sb = new System.Text.StringBuilder();

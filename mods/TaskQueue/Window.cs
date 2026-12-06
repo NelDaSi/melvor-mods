@@ -11,9 +11,9 @@ internal sealed class QueueWindow
     private readonly QueueModel _model;
     private readonly Runner _runner;
     private CanvasLayer? _layer;
-    private PanelContainer? _panel;
+    private Control? _panel;
     private bool _dragging;
-    private Label? _title;
+    private Control? _title;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
     private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
@@ -103,25 +103,27 @@ internal sealed class QueueWindow
     {
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 90, Visible = false, Name = "TaskQueueWindow" };
-        var panel = _panel = new PanelContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
-        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.09f, 0.10f, 0.13f, 1f), BorderColor = new Color(0.38f, 0.40f, 0.50f, 1f),
-            BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2, BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
-        });
+        var gs = _ctx.GameStyle;
+        var holder = _panel = new VBoxContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
+        holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
+        var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride("panel", gs.Panel());
         var margin = new MarginContainer();
-        foreach (var s in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{s}", 12);
+        foreach (var s in new[] { "left", "right", "bottom" }) margin.AddThemeConstantOverride($"margin_{s}", 18);
+        margin.AddThemeConstantOverride("margin_top", 24);
         var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8);
 
+        var ribbon = gs.Ribbon("Task Queue");
+        ribbon.TooltipText = "Drag to move";
+        ribbon.MouseFilter = Control.MouseFilterEnum.Stop;
+        ribbon.MouseDefaultCursorShape = Control.CursorShape.Move;
+        var ribbonRow = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; ribbonRow.AddChild(ribbon);
+        holder.AddChild(ribbonRow);
         var head = new HBoxContainer();
-        var title = new Label { Text = "Task Queue  (drag here to move)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        title.AddThemeFontSizeOverride("font_size", 22);
-        var close = new Button { Text = "✕" }; close.Pressed += Toggle;
-        head.AddChild(title); head.AddChild(close); box.AddChild(head);
-        _title = title;
-        title.MouseDefaultCursorShape = Control.CursorShape.Move;
-        title.GuiInput += ev =>
+        var close = gs.CloseButton(); close.Pressed += Toggle;
+        head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); head.AddChild(close); box.AddChild(head);
+        _title = ribbon;
+        ribbon.GuiInput += ev =>
         {
             if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed;
             else if (ev is InputEventMouseMotion mm && _dragging && _panel != null)
@@ -135,14 +137,14 @@ internal sealed class QueueWindow
         _status = new Label { Text = "Status: Idle" }; box.AddChild(_status);
 
         var ctl = new HBoxContainer();
-        _startPause = new Button { Text = "Start" };
+        _startPause = gs.Button(new Button { Text = "Start" });
         _startPause.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else { PrepareRestart(); _runner.Start(); } };
-        var loop = new Button { ToggleMode = true, ButtonPressed = _model.Loop };
+        var loop = gs.Button(new Button { ToggleMode = true, ButtonPressed = _model.Loop });
         void ShowLoop() { loop.Text = _model.Loop ? "Repeat queue: ON" : "Repeat queue: off"; loop.Modulate = _model.Loop ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
         ShowLoop();
         loop.Toggled += on => { _model.Loop = on; ShowLoop(); _model.Touch(); };
-        var reset = new Button { Text = "Reset all" }; reset.Pressed += () => _model.ResetAll();
-        var clear = new Button { Text = "Clear finished" }; clear.Pressed += () => _model.ClearFinished();
+        var reset = gs.Button(new Button { Text = "Reset all" }); reset.Pressed += () => _model.ResetAll();
+        var clear = gs.Button(new Button { Text = "Clear finished" }); clear.Pressed += () => _model.ClearFinished();
         ctl.AddChild(_startPause); ctl.AddChild(loop); ctl.AddChild(reset); ctl.AddChild(clear); box.AddChild(ctl);
 
         box.AddChild(new HSeparator());
@@ -156,31 +158,31 @@ internal sealed class QueueWindow
         box.AddChild(new HSeparator());
         box.AddChild(new Label { Text = "Add to queue" });
         var f1 = new HBoxContainer();
-        _skill = new OptionButton(); foreach (var n in Skills.Names) _skill.AddItem(n);
+        _skill = gs.Button(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
-        _target = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) };
+        _target = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) });
         _target.ItemSelected += _ => FillRules();
         f1.AddChild(_skill); f1.AddChild(_target); box.AddChild(f1);
         var f2 = new HBoxContainer();
-        _rule = new OptionButton();
+        _rule = gs.Button(new OptionButton());
         _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
-        var add = new Button { Text = "Add" }; add.Pressed += AddEntry;
+        var add = gs.Button(new Button { Text = "Add" }); add.Pressed += AddEntry;
         f2.AddChild(_rule); f2.AddChild(_value); box.AddChild(f2);
         var fi = new HBoxContainer();
         fi.AddChild(new Label { Text = "Item:" });
         _itemSearch = new LineEdit { PlaceholderText = "search any item (for item rules/conditions)…", CustomMinimumSize = new Vector2(260, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _itemSearch.TextChanged += FillItems;
-        _itemPick = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
+        _itemPick = gs.Button(new OptionButton { CustomMinimumSize = new Vector2(220, 0) });
         fi.AddChild(_itemSearch); fi.AddChild(_itemPick); box.AddChild(fi);
         var f3 = new HBoxContainer();
-        _when = new OptionButton(); foreach (var w in Whens) _when.AddItem(w.Label);
+        _when = gs.Button(new OptionButton()); foreach (var w in Whens) _when.AddItem(w.Label);
         _whenValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         f3.AddChild(new Label { Text = "Condition:" }); f3.AddChild(_when); f3.AddChild(_whenValue); f3.AddChild(add); box.AddChild(f3);
 
         var f4 = new HBoxContainer();
         _intrBelow = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
         _intrRefill = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 300, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
-        var addI = new Button { Text = "Add interrupt" }; addI.Pressed += AddInterrupt;
+        var addI = gs.Button(new Button { Text = "Add interrupt" }); addI.Pressed += AddInterrupt;
         f4.AddChild(new Label { Text = "Interrupt: if picked item <" }); f4.AddChild(_intrBelow);
         f4.AddChild(new Label { Text = "do the target above until it is" }); f4.AddChild(_intrRefill); f4.AddChild(addI);
         box.AddChild(f4);
@@ -188,7 +190,7 @@ internal sealed class QueueWindow
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
-        margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
+        margin.AddChild(box); panel.AddChild(margin); holder.AddChild(panel); _layer.AddChild(holder);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
 
@@ -257,11 +259,11 @@ internal sealed class QueueWindow
         foreach (var i in _model.Interrupts.ToList())
         {
             var ir = i; var irow = new HBoxContainer();
-            var on = new Button { ToggleMode = true, ButtonPressed = ir.Enabled, Text = ir.Enabled ? "On" : "Off", Modulate = ir.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) };
+            var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = ir.Enabled, Text = ir.Enabled ? "On" : "Off", Modulate = ir.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) });
             on.Toggled += v => { ir.Enabled = v; _model.Touch(); };
             irow.AddChild(on);
             irow.AddChild(new Label { Text = ir.Describe() + (ir.Note != "" ? $"  [{ir.Note}]" : ""), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
-            var del = new Button { Text = "✕" }; del.Pressed += () => _model.RemoveInterrupt(ir);
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveInterrupt(ir);
             irow.AddChild(del); _intrRows.AddChild(irow);
         }
         int n = 0;
@@ -276,9 +278,9 @@ internal sealed class QueueWindow
             var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(when != "" ? $" ({when})" : "")}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
             if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
-            var up = new Button { Text = "▲" }; up.Pressed += () => _model.Move(entry, -1);
-            var down = new Button { Text = "▼" }; down.Pressed += () => _model.Move(entry, 1);
-            var del = new Button { Text = "✕" }; del.Pressed += () => _model.Remove(entry);
+            var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);
+            var down = _ctx.GameStyle.Button(new Button { Text = "▼" }); down.Pressed += () => _model.Move(entry, 1);
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.Remove(entry);
             row.AddChild(text); row.AddChild(up); row.AddChild(down); row.AddChild(del);
             _rows.AddChild(row);
         }

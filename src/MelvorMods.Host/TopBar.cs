@@ -75,11 +75,7 @@ internal sealed class TopBar
     private static Button MakeNav(ModWindow w)
     {
         var b = new Button { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})"), Flat = false };
-        b.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
-        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        var hover = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.08f) }; hover.SetCornerRadiusAll(4);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", (StyleBox)hover.Duplicate());
+        GameStyle.NavButton(b);
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         col.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         col.AddThemeConstantOverride("separation", 2);

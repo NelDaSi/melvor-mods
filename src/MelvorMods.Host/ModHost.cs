@@ -163,6 +163,7 @@ internal sealed class ModContext : IModContext
     private readonly WindowRegistry _windows;
     public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows)
     { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
+    public IGameStyle GameStyle { get; } = new GameStyleApi();
     public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false) => _windows.Add(Manifest.Id, title, toggle, defaultKey, topBarButton);
     public ModManifest Manifest { get; }
     public string ModDirectory { get; }

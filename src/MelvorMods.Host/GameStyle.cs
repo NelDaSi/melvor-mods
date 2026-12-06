@@ -5,6 +5,7 @@ namespace MelvorMods.Host;
 /// <summary>Borrows the game's own UI styleboxes (taken from its Settings panel) so mod UI looks native. Falls back to plain styles if the game's nodes are not around.</summary>
 internal static class GameStyle
 {
+    private static StyleBox? _navH, _navP;
     private static StyleBox? _panel, _ribbon, _closeN, _closeH, _closeP, _btnN, _btnH, _btnP;
     private static bool _loaded;
 
@@ -22,6 +23,8 @@ internal static class GameStyle
     {
         if (_loaded) return true;
         var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        var nav = FindByType(root, "SimpleNavigationButton") as Control;
+        if (nav != null) { _navH = Copy(nav, "hover"); _navP = Copy(nav, "pressed"); }
         var settings = FindByType(root, "SettingsPanel");
         if (settings == null) return false;
         _panel = Copy(settings.GetNodeOrNull<Control>("MarginContainer/PanelContainer"), "panel");
@@ -36,6 +39,17 @@ internal static class GameStyle
     private static Node? FindByName(Node n, string name) => n.FindChild(name, true, false);
 
     private static StyleBox Dup(StyleBox? s, StyleBox fallback) => s != null ? (StyleBox)s.Duplicate() : fallback;
+
+    /// <summary>Hover/pressed look of the header navigation buttons (the normal state is frameless).</summary>
+    public static void NavButton(Button b)
+    {
+        Load();
+        b.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        var h = Dup(_navH, new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.08f) });
+        b.AddThemeStyleboxOverride("hover", h);
+        b.AddThemeStyleboxOverride("pressed", Dup(_navP, h));
+    }
 
     public static StyleBox Panel() { Load(); return Dup(_panel, Ui.Solid()); }
 
@@ -79,4 +93,12 @@ internal static class GameStyle
         b.AddThemeStyleboxOverride("pressed", (StyleBox)(p ?? n).Duplicate());
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
     }
+}
+
+internal sealed class GameStyleApi : IGameStyle
+{
+    public StyleBox Panel() => GameStyle.Panel();
+    public Control Ribbon(string text) => GameStyle.Ribbon(text);
+    public Button CloseButton() => GameStyle.CloseButton();
+    public T Button<T>(T button) where T : Button { GameStyle.Style(button); return button; }
 }

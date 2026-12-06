@@ -29,6 +29,8 @@ public interface IModContext
     /// Registers a toggle (typically opens/closes your window) in the Mods menu (F1) with a rebindable hotkey.
     /// The user's chosen key is persisted by the loader.
     /// </summary>
+    /// <summary>The game's own UI look (panel, ribbon title, buttons) so mod windows blend in. Styles are borrowed from the game's Settings panel; plain fallbacks are used if it is not available.</summary>
+    IGameStyle GameStyle { get; }
     IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false);
 }
 
@@ -47,4 +49,15 @@ public interface IModWindow
     string KeyLabel { get; }
     event Action? Changed;
     void Toggle();
+}
+
+public interface IGameStyle
+{
+    /// <summary>The textured panel background used by the game's dialogs.</summary>
+    Godot.StyleBox Panel();
+    /// <summary>The cream title ribbon; overlap it onto the top edge of the panel.</summary>
+    Godot.Control Ribbon(string text);
+    Godot.Button CloseButton();
+    /// <summary>Gives the button (or OptionButton) the game's menu-button look and returns it.</summary>
+    T Button<T>(T button) where T : Godot.Button;
 }
