@@ -67,6 +67,8 @@ internal sealed class Dev
             case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
             case "plan": { var p = arg.Split('|'); var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[0], StringComparison.OrdinalIgnoreCase)); return _window.RunPlan(g!, it.Id, int.Parse(p[1]), p.Length > 2 && p[2] == "add"); }
             case "ingr": return string.Join("\n", Skills.All(g!).Where(t => t.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)).Select(t => $"{t.Skill}/{t.Name} prod={t.Product?.DisplayName} qty={t.ProductQty} provides={string.Join("/", (t.Provides?.Invoke() ?? Enumerable.Empty<GamesByMalcs.Melvor2.Data.Items.Item>()).Select(i => i.DisplayName))} unlocked={t.Unlocked} ing=[{string.Join(", ", (t.Ingredients?.Invoke() ?? new()).Select(x => x.Qty + " " + x.Item.DisplayName))}]"));
+            case "drag": { var ix = arg.Split(' '); return _window.DevDrag(int.Parse(ix[0]), int.Parse(ix[1])); }
+            case "mv": { var ix = arg.Split(' '); var src = ix[0].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList(); _model.MoveTo(src, _model.Entries[int.Parse(ix[1]) - 1]); return "moved"; }
             case "copy": _window.CopySteps(); return "copied";
             case "paste": _window.PasteSteps(); return "pasted";
             case "multi": { var ix = arg.Split(' ', 2); var sel = ix[1].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList();

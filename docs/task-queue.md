@@ -48,6 +48,10 @@ If the queue was running when the game closed, it carries on once a character ha
 - **Default HP rule**: adding a combat step when no enabled "HP below %" rule exists also adds one at 40% (visible and removable on the Rules tab).
 - Plus the existing HP / food / item safety rules below. Dev: `cant`, `death-sim`.
 
+## Drag to reorder
+
+Drag a step onto another step on the Queue tab to move it there: dragging down puts it after the target, dragging up puts it before. Dragging a selected step moves the whole selection. The ▲/▼ buttons still work.
+
 ## Plan an item
 
 On the Add tab, pick **Plan item**, search an item in the Item row, set how many, and press **Preview** (shows the steps) or **Add plan** (puts them at the end of the queue). The planner looks at the recipe of whatever makes the item, subtracts what is in your bank, and recurses into the ingredients (for example dagger → bar → ore, or cooked fish → raw fish from a fishing spot). Ingredients come first, each as a "gain N" step (fishing: "until you own N"). Cooking adds a fifth extra raw food because cooking can burn. It only uses things you have unlocked, ignores combat drops, and reports what nothing can make ("Cannot make: …"). The plan counts what you own when you press the button, not when the queue gets to it.

@@ -499,6 +499,28 @@ internal sealed class QueueWindow
         return $"Added {r.Steps.Count} step(s):\n{text}";
     }
 
+    /// <summary>Dev: perform a real mouse drag from row a to row b (1-based) with synthetic events.</summary>
+    public string DevDrag(int a, int b)
+    {
+        var cards = _rows.GetChildren().OfType<Control>().ToList();
+        if (a < 1 || b < 1 || a > cards.Count || b > cards.Count) return "no such row";
+        if (!_rows.IsVisibleInTree()) return "window not showing";
+        _ = DragAsync(cards[a - 1], cards[b - 1]); return "dragging";
+    }
+
+    private async System.Threading.Tasks.Task DragAsync(Control from, Control to)
+    {
+        var tree = (SceneTree)Engine.GetMainLoop(); var vp = _rows.GetViewport();
+        Vector2 C(Control c) => c.GlobalPosition + new Vector2(60, c.Size.Y / 2);
+        async System.Threading.Tasks.Task Frame() => await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        async System.Threading.Tasks.Task Move(Vector2 p) { vp.PushInput(new InputEventMouseMotion { Position = p, GlobalPosition = p, ButtonMask = MouseButtonMask.Left }, false); await Frame(); }
+        var f = C(from); var t = C(to);
+        vp.PushInput(new InputEventMouseMotion { Position = f, GlobalPosition = f }, false); await Frame();
+        vp.PushInput(new InputEventMouseButton { Position = f, GlobalPosition = f, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left }, false); await Frame();
+        for (int i = 1; i <= 10; i++) await Move(f.Lerp(t, i / 10f));
+        vp.PushInput(new InputEventMouseButton { Position = t, GlobalPosition = t, ButtonIndex = MouseButton.Left, Pressed = false }, false);
+    }
+
     public void CopySteps()
     {
         var steps = _model.Entries.Where(_selected.Contains).ToList();
@@ -609,6 +631,23 @@ internal sealed class QueueWindow
             row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
             var card = Card(row, _selected.Contains(entry));
             card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+            // drag a step onto another to move it there (a selected step drags the whole selection)
+            card.SetDragForwarding(
+                Callable.From<Vector2, Variant>(_ =>
+                {
+                    if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
+                    int n = _selected.Count;
+                    card.SetDragPreview(new Label { Text = n > 1 ? $"{n} steps" : $"{entry.Skill}: {entry.TargetName}", Modulate = new Color(1, 1, 1, 0.85f) });
+                    return Variant.From(_model.Entries.IndexOf(entry));
+                }),
+                Callable.From<Vector2, Variant, bool>((_, d) => d.VariantType == Variant.Type.Int),
+                Callable.From<Vector2, Variant>((_, d) =>
+                {
+                    if (d.VariantType != Variant.Type.Int) return;
+                    int from = (int)d; if (from < 0 || from >= _model.Entries.Count) return;
+                    var src = _model.Entries[from];
+                    _model.MoveTo(_selected.Contains(src) ? _selected.ToList() : new List<QueueEntry> { src }, entry);
+                }));
             _rows.AddChild(card);
         }
     }

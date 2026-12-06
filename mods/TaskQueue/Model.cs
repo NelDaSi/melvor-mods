@@ -197,6 +197,16 @@ internal sealed class QueueModel
         int at = anchor == null ? Entries.Count : Entries.IndexOf(anchor) + 1; if (at <= 0 && anchor != null) at = Entries.Count;
         Entries.InsertRange(at, es); Touch();
     }
+    /// <summary>Drag and drop: move the entries (kept in their order) so they sit where the target is. Dragging down puts them after it, up puts them before it.</summary>
+    public void MoveTo(IEnumerable<QueueEntry> es, QueueEntry target)
+    {
+        var set = es.ToHashSet(); if (set.Count == 0 || set.Contains(target)) return;
+        var moving = Entries.Where(set.Contains).ToList();
+        bool down = Entries.IndexOf(moving[0]) < Entries.IndexOf(target);
+        Entries.RemoveAll(set.Contains);
+        int at = Entries.IndexOf(target) + (down ? 1 : 0);
+        Entries.InsertRange(at, moving); Touch();
+    }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
 }
