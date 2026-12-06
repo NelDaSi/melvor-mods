@@ -3,12 +3,12 @@ using System.Text.Json.Serialization;
 
 namespace TaskQueue;
 
-public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever }
+public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever, ItemAtLeast }
 
 public enum EntryState { Pending, Running, Done, Failed, Skipped }
 
 /// <summary>Optional "only do this if…" check evaluated when the entry's turn comes. If not met the entry is skipped.</summary>
-public enum WhenType { Always, ProductBelow, ProductAtLeast, LevelBelow, LevelAtLeast }
+public enum WhenType { Always, ProductBelow, ProductAtLeast, LevelBelow, LevelAtLeast, ItemBelow, ItemAtLeast }
 
 public sealed class QueueEntry
 {
@@ -19,6 +19,9 @@ public sealed class QueueEntry
     public int Value { get; set; } = 100;
     [JsonConverter(typeof(JsonStringEnumConverter))] public WhenType When { get; set; } = WhenType.Always;
     public int WhenValue { get; set; }
+    /// <summary>Full id + display name of the picked item, used by ItemBelow/ItemAtLeast conditions and the ItemAtLeast rule.</summary>
+    public string ItemId { get; set; } = "";
+    public string ItemName { get; set; } = "";
     [JsonConverter(typeof(JsonStringEnumConverter))] public EntryState State { get; set; } = EntryState.Pending;
     public string Note { get; set; } = "";
 
@@ -26,6 +29,8 @@ public sealed class QueueEntry
     {
         WhenType.ProductBelow => $"only if you own < {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
         WhenType.ProductAtLeast => $"only if you own ≥ {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
+        WhenType.ItemBelow => $"only if you own < {WhenValue:N0} {ItemName}",
+        WhenType.ItemAtLeast => $"only if you own ≥ {WhenValue:N0} {ItemName}",
         WhenType.LevelBelow => $"only if {Skill} level < {WhenValue}",
         WhenType.LevelAtLeast => $"only if {Skill} level ≥ {WhenValue}",
         _ => "",
@@ -35,6 +40,7 @@ public sealed class QueueEntry
     {
         RuleType.OwnAtLeast => $"until you own {Value:N0}{(productName == null ? "" : " " + productName)}",
         RuleType.Gain => $"gain {Value:N0}{(productName == null ? "" : " " + productName)}",
+        RuleType.ItemAtLeast => $"until you own {Value:N0} {ItemName}",
         RuleType.LevelReach => $"until {Skill} level {Value}",
         RuleType.Minutes => $"for {Value} min",
         _ => "until stopped",

@@ -1,0 +1,74 @@
+using GamesByMalcs.Melvor2;
+using MelvorMods;
+
+namespace TaskQueue;
+
+/// <summary>
+/// Dev/test driver: write commands to ~/melvor-mods-runtime/control/tq.txt, read control/tq-result.txt.
+///   add Skill|Target name|RuleType|Value|WhenType|WhenValue|item search text
+///   clear | start | pause | state | targets Skill | items text | ui-search text
+/// </summary>
+internal sealed class Dev
+{
+    private readonly IModContext _ctx;
+    private readonly QueueModel _model;
+    private readonly Runner _runner;
+    private readonly QueueWindow _window;
+    private readonly string _cmd, _res;
+    private int _frames;
+
+    public Dev(IModContext ctx, QueueModel model, Runner runner, QueueWindow window)
+    {
+        _ctx = ctx; _model = model; _runner = runner; _window = window;
+        var dir = Path.GetFullPath(Path.Combine(ctx.DataDirectory, "..", "..", "control"));
+        _cmd = Path.Combine(dir, "tq.txt"); _res = Path.Combine(dir, "tq-result.txt");
+        ctx.Frame += OnFrame;
+    }
+
+    private void OnFrame()
+    {
+        if (++_frames % 15 != 0 || !File.Exists(_cmd)) return;
+        string[] lines;
+        try { lines = File.ReadAllLines(_cmd); File.Delete(_cmd); } catch { return; }
+        var o = new List<string>();
+        foreach (var l in lines.Select(x => x.Trim()).Where(x => x != ""))
+        {
+            o.Add("> " + l);
+            try { o.Add(Run(l)); } catch (Exception ex) { o.Add("ERROR " + ex.Message); }
+        }
+        o.Add("done");
+        File.WriteAllLines(_res, o);
+    }
+
+    private string Run(string line)
+    {
+        var sp = line.Split(' ', 2); var arg = sp.Length > 1 ? sp[1] : "";
+        var g = _ctx.CurrentGame as Game;
+        switch (sp[0])
+        {
+            case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
+            case "start": _runner.Start(); return _runner.Status;
+            case "pause": _runner.Pause(); return _runner.Status;
+            case "state":
+                return $"runner={_runner.State} status='{_runner.Status}' loop={_model.Loop}\n" + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
+            case "loop": _model.Loop = arg == "on"; _model.Touch(); return "loop " + _model.Loop;
+            case "targets": return string.Join(", ", Skills.All(g!).Where(t => t.Unlocked && t.Skill == arg).Select(t => t.Name));
+            case "items": return string.Join(", ", Skills.AllItems(g!).Where(i => i.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)).Take(15).Select(i => $"{i.Name}={Skills.CountItem(g!, i.Id)}"));
+            case "ui-search": _window.Search(arg); return "ok";
+            case "add":
+                {
+                    var p = arg.Split('|');
+                    var t = Skills.All(g!).First(x => x.Skill == p[0] && x.Name == p[1]);
+                    var e = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = Enum.Parse<RuleType>(p[2]), Value = int.Parse(p[3]),
+                        When = Enum.Parse<WhenType>(p[4]), WhenValue = int.Parse(p[5]) };
+                    if (p.Length > 6 && p[6] != "")
+                    {
+                        var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[6], StringComparison.OrdinalIgnoreCase));
+                        e.ItemId = it.Id; e.ItemName = it.Name;
+                    }
+                    _model.Add(e); return "added " + e.TargetName;
+                }
+            default: return "unknown";
+        }
+    }
+}

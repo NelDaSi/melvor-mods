@@ -15,6 +15,10 @@ internal sealed class QueueWindow
     private VBoxContainer _rows = null!;
     private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
     private SpinBox _whenValue = null!;
+    private LineEdit _itemSearch = null!;
+    private OptionButton _itemPick = null!;
+    private List<(string Id, string Name)> _itemMatches = new();
+    private Label _msg = null!;
     private SpinBox _value = null!;
     private Button _startPause = null!;
     private List<SkillTarget> _targets = new();
@@ -26,13 +30,13 @@ internal sealed class QueueWindow
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
         (RuleType.Gain, "gain N of its item"), (RuleType.OwnAtLeast, "until you own N of its item"),
-        (RuleType.LevelReach, "until skill level N"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
+        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.LevelReach, "until skill level N"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
     {
         (WhenType.Always, "always"), (WhenType.ProductBelow, "only if you own fewer than N of its item"), (WhenType.ProductAtLeast, "only if you own at least N of its item"),
-        (WhenType.LevelBelow, "only if skill level is below N"), (WhenType.LevelAtLeast, "only if skill level is at least N"),
+        (WhenType.ItemBelow, "only if you own fewer than N of the picked item"), (WhenType.ItemAtLeast, "only if you own at least N of the picked item"), (WhenType.LevelBelow, "only if skill level is below N"), (WhenType.LevelAtLeast, "only if skill level is at least N"),
     };
 
     public QueueWindow(IModContext ctx, QueueModel model, Runner runner)
@@ -85,7 +89,7 @@ internal sealed class QueueWindow
     private void FillRules()
     {
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
-        _shownRules = Rules.Where(r => t?.Product != null || r.Rule is RuleType.LevelReach or RuleType.Minutes or RuleType.Forever).ToList();
+        _shownRules = Rules.Where(r => t?.Product != null || r.Rule is RuleType.LevelReach or RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }
@@ -140,13 +144,34 @@ internal sealed class QueueWindow
         _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         var add = new Button { Text = "Add" }; add.Pressed += AddEntry;
         f2.AddChild(_rule); f2.AddChild(_value); box.AddChild(f2);
+        var fi = new HBoxContainer();
+        fi.AddChild(new Label { Text = "Item:" });
+        _itemSearch = new LineEdit { PlaceholderText = "search any item (for item rules/conditions)…", CustomMinimumSize = new Vector2(260, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _itemSearch.TextChanged += FillItems;
+        _itemPick = new OptionButton { CustomMinimumSize = new Vector2(220, 0) };
+        fi.AddChild(_itemSearch); fi.AddChild(_itemPick); box.AddChild(fi);
         var f3 = new HBoxContainer();
         _when = new OptionButton(); foreach (var w in Whens) _when.AddItem(w.Label);
         _whenValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         f3.AddChild(new Label { Text = "Condition:" }); f3.AddChild(_when); f3.AddChild(_whenValue); f3.AddChild(add); box.AddChild(f3);
 
+        _msg = new Label { Text = "" };
+        _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
+        box.AddChild(_msg);
         margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
+    }
+
+    /// <summary>Used by the dev driver: type into the item search box.</summary>
+    public void Search(string text) { Ensure(); _itemSearch.Text = text; FillItems(text); }
+
+    private void FillItems(string text)
+    {
+        _itemPick.Clear(); _itemMatches.Clear();
+        if (_ctx.CurrentGame is not Game g || text.Trim().Length < 2) return;
+        var q = text.Trim();
+        _itemMatches = Skills.AllItems(g).Where(i => i.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(40).ToList();
+        foreach (var m in _itemMatches) _itemPick.AddItem(m.Name);
     }
 
     private void PrepareRestart()
@@ -162,7 +187,12 @@ internal sealed class QueueWindow
         var t = _shownTargets[_target.Selected];
         if (_shownRules.Count == 0) return;
         var rule = _shownRules[Math.Max(0, Math.Min(_rule.Selected, _shownRules.Count - 1))].Rule;
-        _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = Whens[Math.Max(0, _when.Selected)].When, WhenValue = (int)_whenValue.Value });
+        var when = Whens[Math.Max(0, _when.Selected)].When;
+        (string Id, string Name)? item = _itemPick.Selected >= 0 && _itemPick.Selected < _itemMatches.Count ? _itemMatches[_itemPick.Selected] : null;
+        if ((rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast) && item == null)
+        { _msg.Text = "Search and pick an item first (the Item row)."; return; }
+        _msg.Text = "";
+        _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 
     private void Rebuild()

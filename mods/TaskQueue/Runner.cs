@@ -74,6 +74,8 @@ internal sealed class Runner
                 { int n = t.Count(t.Product); return (n >= e.Value, $"{n:N0}/{e.Value:N0}"); }
             case RuleType.Gain when t.Product != null:
                 { int n = t.Count(t.Product) - _baseline; return (n >= e.Value, $"{n:N0}/{e.Value:N0} gained"); }
+            case RuleType.ItemAtLeast:
+                { int n = _ctx.CurrentGame is Game gg ? Skills.CountItem(gg, e.ItemId) : -1; if (n < 0) throw new InvalidOperationException("unknown item"); return (n >= e.Value, $"{n:N0}/{e.Value:N0} {e.ItemName}"); }
             case RuleType.LevelReach:
                 { int l = t.Level(); return (l >= e.Value, $"level {l}/{e.Value}"); }
             case RuleType.Minutes:
@@ -107,7 +109,7 @@ internal sealed class Runner
             all ??= Skills.All(g);
             var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
             if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
-            if (!WhenMet(next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
+            if (!WhenMet(g, next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked or level too low?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
@@ -122,13 +124,15 @@ internal sealed class Runner
 
     private bool _ranSomethingThisLap;
 
-    private static bool WhenMet(QueueEntry e, SkillTarget t, out string why)
+    private static bool WhenMet(Game g, QueueEntry e, SkillTarget t, out string why)
     {
         why = "";
         switch (e.When)
         {
             case WhenType.ProductBelow when t.Product != null: { int n = t.Count(t.Product); why = $"own {n:N0}, not below {e.WhenValue:N0}"; return n < e.WhenValue; }
             case WhenType.ProductAtLeast when t.Product != null: { int n = t.Count(t.Product); why = $"own {n:N0}, below {e.WhenValue:N0}"; return n >= e.WhenValue; }
+            case WhenType.ItemBelow: { int n = Skills.CountItem(g, e.ItemId); if (n < 0) { why = "unknown item"; return false; } why = $"own {n:N0} {e.ItemName}, not below {e.WhenValue:N0}"; return n < e.WhenValue; }
+            case WhenType.ItemAtLeast: { int n = Skills.CountItem(g, e.ItemId); if (n < 0) { why = "unknown item"; return false; } why = $"own {n:N0} {e.ItemName}, below {e.WhenValue:N0}"; return n >= e.WhenValue; }
             case WhenType.LevelBelow: { int l = t.Level(); why = $"level {l} is not below {e.WhenValue}"; return l < e.WhenValue; }
             case WhenType.LevelAtLeast: { int l = t.Level(); why = $"level {l} is below {e.WhenValue}"; return l >= e.WhenValue; }
             default: return true;

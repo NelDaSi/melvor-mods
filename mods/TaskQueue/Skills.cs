@@ -32,6 +32,19 @@ internal static class Skills
 
     public static Action<string>? Log;
 
+    /// <summary>How many of an item (by full id) the player owns in the bank; -1 if the item id is unknown.</summary>
+    public static int CountItem(Game g, string itemId)
+    {
+        if (!g.Data.TryGetObject<Item>(itemId, out var item) || item == null) return -1;
+        var bank = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+        return bank.Inventory.GetQuantity(item);
+    }
+
+    private static List<(string Id, string Name)>? _items;
+    /// <summary>All items in the game (id, display name), sorted by name. Cached per Game load.</summary>
+    public static List<(string Id, string Name)> AllItems(Game g) =>
+        _items ??= g.Data.GetDataRegistryOutput<Item>().GetAllObjects().Select(i => (i.Id, i.DisplayName.ToString())).Where(t => t.Item2 != "").OrderBy(t => t.Item2, StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>Select a target on a skill's action component and make sure it is running. Selecting while already running just switches target.</summary>
     private static bool StartAction(GamesByMalcs.Melvor2.Components.Actions.ActionComponent action, Action select)
     {
