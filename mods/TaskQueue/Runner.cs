@@ -358,6 +358,13 @@ internal sealed class Runner
                 next.State = r.ok ? EntryState.Done : EntryState.Failed; next.Note = r.note; _ctx.Log.Info($"queue: {next.Skill} {t.Name}: {r.note}");
                 continue;
             }
+            if (t.IsCombat && next.Loadout != "")
+            {   // per-monster loadout: stop whatever runs, swap, then check the new gear can fight
+                (bool ok, string note) lr;
+                try { g.ActionManager.TryStopActive(true); lr = Skills.SwapLoadout(g, next.Loadout); } catch (Exception ex) { _ctx.Log.Error("loadout swap failed", ex); lr = (false, ex.Message); }
+                if (!lr.ok) { next.State = EntryState.Failed; next.Note = $"not started: loadout {next.LoadoutName}: {lr.note}"; _ctx.Log.Warn($"queue: {t.Name} not started: {next.Note}"); continue; }
+                _ctx.Log.Info($"queue: switched to loadout {next.LoadoutName} for {t.Name}");
+            }
             if (t.IsCombat && Skills.CannotAttack(g) is { Length: > 0 } cant) { next.State = EntryState.Failed; next.Note = "not started: " + cant; _ctx.Log.Warn($"queue: {t.Name} not started: {cant}"); continue; }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }

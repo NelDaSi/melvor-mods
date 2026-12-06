@@ -60,6 +60,7 @@ internal sealed class Dev
             case "saved": return string.Join(", ", _window.Saved.Names);
             case "code": return _window.Saved.ExportCode();
             case "import": return _window.Saved.Import(arg.Split(' ', 2)[1], arg.Split(' ', 2)[0], out var why) ? "imported" : why;
+            case "loadouts": return string.Join(", ", Skills.Loadouts(g!).Select(l => l.Id + "=" + l.Name));
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
             case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
@@ -172,6 +173,8 @@ internal sealed class Dev
                     }
                     // optional 8th field: extra goals, "Rule:Value;Rule:Value"
                     if (p.Length > 7 && p[7] != "") e.Extra = p[7].Split(';').Select(x => x.Split(':')).Select(x => new Goal { Rule = Enum.Parse<RuleType>(x[0]), Value = int.Parse(x[1]) }).ToList();
+                    // optional 9th field: loadout name
+                    if (p.Length > 8 && p[8] != "") { var l = Skills.Loadouts(g!).First(x => x.Name == p[8]); e.Loadout = l.Id; e.LoadoutName = l.Name; }
                     _model.Add(e); return "added " + e.TargetName;
                 }
             default: return "unknown";

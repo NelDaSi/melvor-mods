@@ -48,6 +48,10 @@ If the queue was running when the game closed, it carries on once a character ha
 - **Default HP rule**: adding a combat step when no enabled "HP below %" rule exists also adds one at 40% (visible and removable on the Rules tab).
 - Plus the existing HP / food / item safety rules below. Dev: `cant`, `death-sim`.
 
+## Per-monster loadouts
+
+On the Add tab, the **Loadout (fights)** row picks one of your unlocked combat loadouts for a fight step. When the step's turn comes the queue stops the current action, switches to that loadout, checks the new gear can attack (ammo, runes, spell), and then starts the fight. The step shows "· loadout NAME" in the queue. "keep what I wear" does nothing. If the loadout is locked or gone, the step fails with a note and the queue moves on. Interrupts do not switch loadouts.
+
 ## Safety rules
 Guards checked ~15 times a second while the queue runs: **HP below %** and **combat food below N** (combat entries only), and **picked item below N** (any entry). When one trips, the queue pauses, the action stops and the entry notes why. Dev: `hp`, `guard hp|food|item <n> [item]`, `guard clear`, `restart-sim`.
 

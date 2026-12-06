@@ -13,6 +13,8 @@ internal sealed class QueueWindow
     private Control? _panel;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
+    private OptionButton _loadoutPick = null!;
+    private List<(string Id, string Name)> _loadouts = new();
     private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
     private SpinBox _whenValue = null!;
     private LineEdit _itemSearch = null!;
@@ -185,7 +187,7 @@ internal sealed class QueueWindow
         _skill = gs.Button(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
         _target = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) });
-        _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); };
+        _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); if (_loadoutPick != null) FillLoadouts(); };
         f1.AddChild(_skill); f1.AddChild(_target); addPage.AddChild(f1);
         var fi = new HBoxContainer();
         fi.AddChild(new Label { Text = "Item:" });
@@ -193,6 +195,12 @@ internal sealed class QueueWindow
         _itemSearch.TextChanged += FillItems;
         _itemPick = gs.Button(new OptionButton { CustomMinimumSize = new Vector2(200, 0) });
         fi.AddChild(_itemSearch); fi.AddChild(_itemPick); addPage.AddChild(fi);
+
+        var fl = new HBoxContainer();
+        fl.AddChild(new Label { Text = "Loadout (fights):" });
+        _loadoutPick = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        fl.AddChild(_loadoutPick); addPage.AddChild(fl);
+        FillLoadouts();
 
         var modeBar = new HBoxContainer(); modeBar.AddThemeConstantOverride("separation", 4);
         var modeGroup = new ButtonGroup(); var forms = new List<Control>();
@@ -324,6 +332,15 @@ internal sealed class QueueWindow
         _msg.Text = ""; _pendingGoals.Add(g); ShowPending();
     }
 
+    private void FillLoadouts()
+    {
+        var fresh = _ctx.CurrentGame is Game g ? Skills.Loadouts(g) : new();
+        if (fresh.Count == _loadouts.Count && _loadoutPick.ItemCount == fresh.Count + 1) return;
+        _loadouts = fresh;
+        _loadoutPick.Clear(); _loadoutPick.AddItem("keep what I wear");
+        foreach (var l in _loadouts) _loadoutPick.AddItem(l.Name);
+    }
+
     private void AddEntry()
     {
         if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) return;
@@ -343,6 +360,7 @@ internal sealed class QueueWindow
             entry.Rule = all[0].Rule; entry.Value = all[0].Value; entry.ItemId = all[0].ItemId != "" ? all[0].ItemId : entry.ItemId; entry.ItemName = all[0].ItemName != "" ? all[0].ItemName : entry.ItemName;
             entry.Extra = all.Skip(1).ToList(); _pendingGoals.Clear(); ShowPending();
         }
+        if (t.IsCombat && _loadoutPick.Selected > 0 && _loadoutPick.Selected <= _loadouts.Count) { entry.Loadout = _loadouts[_loadoutPick.Selected - 1].Id; entry.LoadoutName = _loadouts[_loadoutPick.Selected - 1].Name; }
         _model.Add(entry);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
         {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
@@ -534,7 +552,7 @@ internal sealed class QueueWindow
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
             var left = est is double ms && e.State is EntryState.Pending or EntryState.Running ? $"  ~{Pace.Format(ms)}" : "";
-            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(when != "" ? $" ({when})" : "")}{left}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
+            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(e.Loadout != "" ? $" · loadout {e.LoadoutName}" : "")}{(when != "" ? $" ({when})" : "")}{left}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
             if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
             var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);

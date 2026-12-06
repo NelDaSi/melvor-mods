@@ -109,6 +109,20 @@ internal static class Skills
     // ---- combat kill counter: one subscription to the player's enemy-killed event, removed on mod shutdown
     public static int KillCount;
     /// <summary>Times the player died since the mod loaded (one subscription, like the kill counter).</summary>
+    /// <summary>The loadouts of the character: (LocalId, name, unlocked).</summary>
+    public static List<(string Id, string Name)> Loadouts(Game g)
+    {
+        var cbe = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault();
+        return cbe == null ? new() : cbe.Loadouts.ActiveLoadouts.Values.Where(l => l.IsUnlocked).Select(l => (l.Data.LocalId.ToString(), l.Name.ToString())).ToList();
+    }
+    public static (bool Ok, string Note) SwapLoadout(Game g, string localId)
+    {
+        var cbe = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault();
+        var slot = cbe?.Loadouts.ActiveLoadouts.Values.FirstOrDefault(l => l.Data.LocalId.ToString() == localId);
+        if (cbe == null || slot == null) return (false, "loadout not found");
+        if (!slot.IsUnlocked) return (false, "loadout is locked");
+        cbe.Loadouts.SwapToLoadout(slot.Data); return (true, "");
+    }
     public static int DeathCount;
     private static CharacterComponent? _deathSource;
     private static EventHandler<EventArgs>? _deathHandler;

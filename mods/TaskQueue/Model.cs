@@ -35,6 +35,9 @@ public sealed class QueueEntry
     public string ItemName { get; set; } = "";
     [JsonConverter(typeof(JsonStringEnumConverter))] public EntryState State { get; set; } = EntryState.Pending;
     public string Note { get; set; } = "";
+    /// <summary>Combat steps only: switch to this loadout (LocalId + name) before the fight starts. Empty keeps what you wear.</summary>
+    public string Loadout { get; set; } = "";
+    public string LoadoutName { get; set; } = "";
     /// <summary>Saved progress of a running entry so it can carry on after a restart: item baseline, kills done, and ms spent.</summary>
     public int RunBase { get; set; }
     public int RunKills { get; set; }
