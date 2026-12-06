@@ -28,6 +28,19 @@ internal static class Skills
 {
     public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing" };
 
+    public static Action<string>? Log;
+
+    /// <summary>Select a target on a skill's action component and make sure it is running. Selecting while already running just switches target.</summary>
+    private static bool StartAction(GamesByMalcs.Melvor2.Components.Actions.ActionComponent action, Action select)
+    {
+        bool before = action.IsStarted;
+        select();
+        bool mid = action.IsStarted;
+        bool ok = mid || action.TryStart();
+        Log?.Invoke($"start {action.GetType().Name}: started before={before} after-select={mid} final={action.IsStarted} ok={ok}");
+        return ok || action.IsStarted;
+    }
+
     public static List<SkillTarget> All(Game g)
     {
         var list = new List<SkillTarget>();
@@ -42,7 +55,7 @@ internal static class Skills
                 {
                     Skill = "Woodcutting", Id = t.Recipe.LocalId, Name = t.Recipe.DisplayName.ToString(), Product = t.Recipe.Product.Item,
                     Level = () => wc.Experience.Level, Count = i => wc.Action.Inventory.GetQuantity(i),
-                    Start = () => { wc.Action.SelectTree(t); return wc.Action.TryStart(); },
+                    Start = () => StartAction(wc.Action, () => wc.Action.SelectTree(t)),
                     IsRunning = () => wc.Action.IsStarted, Stop = () => wc.Action.TryStop(true),
                 });
             }
@@ -56,7 +69,7 @@ internal static class Skills
                 {
                     Skill = "Mining", Id = r.Recipe.LocalId, Name = r.Recipe.DisplayName.ToString(), Product = r.Recipe.Product.Item,
                     Level = () => mn.Experience.Level, Count = i => mn.Action.Inventory.GetQuantity(i),
-                    Start = () => { mn.Action.SelectRock(r); return mn.Action.TryStart(); },
+                    Start = () => StartAction(mn.Action, () => mn.Action.SelectRock(r)),
                     IsRunning = () => mn.Action.IsStarted, Stop = () => mn.Action.TryStop(true),
                 });
             }
@@ -70,7 +83,7 @@ internal static class Skills
                 {
                     Skill = "Fishing", Id = kv.Key.LocalId, Name = $"{kv.Key.DisplayName} ({kv.Key.Location.DisplayName})",
                     Level = () => fs.Experience.Level, Count = i => fs.Action.Inventory.GetQuantity(i),
-                    Start = () => { fs.Action.SetCurrentLocation(active.ActiveLocation); fs.Action.SelectRecipe(active); return fs.Action.TryStart(); },
+                    Start = () => StartAction(fs.Action, () => { fs.Action.SetCurrentLocation(active.ActiveLocation); fs.Action.SelectRecipe(active); }),
                     IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true),
                 });
             }

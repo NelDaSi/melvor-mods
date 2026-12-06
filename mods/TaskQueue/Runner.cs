@@ -21,7 +21,7 @@ internal sealed class Runner
     public string Status { get; private set; } = "Idle";
     public event Action? Changed;
 
-    public Runner(IModContext ctx, QueueModel model) { _ctx = ctx; _model = model; ctx.Frame += OnFrame; }
+    public Runner(IModContext ctx, QueueModel model) { _ctx = ctx; _model = model; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info; }
 
     public void Start()
     {
@@ -101,8 +101,8 @@ internal sealed class Runner
             var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
             if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
             bool ok;
-            try { ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
-            if (!ok) { next.State = EntryState.Failed; next.Note = "game would not start it (level too low?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
+            try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
+            if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked or level too low?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
             _baseline = t.Product != null ? t.Count(t.Product) : 0;
             _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
