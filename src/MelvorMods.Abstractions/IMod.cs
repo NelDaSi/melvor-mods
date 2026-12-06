@@ -19,6 +19,8 @@ public interface IModContext
     /// <summary>Per-mod writable data directory (config, saved queues).</summary>
     string DataDirectory { get; }
     IModLog Log { get; }
+    /// <summary>The running <c>GamesByMalcs.Melvor2.Game</c> (typed as object so Abstractions needs no game reference); null until a character is open. Cast it in your mod.</summary>
+    object? CurrentGame { get; }
     /// <summary>Game assembly (GamesByMalcs.Melvor2), once loaded.</summary>
     System.Reflection.Assembly? GameAssembly { get; }
     /// <summary>Fires every game frame on the main thread (Godot SceneTree.ProcessFrame). Handler exceptions are caught and logged.</summary>

@@ -116,6 +116,7 @@ internal sealed class ModContext : IModContext
     public string DataDirectory { get; }
     public IModLog Log { get; }
     public Assembly? GameAssembly { get; }
+    public object? CurrentGame => GameLocator.Current;
     public event Action? Frame;
     internal void RaiseFrame()
     {
