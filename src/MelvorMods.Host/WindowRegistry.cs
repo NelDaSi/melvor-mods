@@ -70,6 +70,15 @@ internal sealed class WindowRegistry
         return w;
     }
 
+    public void RemoveMod(string modId)
+    {
+        foreach (var w in _windows.Where(w => w.Id.StartsWith(modId + "/")).ToList()) { _windows.Remove(w); _down.Remove(w); }
+        if (_capturing != null && !_windows.Contains(_capturing)) _capturing = null;
+        Changed?.Invoke();
+    }
+
+    public bool TryGet(string id, out ModWindow w) { w = _windows.FirstOrDefault(x => x.Id == id)!; return w != null; }
+
     public void SetKey(ModWindow w, KeyChord k) { w.Chord = k; _saved[w.Id] = k.ToString(); Save(); w.RaiseChanged(); Changed?.Invoke(); }
     public void ResetAll()
     {

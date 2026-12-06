@@ -43,6 +43,13 @@ internal sealed class QueueWindow
         ctx.Frame += OnFrame;
     }
 
+    /// <summary>Remove our nodes from the scene (called when the mod is unloaded/reloaded).</summary>
+    public void Dispose()
+    {
+        if (_layer != null && GodotObject.IsInstanceValid(_layer)) { _layer.GetParent()?.RemoveChild(_layer); _layer.QueueFree(); }
+        _layer = null;
+    }
+
     public bool Visible => _layer is { Visible: true };
 
     public void Toggle()
@@ -88,6 +95,12 @@ internal sealed class QueueWindow
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 90, Visible = false, Name = "TaskQueueWindow" };
         var panel = new PanelContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
+        panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.09f, 0.10f, 0.13f, 1f), BorderColor = new Color(0.38f, 0.40f, 0.50f, 1f),
+            BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2, BorderWidthBottom = 2,
+            CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
+        });
         var margin = new MarginContainer();
         foreach (var s in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{s}", 12);
         var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8);

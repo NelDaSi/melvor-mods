@@ -6,7 +6,7 @@ public interface IMod
     /// <summary>Called once, after the loader has found the mod. Keep it fast; hook game events here.</summary>
     void Initialize(IModContext context);
 
-    /// <summary>Called on game shutdown (best effort).</summary>
+    /// <summary>Called when the mod is unloaded (hot reload) and on game exit. Remove any nodes you added to the scene and persist state; frame handlers and windows are dropped by the loader.</summary>
     void Shutdown() { }
 }
 

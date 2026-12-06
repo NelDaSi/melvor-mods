@@ -5,6 +5,7 @@ export PATH="$HOME/.dotnet:$PATH"
 cd "$(dirname "$0")/.."
 H="${MELVOR_MODS_HOME:-$HOME/melvor-mods-runtime}"
 if ! out=$(dotnet build -c Release -v q MelvorMods.slnx 2>&1); then echo "$out" | grep -E "error" | sort -u; echo "BUILD FAILED"; exit 1; fi
+HOST_BEFORE=$(cat "$H"/host/*.dll "$H"/core/*.dll 2>/dev/null | shasum | cut -c1-12)
 rm -rf "$H/core" "$H/host"
 mkdir -p "$H/core" "$H/host"
 cp src/MelvorMods.Core/bin/Release/net10.0/MelvorMods.Core.dll "$H/core/"
@@ -17,6 +18,14 @@ for d in mods/*/; do
   rm -rf "$H/mods/$id"; mkdir -p "$H/mods/$id"
   cp "$out"/*.dll "$out/mod.json" "$H/mods/$id/"
 done
+HOST_AFTER=$(cat "$H"/host/*.dll "$H"/core/*.dll | shasum | cut -c1-12)
 clang -arch arm64 -dynamiclib -O1 -o "$H/libmelvormods.dylib" native/shim.c
 codesign -f -s - "$H/libmelvormods.dylib" 2>/dev/null
 echo "deployed to $H"
+if [ "${1:-}" = "--reload" ]; then
+  if [ "$HOST_BEFORE" != "$HOST_AFTER" ]; then
+    echo "loader (core/host) changed: a full game restart is needed; mods NOT reloaded."
+  else
+    "$(dirname "$0")/ctl.sh" reload || true
+  fi
+fi

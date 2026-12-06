@@ -18,5 +18,5 @@ public sealed class TaskQueueMod : IMod
         context.Log.Info($"Task Queue loaded ({_model.Entries.Count} saved entries).");
     }
 
-    public void Shutdown() => _model.Save();
+    public void Shutdown() { _model.Save(); _window.Dispose(); }
 }

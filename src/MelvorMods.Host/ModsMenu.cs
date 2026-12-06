@@ -10,9 +10,11 @@ internal sealed class ModsMenu
     private VBoxContainer? _rows;
     private bool _dirty = true;
 
-    public ModsMenu(WindowRegistry reg)
+    private readonly Action _reload;
+
+    public ModsMenu(WindowRegistry reg, Action reload)
     {
-        _reg = reg;
+        _reg = reg; _reload = reload;
         reg.Changed += () => _dirty = true;
     }
 
@@ -34,6 +36,7 @@ internal sealed class ModsMenu
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 100, Visible = false, Name = "MelvorModsMenu" };
         var panel = new PanelContainer();
+        panel.AddThemeStyleboxOverride("panel", Ui.Solid());
         panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
         panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = Control.GrowDirection.Both;
         panel.CustomMinimumSize = new Vector2(480, 0);
@@ -50,9 +53,11 @@ internal sealed class ModsMenu
         var bottom = new HBoxContainer();
         var reset = new Button { Text = "Reset all keys" };
         reset.Pressed += () => _reg.ResetAll();
+        var reload = new Button { Text = "Reload mods" };
+        reload.Pressed += () => { _dirty = true; _reload(); };
         var close = new Button { Text = "Close" };
         close.Pressed += Toggle;
-        bottom.AddChild(reset); bottom.AddChild(close);
+        bottom.AddChild(reset); bottom.AddChild(reload); bottom.AddChild(close);
         box.AddChild(bottom);
         margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
