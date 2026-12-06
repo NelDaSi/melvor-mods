@@ -4,16 +4,19 @@ using MelvorMods;
 
 public sealed class TaskQueueMod : IMod
 {
-    private IModContext _ctx = null!;
-    private Probe? _probe;
+    private QueueModel _model = null!;
+    private Runner _runner = null!;
+    private QueueWindow _window = null!;
 
     public void Initialize(IModContext context)
     {
-        _ctx = context;
-        context.Log.Info("Task Queue loaded.");
-        context.AddWindow("Task Queue", Toggle, Godot.Key.F7);
-        _probe = new Probe(context);
+        _model = new QueueModel(context.DataDirectory);
+        _model.Load();
+        _runner = new Runner(context, _model);
+        _window = new QueueWindow(context, _model, _runner);
+        context.AddWindow("Task Queue", _window.Toggle, Godot.Key.F7);
+        context.Log.Info($"Task Queue loaded ({_model.Entries.Count} saved entries).");
     }
 
-    private void Toggle() => _ctx.Log.Info("Task Queue window toggled (placeholder)");
+    public void Shutdown() => _model.Save();
 }
