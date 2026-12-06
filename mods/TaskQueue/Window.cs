@@ -95,6 +95,7 @@ internal sealed class QueueWindow
     private void FillRules()
     {
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
+        if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); return; }
         _shownRules = Rules.Where(r => r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
@@ -153,7 +154,7 @@ internal sealed class QueueWindow
         f1.AddChild(_skill); f1.AddChild(_target); box.AddChild(f1);
         var f2 = new HBoxContainer();
         _rule = gs.Button(new OptionButton());
-        _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
+        _value = new SpinBox { MinValue = 0, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         var add = gs.Button(new Button { Text = "Add" }); add.Pressed += AddEntry;
         var orBtn = gs.Button(new Button { Text = "+ or" }); orBtn.Pressed += AddOrGoal;
         var orClr = gs.Button(new Button { Text = "Clear goals" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); };
@@ -246,8 +247,9 @@ internal sealed class QueueWindow
         (string Id, string Name)? item = _itemPick.Selected >= 0 && _itemPick.Selected < _itemMatches.Count ? _itemMatches[_itemPick.Selected] : null;
         if ((rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast) && item == null)
         { _msg.Text = "Search and pick an item first (the Item row)."; return; }
+        if (t.NeedsItem && item == null) { _msg.Text = "Search and pick an item first (the Item row)."; return; }
         _msg.Text = "";
-        var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
+        var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.NeedsItem ? $"{(t.Skill == "Sell" ? "Sell" : "Equip")} {item!.Value.Name}" : t.Name, Rule = rule, Value = rule == RuleType.Once ? (int)_value.Value : Math.Max(1, (int)_value.Value), When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
         if (_pendingGoals.Count > 0)
         {   // the goals gathered with "+ or" come first; the form's own goal is the last one
             var all = _pendingGoals.Concat(new[] { new Goal { Rule = rule, Value = (int)_value.Value, ItemId = rule == RuleType.ItemAtLeast ? item?.Id ?? "" : "", ItemName = rule == RuleType.ItemAtLeast ? item?.Name ?? "" : "" } }).ToList();

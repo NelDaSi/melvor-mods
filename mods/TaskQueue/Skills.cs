@@ -35,13 +35,17 @@ internal sealed class SkillTarget
     public bool Consumes { get; init; }
     /// <summary>A fighting target: offers the "kill N" rule, and has no skill level to watch.</summary>
     public bool IsCombat { get; init; }
+    /// <summary>An instant step (sell, equip, switch loadout): done in one go when its turn comes, nothing keeps running.</summary>
+    public Func<QueueEntry, (bool Ok, string Note)>? Instant { get; init; }
+    /// <summary>The entry needs a picked item (sell / equip).</summary>
+    public bool NeedsItem { get; init; }
     public string Key => $"{Skill}/{Id}";
 }
 
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
 internal static class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Combat" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Combat", "Sell", "Equip" };
 
     public static Action<string>? Log;
 
@@ -119,10 +123,54 @@ internal static class Skills
         _killSource = null; _killHandler = null;
     }
 
+    private static SkillTarget InstantTarget(string skill, string id, string name, bool needsItem, Func<QueueEntry, (bool, string)> run) => new()
+    {
+        Skill = skill, Id = id, Name = name, NeedsItem = needsItem, Instant = run,
+        Level = () => 0, Count = _ => 0, Start = () => false, IsRunning = () => false, Stop = () => { },
+    };
+
+    private static (bool, string) SellItem(Game g, QueueEntry e)
+    {
+        var bank = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        int n = bank.Inventory.GetQuantity(item) - Math.Max(0, e.Value);
+        if (n <= 0) return (true, "nothing to sell");
+        bank.ItemSales.SellItem(item, bank.ItemSales.GetItemStats(item), n);
+        return (true, $"sold {n:N0} {item.DisplayName}");
+    }
+
+    private static (bool, string) EquipItem(Game g, QueueEntry e)
+    {
+        var bank = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().First();
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        int have = bank.Inventory.GetQuantity(item);
+        if (have <= 0) return (cb.Equipment.IsItemEquipped(item), cb.Equipment.IsItemEquipped(item) ? "already worn" : "none in the bank");
+        var slots = cb.Equipment.GetAvailableSlotsForItem(item);
+        if (slots.Count == 0) return (false, "cannot be worn (requirements or no slot)");
+        int before = bank.Inventory.GetQuantity(item);
+        bank.ItemEquipping.EquipItem(item, have, slots[0].Slot.Slot);
+        bool moved = bank.Inventory.GetQuantity(item) < before || cb.Equipment.IsItemEquipped(item);
+        return (moved, moved ? $"equipped {item.DisplayName}" : "the game did not equip it");
+    }
+
     public static List<SkillTarget> All(Game g)
     {
         var list = new List<SkillTarget>();
         var ents = g.Entities.GetAllObjects().ToList();
+        list.Add(InstantTarget("Sell", "sell", "Sell picked item (value = keep this many)", true, e => SellItem(g, e)));
+        list.Add(InstantTarget("Equip", "equip", "Equip picked item", true, e => EquipItem(g, e)));
+        var cbe = ents.OfType<CombatEntity>().FirstOrDefault();
+        if (cbe != null)
+            foreach (var ls in cbe.Loadouts.ActiveLoadouts.Values)
+            {
+                var slot = ls;
+                list.Add(InstantTarget("Equip", "loadout/" + slot.Data.LocalId, "Loadout: " + slot.Name, false, _ =>
+                {
+                    if (!slot.IsUnlocked) return (false, "loadout is locked");
+                    cbe.Loadouts.SwapToLoadout(slot.Data); return (true, "switched loadout");
+                }));
+            }
 
         var wc = ents.OfType<WoodcuttingEntity>().FirstOrDefault();
         if (wc != null)

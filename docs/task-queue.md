@@ -20,6 +20,9 @@ Start/Pause; "Repeat queue" loops (a lap that ran nothing ends the loop); Reset 
 - A gathering action stopped outside the queue pauses the queue instead of fighting you.
 - The game refusing to start an entry (locked, level, no ingredients) fails that entry.
 
+## Sell and Equip steps
+Skills "Sell" and "Equip" add instant steps, done when their turn comes (nothing keeps running; the queue moves straight on). **Sell**: pick the item in the Item row; the value is how many to keep (0 = sell all) and it sells through the game's own bank sale. **Equip**: either "Equip picked item" (puts the whole bank stack on in the first free slot; "none in the bank" if there is none) or "Loadout: …" (switches the game's loadout; locked ones fail). A lap of a repeating queue that holds only instant steps ends the queue instead of looping forever. Not covered yet: unequip, food/bait/toolbelt equip, per-monster loadouts.
+
 ## Multiple goals per step
 A step can have up to 4 goals; it ends when any one is met and the note says which. In the add form pick a rule + value and press **+ or** to stash it, repeat, then pick the last goal and press **Add**. **Clear goals** (or changing the target) discards the stash. Gain/own baselines, kills and minutes are shared by all goals of the step. Dev: 8th field of `add`, e.g. `Minutes:1;Gain:50000`.
 

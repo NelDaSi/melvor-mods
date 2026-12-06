@@ -276,6 +276,13 @@ internal sealed class Runner
             var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
             if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
             if (!WhenMet(g, next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
+            if (t.Instant != null)
+            {   // sell / equip / loadout: done right now, then on to the next entry
+                (bool ok, string note) r;
+                try { r = t.Instant(next); } catch (Exception ex) { _ctx.Log.Error("instant step failed", ex); r = (false, "error: " + ex.Message); }
+                next.State = r.ok ? EntryState.Done : EntryState.Failed; next.Note = r.note; _ctx.Log.Info($"queue: {next.Skill} {t.Name}: {r.note}");
+                continue;
+            }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
