@@ -74,8 +74,9 @@ internal static class GameStyle
     public static Button CloseButton()
     {
         Load();
-        var b = new Button { CustomMinimumSize = new Vector2(32, 32), FocusMode = Control.FocusModeEnum.None, Text = _closeN == null ? "X" : "" };
+        var b = new Button { CustomMinimumSize = new Vector2(32, 32), FocusMode = Control.FocusModeEnum.None, Text = "X" };
         Apply(b, _closeN, _closeH, _closeP);
+        b.AddThemeFontSizeOverride("font_size", 18);
         if (_closeN != null) b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         return b;
     }

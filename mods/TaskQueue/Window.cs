@@ -4,7 +4,7 @@ using MelvorMods;
 
 namespace TaskQueue;
 
-/// <summary>The Task Queue window (toggle with its hotkey). Plain Godot controls.</summary>
+/// <summary>The Task Queue window (toggle with its hotkey, header button or the Mods menu). Plain Godot controls.</summary>
 internal sealed class QueueWindow
 {
     private readonly IModContext _ctx;
@@ -12,8 +12,6 @@ internal sealed class QueueWindow
     private readonly Runner _runner;
     private CanvasLayer? _layer;
     private Control? _panel;
-    private bool _dragging;
-    private Control? _title;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
     private OptionButton _skill = null!, _target = null!, _rule = null!, _when = null!;
@@ -104,7 +102,7 @@ internal sealed class QueueWindow
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 90, Visible = false, Name = "TaskQueueWindow" };
         var gs = _ctx.GameStyle;
-        var holder = _panel = new VBoxContainer { Position = new Vector2(60, 70), CustomMinimumSize = new Vector2(640, 0) };
+        var holder = _panel = new VBoxContainer { CustomMinimumSize = new Vector2(660, 0), MouseFilter = Control.MouseFilterEnum.Stop };
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
         var back = new PanelContainer();
         back.AddThemeStyleboxOverride("panel", gs.Backing());
@@ -116,28 +114,11 @@ internal sealed class QueueWindow
         var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8);
 
         var ribbon = gs.Ribbon("Task Queue");
-        ribbon.TooltipText = "Drag to move";
-        ribbon.MouseFilter = Control.MouseFilterEnum.Stop;
-        ribbon.MouseDefaultCursorShape = Control.CursorShape.Move;
         var ribbonRow = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; ribbonRow.AddChild(ribbon);
         holder.AddChild(ribbonRow);
         var head = new HBoxContainer();
         var close = gs.CloseButton(); close.Pressed += Toggle;
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); head.AddChild(close); box.AddChild(head);
-        _title = ribbon;
-        void Drag(InputEvent ev, bool onlyTop)
-        {
-            if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left) _dragging = mb.Pressed && (!onlyTop || mb.Position.Y < 46);
-            else if (ev is InputEventMouseMotion mm && _dragging && _panel != null)
-            {
-                var vp = _panel.GetViewportRect().Size;
-                var np = _panel.Position + mm.Relative;
-                _panel.Position = new Vector2(Math.Clamp(np.X, -_panel.Size.X + 80, vp.X - 80), Math.Clamp(np.Y, 0, vp.Y - 40));
-            }
-        }
-        // the panel overlaps the ribbon, so the panel's top strip drags too
-        ribbon.GuiInput += ev => Drag(ev, false);
-        panel.GuiInput += ev => Drag(ev, true);
 
         _status = new Label { Text = "Status: Idle" }; box.AddChild(_status);
 
@@ -195,21 +176,17 @@ internal sealed class QueueWindow
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
-        margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back); _layer.AddChild(holder);
+        margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
+        // darkened backdrop like the game's own dialogs; clicking it closes the window
+        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.75f), MouseFilter = Control.MouseFilterEnum.Stop };
+        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dim.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Toggle(); };
+        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        center.AddChild(holder);
+        _layer.AddChild(dim); _layer.AddChild(center);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
-
-    /// <summary>Dev: feed the title bar the same events a real mouse drag produces.</summary>
-    public void SimulateDrag(Vector2 by)
-    {
-        Ensure(); if (_title == null) return;
-        void Send(InputEvent e) => _title.EmitSignal(Control.SignalName.GuiInput, e);
-        Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true });
-        Send(new InputEventMouseMotion { Relative = by, ButtonMask = MouseButtonMask.Left });
-        Send(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false });
-    }
-
-    public string Info() => _panel == null ? "no panel" : $"panel pos={_panel.Position} size={_panel.Size} viewport={_panel.GetViewportRect().Size} dragging={_dragging}";
 
     /// <summary>Used by the dev driver: type into the item search box.</summary>
     public void Search(string text) { Ensure(); _itemSearch.Text = text; FillItems(text); }

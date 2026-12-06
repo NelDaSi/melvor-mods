@@ -46,6 +46,8 @@ internal sealed class ModsMenu
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
         var ribbonRow = new CenterContainer(); ribbonRow.AddChild(GameStyle.Ribbon("Mods"));
         holder.AddChild(ribbonRow);
+        var back = new PanelContainer();
+        back.AddThemeStyleboxOverride("panel", GameStyle.Backing());
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", GameStyle.Panel());
         var margin = new MarginContainer();
@@ -66,7 +68,7 @@ internal sealed class ModsMenu
         closeRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); closeRow.AddChild(close);
         box.AddChild(closeRow); box.MoveChild(closeRow, 0);
         margin.AddChild(box); panel.AddChild(margin);
-        holder.AddChild(panel);
+        back.AddChild(panel); holder.AddChild(back);
         center.AddChild(holder); _layer.AddChild(center);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
