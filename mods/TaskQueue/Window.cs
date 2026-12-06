@@ -19,6 +19,7 @@ internal sealed class QueueWindow
     private Button _startPause = null!;
     private List<SkillTarget> _targets = new();
     private List<SkillTarget> _shownTargets = new();
+    private List<(RuleType Rule, string Label)> _shownRules = new();
     private bool _dirty = true;
     private int _frames;
 
@@ -70,6 +71,16 @@ internal sealed class QueueWindow
     {
         _target.Clear(); _shownTargets = _targets.Where(t => t.Unlocked && t.Skill == Skills.Names[Math.Max(0, _skill.Selected)]).ToList();
         foreach (var t in _shownTargets) _target.AddItem(t.Name);
+        FillRules();
+    }
+
+    /// <summary>Item-count rules only make sense for targets that yield one item (not fishing spots).</summary>
+    private void FillRules()
+    {
+        var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
+        _shownRules = Rules.Where(r => t?.Product != null || r.Rule is RuleType.LevelReach or RuleType.Minutes or RuleType.Forever).ToList();
+        _rule.Clear();
+        foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }
 
     private void Ensure()
@@ -109,9 +120,10 @@ internal sealed class QueueWindow
         _skill = new OptionButton(); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
         _target = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) };
+        _target.ItemSelected += _ => FillRules();
         f1.AddChild(_skill); f1.AddChild(_target); box.AddChild(f1);
         var f2 = new HBoxContainer();
-        _rule = new OptionButton(); foreach (var r in Rules) _rule.AddItem(r.Label);
+        _rule = new OptionButton();
         _value = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         var add = new Button { Text = "Add" }; add.Pressed += AddEntry;
         f2.AddChild(_rule); f2.AddChild(_value); box.AddChild(f2);
@@ -135,7 +147,8 @@ internal sealed class QueueWindow
     {
         if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) return;
         var t = _shownTargets[_target.Selected];
-        var rule = Rules[Math.Max(0, _rule.Selected)].Rule;
+        if (_shownRules.Count == 0) return;
+        var rule = _shownRules[Math.Max(0, Math.Min(_rule.Selected, _shownRules.Count - 1))].Rule;
         _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = Whens[Math.Max(0, _when.Selected)].When, WhenValue = (int)_whenValue.Value });
     }
 

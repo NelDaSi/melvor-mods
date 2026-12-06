@@ -81,7 +81,7 @@ internal sealed class Runner
             case RuleType.Forever:
                 return (false, "until stopped");
             default:
-                return (true, "no item to count for this target"); // item rule on a target with no product: skip it
+                throw new InvalidOperationException("this target has no item to count; use a level or time rule");
         }
     }
 
@@ -137,6 +137,7 @@ internal sealed class Runner
 
     private void Fail(string msg)
     {
-        Status = msg; State = RunnerState.Paused; _current = null; _target = null; Changed?.Invoke();
+        if (_current != null) { _current.State = EntryState.Failed; _current.Note = msg; }
+        Status = msg; State = RunnerState.Paused; _current = null; _target = null; _model.Touch(); Changed?.Invoke();
     }
 }
