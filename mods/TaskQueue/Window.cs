@@ -428,6 +428,14 @@ internal sealed class QueueWindow
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
     }
 
+    /// <summary>After a drag ends (dropped or cancelled) redraw the rows so the dimmed source and the drop highlight go away.</summary>
+    private async System.Threading.Tasks.Task RestoreAfterDrag()
+    {
+        var tree = (SceneTree)Engine.GetMainLoop();
+        for (int i = 0; i < 3600 && _rows.GetViewport().GuiIsDragging(); i++) await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        if (GodotObject.IsInstanceValid(_rows)) Rebuild();
+    }
+
     private void SelectClick(QueueEntry e, bool toggle, bool range)
     {
         if (range && _anchor != null && _model.Entries.Contains(_anchor))
@@ -630,17 +638,33 @@ internal sealed class QueueWindow
             var go = _ctx.GameStyle.Button(new Button { Text = "Run", TooltipText = "Run from here: skip the steps before, start this one and carry on" }); go.Pressed += () => _runner.RunFrom(entry);
             row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
             var card = Card(row, _selected.Contains(entry));
-            card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+            card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
             // drag a step onto another to move it there (a selected step drags the whole selection)
+            var normalStyle = card.GetThemeStylebox("panel");
+            var dropStyle = new StyleBoxFlat { BgColor = new Color(0.2f, 0.17f, 0.08f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
+            dropStyle.SetBorderWidthAll(3);
+            card.MouseExited += () => card.AddThemeStyleboxOverride("panel", normalStyle);
             card.SetDragForwarding(
-                Callable.From<Vector2, Variant>(_ =>
+                Callable.From<Vector2, Variant>(pos =>
                 {
                     if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
                     int n = _selected.Count;
-                    card.SetDragPreview(new Label { Text = n > 1 ? $"{n} steps" : $"{entry.Skill}: {entry.TargetName}", Modulate = new Color(1, 1, 1, 0.85f) });
+                    var prevStyle = new StyleBoxFlat { BgColor = new Color(0.25f, 0.2f, 0.06f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 6, ContentMarginBottom = 6 };
+                    prevStyle.SetBorderWidthAll(2);
+                    var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                    prev.AddThemeStyleboxOverride("panel", prevStyle);
+                    prev.AddChild(new Label { Text = n > 1 ? $"⠿ {n} steps" : $"⠿ {entry.Skill}: {entry.TargetName}" });
+                    card.SetDragPreview(prev);
+                    card.Modulate = new Color(1, 1, 1, 0.45f);
+                    _ = RestoreAfterDrag();
                     return Variant.From(_model.Entries.IndexOf(entry));
                 }),
-                Callable.From<Vector2, Variant, bool>((_, d) => d.VariantType == Variant.Type.Int),
+                Callable.From<Vector2, Variant, bool>((_, d) =>
+                {
+                    bool ok = d.VariantType == Variant.Type.Int;
+                    if (ok) card.AddThemeStyleboxOverride("panel", dropStyle);
+                    return ok;
+                }),
                 Callable.From<Vector2, Variant>((_, d) =>
                 {
                     if (d.VariantType != Variant.Type.Int) return;
