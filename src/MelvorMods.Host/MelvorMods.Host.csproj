@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GameDataDir Condition="'$(GameDataDir)'==''">$(HOME)/Library/Application Support/Steam/steamapps/common/Melvor Idle 2/Melvor2.app/Contents/Resources/data_GamesByMalcs.Melvor2_macos_arm64</GameDataDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MelvorMods.Abstractions\MelvorMods.Abstractions.csproj" />
+    <!-- Compile-time only: at runtime ModLoadContext supplies the game's initialised GodotSharp. -->
+    <Reference Include="GodotSharp">
+      <HintPath>$(GameDataDir)/GodotSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

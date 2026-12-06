@@ -1,4 +1,4 @@
-namespace MelvorMods.Core;
+namespace MelvorMods.Host;
 
 internal sealed class FileLog : IModLog
 {

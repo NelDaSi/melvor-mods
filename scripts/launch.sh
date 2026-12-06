@@ -7,4 +7,6 @@ export SteamAppId=3218350 SteamGameId=3218350
 export MELVOR_MODS_HOME="$H"
 export MELVOR_GAME_DATA_DIR="$APP/Resources/data_GamesByMalcs.Melvor2_macos_arm64"
 export DYLD_INSERT_LIBRARIES="$H/libmelvormods.dylib"
+# a killed/crashed run makes macOS show a blocking "reopen windows?" dialog: drop the saved state
+rm -rf "$HOME/Library/Saved Application State/com.gamesbymalcs.melvoridle2.savedState"
 cd "$APP/MacOS" && exec ./Melvor2 "$@"

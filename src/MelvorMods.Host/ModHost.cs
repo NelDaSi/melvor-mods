@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 
-namespace MelvorMods.Core;
+namespace MelvorMods.Host;
 
 /// <summary>Finds mods under mods/&lt;name&gt;/mod.json, orders by dependencies, loads and initialises each in isolation.</summary>
 internal sealed class ModHost
@@ -11,7 +11,8 @@ internal sealed class ModHost
     private readonly List<(IMod Mod, ModContext Ctx)> _loaded = new();
     private Assembly? _game;
 
-    public ModHost(string modsDir, FileLog log) { _modsDir = modsDir; _log = log; }
+    private readonly System.Runtime.Loader.AssemblyLoadContext _alc;
+    public ModHost(string modsDir, FileLog log, System.Runtime.Loader.AssemblyLoadContext alc) { _modsDir = modsDir; _log = log; _alc = alc; }
 
     public void DiscoverAndLoad()
     {
@@ -77,10 +78,17 @@ internal sealed class ModHost
         catch (Exception ex) { _log.Error($"Failed to load mod '{m.Id}'", ex); }
     }
 
-    private static Assembly AssemblyLoadContext_LoadFrom(string path) =>
-        // Load into Core's own context so mods share the same MelvorMods.Abstractions as Core.
-        (System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(ModHost).Assembly)
-            ?? System.Runtime.Loader.AssemblyLoadContext.Default).LoadFromAssemblyPath(Path.GetFullPath(path));
+    private Assembly AssemblyLoadContext_LoadFrom(string path)
+    {
+        // ModLoadContext lives in Core (a different load context), so call it by reflection.
+        _alc.GetType().GetMethod("AddProbeDirectory")?.Invoke(_alc, new object[] { Path.GetDirectoryName(Path.GetFullPath(path))! });
+        return _alc.LoadFromAssemblyPath(Path.GetFullPath(path));
+    }
+
+    public void RaiseFrame()
+    {
+        foreach (var (_, ctx) in _loaded) ctx.RaiseFrame();
+    }
 
     public void Shutdown()
     {
@@ -98,6 +106,11 @@ internal sealed class ModContext : IModContext
     public string DataDirectory { get; }
     public IModLog Log { get; }
     public Assembly? GameAssembly { get; }
-    public event Action? Tick;
-    internal void RaiseTick() => Tick?.Invoke();
+    public event Action? Frame;
+    internal void RaiseFrame()
+    {
+        var h = Frame; if (h == null) return;
+        foreach (Action a in h.GetInvocationList())
+            try { a(); } catch (Exception ex) { Log.Error($"Frame handler threw (mod {Manifest.Id})", ex); }
+    }
 }

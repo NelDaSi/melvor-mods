@@ -15,3 +15,13 @@ Mods load into Core's AssemblyLoadContext so they share the same Abstractions ty
 
 Pristine DLL SHA-256 (v0.11.8-alpha.1): 7799d050e2eef8406032e896c7dc51133fa6efa9231e0d19b6518cbda880eb24
 Arm64 only for now (shim built `-arch arm64`).
+
+## Load contexts (important)
+hostfxr loads the game DLL into an `IsolatedComponentLoadContext` with its own, *initialised* `GodotSharp`. Anything we load in the Default or another isolated context gets a second, uninitialised GodotSharp: calling it segfaults (null native function pointers).
+So: `MelvorMods.Core` is a stub (no Godot/Abstractions refs) that creates `ModLoadContext`, which loads `MelvorMods.*` from our folders and everything else from the game's context. `MelvorMods.Host` (loader, FrameHook) and all mods load inside it. Runtime layout: `core/` (stub), `host/` (Host + Abstractions), `mods/<id>/`.
+
+## Frame hook
+`Engine.GetMainLoop()` -> `SceneTree.ProcessFrame` -> `IModContext.Frame` for each mod, on Godot's main thread (verified).
+
+## Gotchas
+- A killed game (SIGKILL/crash) makes macOS show a blocking "reopen windows?" dialog on next launch; the launch hangs invisibly until dismissed. Quit with SIGTERM/normal quit; wait ~10s between launches.

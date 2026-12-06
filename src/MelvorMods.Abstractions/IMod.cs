@@ -21,8 +21,8 @@ public interface IModContext
     IModLog Log { get; }
     /// <summary>Game assembly (GamesByMalcs.Melvor2), once loaded.</summary>
     System.Reflection.Assembly? GameAssembly { get; }
-    /// <summary>Fires on every game frame / tick on the main thread, once the loader has a frame hook. May never fire yet.</summary>
-    event Action? Tick;
+    /// <summary>Fires every game frame on the main thread (Godot SceneTree.ProcessFrame). Handler exceptions are caught and logged.</summary>
+    event Action? Frame;
 }
 
 public interface IModLog

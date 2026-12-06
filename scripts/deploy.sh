@@ -4,9 +4,10 @@ set -euo pipefail
 export PATH="$HOME/.dotnet:$PATH"
 cd "$(dirname "$0")/.."
 H="${MELVOR_MODS_HOME:-$HOME/melvor-mods-runtime}"
-dotnet build -c Release -v q MelvorMods.slnx 2>&1 | grep -E "error|Build succeeded" || true
-mkdir -p "$H/core" "$H/mods/task-queue"
-cp src/MelvorMods.Core/bin/Release/net10.0/MelvorMods.{Core,Abstractions}.dll "$H/core/"
+dotnet build -c Release -v q MelvorMods.slnx 2>&1 | tee /dev/stderr | grep -q "error" && { echo "BUILD FAILED"; exit 1; } || true
+rm -rf "$H/core" "$H/host"; mkdir -p "$H/core" "$H/host" "$H/mods/task-queue"
+cp src/MelvorMods.Core/bin/Release/net10.0/MelvorMods.Core.dll "$H/core/"
+cp src/MelvorMods.Host/bin/Release/net10.0/MelvorMods.{Host,Abstractions}.dll "$H/host/"
 cp mods/TaskQueue/bin/Release/net10.0/{TaskQueue.dll,mod.json} "$H/mods/task-queue/"
 clang -arch arm64 -dynamiclib -O1 -o "$H/libmelvormods.dylib" native/shim.c
 codesign -f -s - "$H/libmelvormods.dylib"
