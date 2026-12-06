@@ -1,6 +1,5 @@
 <Solution>
   <Folder Name="/mods/">
-    <Project Path="mods/MelvorModLoaderCompat/MelvorModLoaderCompat.csproj" />
     <Project Path="mods/TaskQueue/TaskQueue.csproj" />
   </Folder>
   <Folder Name="/src/">

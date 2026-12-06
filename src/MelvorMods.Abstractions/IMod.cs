@@ -23,6 +23,11 @@ public interface IModContext
     System.Reflection.Assembly? GameAssembly { get; }
     /// <summary>Fires every game frame on the main thread (Godot SceneTree.ProcessFrame). Handler exceptions are caught and logged.</summary>
     event Action? Frame;
+    /// <summary>
+    /// Registers a toggle (typically opens/closes your window) in the Mods menu (F1) with a rebindable hotkey.
+    /// The user's chosen key is persisted by the loader.
+    /// </summary>
+    IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None);
 }
 
 public interface IModLog
@@ -30,4 +35,14 @@ public interface IModLog
     void Info(string message);
     void Warn(string message);
     void Error(string message, Exception? ex = null);
+}
+
+public interface IModWindow
+{
+    string Id { get; }
+    string Title { get; }
+    /// <summary>Current hotkey text, e.g. "F6" or "Ctrl+Q"; "Off" when unbound.</summary>
+    string KeyLabel { get; }
+    event Action? Changed;
+    void Toggle();
 }

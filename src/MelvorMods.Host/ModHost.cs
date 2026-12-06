@@ -10,9 +10,16 @@ internal sealed class ModHost
     private readonly FileLog _log;
     private readonly List<(IMod Mod, ModContext Ctx)> _loaded = new();
     private Assembly? _game;
+    private readonly WindowRegistry _windows;
+    private readonly ModsMenu _menu;
 
     private readonly System.Runtime.Loader.AssemblyLoadContext _alc;
-    public ModHost(string modsDir, FileLog log, System.Runtime.Loader.AssemblyLoadContext alc) { _modsDir = modsDir; _log = log; _alc = alc; }
+    public ModHost(string modsDir, FileLog log, System.Runtime.Loader.AssemblyLoadContext alc) {
+        _modsDir = modsDir; _log = log; _alc = alc;
+        _windows = new WindowRegistry(Paths.Home, log);
+        _menu = new ModsMenu(_windows);
+        _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1);
+    }
 
     public void DiscoverAndLoad()
     {
@@ -69,7 +76,7 @@ internal sealed class ModHost
                 ?? throw new InvalidOperationException("No IMod implementation found");
             var data = Path.Combine(Paths.Home, "data", m.Id);
             Directory.CreateDirectory(data);
-            var ctx = new ModContext(m, dir, data, new FileLog(Path.Combine(Paths.Home, "loader.log"), m.Id), _game);
+            var ctx = new ModContext(m, dir, data, new FileLog(Path.Combine(Paths.Home, "loader.log"), m.Id), _game, _windows);
             var mod = (IMod)Activator.CreateInstance(type)!;
             mod.Initialize(ctx);
             _loaded.Add((mod, ctx));
@@ -87,6 +94,7 @@ internal sealed class ModHost
 
     public void RaiseFrame()
     {
+        try { _windows.Poll(); _menu.Frame(); } catch (Exception ex) { _log.Error("window/hotkey handling failed", ex); }
         foreach (var (_, ctx) in _loaded) ctx.RaiseFrame();
     }
 
@@ -99,8 +107,10 @@ internal sealed class ModHost
 
 internal sealed class ModContext : IModContext
 {
-    public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game)
-    { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; }
+    private readonly WindowRegistry _windows;
+    public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows)
+    { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
+    public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None) => _windows.Add(Manifest.Id, title, toggle, defaultKey);
     public ModManifest Manifest { get; }
     public string ModDirectory { get; }
     public string DataDirectory { get; }

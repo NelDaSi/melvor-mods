@@ -1,7 +1,0 @@
-{
-  "id": "melvormodloader-compat",
-  "name": "MelvorModLoader compatibility layer",
-  "version": "0.1.0",
-  "assembly": "MelvorModLoader.dll",
-  "dependencies": []
-}

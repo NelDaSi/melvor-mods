@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\MelvorMods.Abstractions\MelvorMods.Abstractions.csproj">
       <Private>false</Private>
     </ProjectReference>
+    <Reference Include="GodotSharp"><HintPath>$(GameDataDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
     <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

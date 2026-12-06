@@ -4,13 +4,19 @@ set -euo pipefail
 export PATH="$HOME/.dotnet:$PATH"
 cd "$(dirname "$0")/.."
 H="${MELVOR_MODS_HOME:-$HOME/melvor-mods-runtime}"
-dotnet build -c Release -v q MelvorMods.slnx 2>&1 | tee /dev/stderr | grep -q "error" && { echo "BUILD FAILED"; exit 1; } || true
-rm -rf "$H/core" "$H/host" "$H/mods/compat"; mkdir -p "$H/core" "$H/host" "$H/mods/task-queue" "$H/mods/compat"
+if ! out=$(dotnet build -c Release -v q MelvorMods.slnx 2>&1); then echo "$out" | grep -E "error" | sort -u; echo "BUILD FAILED"; exit 1; fi
+rm -rf "$H/core" "$H/host"
+mkdir -p "$H/core" "$H/host"
 cp src/MelvorMods.Core/bin/Release/net10.0/MelvorMods.Core.dll "$H/core/"
 cp src/MelvorMods.Host/bin/Release/net10.0/MelvorMods.{Host,Abstractions}.dll "$H/host/"
-cp mods/TaskQueue/bin/Release/net10.0/{TaskQueue.dll,mod.json} "$H/mods/task-queue/"
+# every mods/<Dir> project: install its output into $H/mods/<id>/ (id from mod.json)
+for d in mods/*/; do
+  out="$d/bin/Release/net10.0"
+  [ -f "$out/mod.json" ] || continue
+  id=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['id'])" "$out/mod.json")
+  rm -rf "$H/mods/$id"; mkdir -p "$H/mods/$id"
+  cp "$out"/*.dll "$out/mod.json" "$H/mods/$id/"
+done
 clang -arch arm64 -dynamiclib -O1 -o "$H/libmelvormods.dylib" native/shim.c
-codesign -f -s - "$H/libmelvormods.dylib"
-cp mods/MelvorModLoaderCompat/bin/Release/net10.0/{MelvorModLoader.dll,mod.json} "$H/mods/compat/"
-mkdir -p "$H/compat-mods"
+codesign -f -s - "$H/libmelvormods.dylib" 2>/dev/null
 echo "deployed to $H"
