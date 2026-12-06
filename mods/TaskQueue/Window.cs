@@ -428,6 +428,15 @@ internal sealed class QueueWindow
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
     }
 
+    /// <summary>Six small dots (2 x 3): the "grab here" mark. Drawn, so it does not depend on the font having a grip glyph.</summary>
+    private static Control Grip()
+    {
+        var g = new GridContainer { Columns = 2, MouseFilter = Control.MouseFilterEnum.Pass, MouseDefaultCursorShape = Control.CursorShape.Drag, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        g.AddThemeConstantOverride("h_separation", 3); g.AddThemeConstantOverride("v_separation", 3);
+        for (int i = 0; i < 6; i++) g.AddChild(new ColorRect { Color = new Color(0.93f, 0.84f, 0.6f, 0.7f), CustomMinimumSize = new Vector2(3, 3), MouseFilter = Control.MouseFilterEnum.Ignore });
+        return g;
+    }
+
     private bool _dragActive;
     private List<QueueEntry> _dragSet = new();
     private PanelContainer? _ghost;
@@ -444,12 +453,16 @@ internal sealed class QueueWindow
         var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         prev.AddThemeStyleboxOverride("panel", prevStyle);
         var prevLabel = new Label { Text = n > 1 ? $"{n} steps" : $"{entry.Skill}: {entry.TargetName}", CustomMinimumSize = new Vector2(180, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        // the preview lives outside the window, so copy the look of a real label of the window instead of relying on inheritance
+        var look = _selLabel;
+        var lf = look.GetThemeFont("font", "Label"); if (lf != null) prevLabel.AddThemeFontOverride("font", lf);
+        prevLabel.AddThemeFontSizeOverride("font_size", Math.Max(14, look.GetThemeFontSize("font_size", "Label")));
         prevLabel.AddThemeColorOverride("font_color", new Color(1f, 0.95f, 0.8f));
         prevLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0));
         prevLabel.AddThemeConstantOverride("outline_size", 4);
-        prevLabel.AddThemeFontSizeOverride("font_size", 18);
-        var themeFont = _rows.GetThemeDefaultFont(); if (themeFont != null) prevLabel.AddThemeFontOverride("font", themeFont);
-        prev.AddChild(prevLabel);
+        var prevRow = new HBoxContainer(); prevRow.AddThemeConstantOverride("separation", 8);
+        prevRow.AddChild(Grip()); prevRow.AddChild(prevLabel);
+        prev.AddChild(prevRow);
         card.SetDragPreview(prev);
 
         // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
@@ -709,7 +722,7 @@ internal sealed class QueueWindow
             var down = _ctx.GameStyle.Button(new Button { Text = "▼" }); down.Pressed += () => _model.Move(entry, 1);
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => { if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); };
             var go = _ctx.GameStyle.Button(new Button { Text = "Run", TooltipText = "Run from here: skip the steps before, start this one and carry on" }); go.Pressed += () => _runner.RunFrom(entry);
-            row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
+            row.AddChild(Grip()); row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
             var card = Card(row, _selected.Contains(entry));
             card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
             // drag a step: the rest slide apart to open a gap where it will land (a selected step drags the whole selection)
