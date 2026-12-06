@@ -5,6 +5,8 @@ using GamesByMalcs.Melvor2.Components.CraftingAction;
 using GamesByMalcs.Melvor2.Entities.Cooking;
 using GamesByMalcs.Melvor2.Entities.Firemaking;
 using GamesByMalcs.Melvor2.Entities.Fishing;
+using GamesByMalcs.Melvor2.Entities.Herblore;
+using GamesByMalcs.Melvor2.Entities.Thieving;
 using GamesByMalcs.Melvor2.Entities.Mining;
 using GamesByMalcs.Melvor2.Entities.Woodcutting;
 
@@ -34,7 +36,7 @@ internal sealed class SkillTarget
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
 internal static class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving" };
 
     public static Action<string>? Log;
 
@@ -135,6 +137,30 @@ internal static class Skills
         var ck = ents.OfType<CookingEntity>().FirstOrDefault();
         if (ck != null)
             AddCrafting(list, "Cooking", ck.Action, () => ck.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+
+        var hb = ents.OfType<HerbloreEntity>().FirstOrDefault();
+        if (hb != null)
+            AddCrafting(list, "Herblore", hb.Action, () => hb.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+
+        var th = ents.OfType<ThievingEntity>().FirstOrDefault();
+        if (th != null)
+            foreach (var kv in th.Action.ActiveRecipes)
+            {
+                var active = kv.Value; var rec = kv.Key;
+                list.Add(new SkillTarget
+                {
+                    Skill = "Thieving", Id = rec.LocalId, Name = $"{rec.DisplayName} ({rec.Category.DisplayName})",
+                    Level = () => th.Experience.Level, Count = i => th.Action.Inventory.GetQuantity(i),
+                    Start = () => StartAction(th.Action, () =>
+                    {
+                        if (th.Action.ActiveLocations.TryGetValue(rec.Category, out var loc)) th.Action.SelectCategory(loc);
+                        th.Action.SelectRecipe(active);
+                        if (!th.Action.IsStarted) th.Action.TryStartActiveRecipe(active);
+                    }),
+                    IsRunning = () => th.Action.IsStarted, Stop = () => th.Action.TryStop(true),
+                    Unlocked = th.Action.CanThieveRecipe(active) && rec.ShowInMilestones,
+                });
+            }
 
         void Artisan(string skill, ArtisanActionComponent act, Func<int> lvl)
             => AddCrafting(list, skill, act, lvl, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
