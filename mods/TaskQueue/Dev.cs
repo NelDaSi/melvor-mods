@@ -61,6 +61,7 @@ internal sealed class Dev
             case "code": return _window.Saved.ExportCode();
             case "import": return _window.Saved.Import(arg.Split(' ', 2)[1], arg.Split(' ', 2)[0], out var why) ? "imported" : why;
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
+            case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;

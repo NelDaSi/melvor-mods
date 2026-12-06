@@ -29,6 +29,9 @@ Skills "Sell" and "Equip" add instant steps, done when their turn comes (nothing
 ## Multiple goals per step
 A step can have up to 4 goals; it ends when any one is met and the note says which. In the add form pick a rule + value and press **+ or** to stash it, repeat, then pick the last goal and press **Add**. **Clear goals** (or changing the target) discards the stash. Gain/own baselines, kills and minutes are shared by all goals of the step. Dev: 8th field of `add`, e.g. `Minutes:1;Gain:50000`.
 
+## Window layout
+Status line and Start/Repeat/Reset/Clear buttons stay on top; four tabs below: **Queue** (the steps), **Add** (pick skill/target and an item, then choose Step, Interrupt or Safety rule to add), **Rules** (list of interrupts and safety rules with On/Off and ✕) and **Saved** (saved queues, share codes). Rows are dark inset cards, headings use the ribbon cream. Dev: `tab 0-3`. When the game window is in the background macOS throttles it, so screenshots and dev commands lag by seconds.
+
 ## Resume after restart
 If the queue was running when the game closed, it carries on once a character has been open for a few seconds: the running entry is adopted (if the game resumed the action itself) or started again, with its progress kept (gained-count baseline, kills, minutes; the time the game was closed counts for a timed entry when the action carried on). Progress is saved about every 10 s while running. Kills made while the game was closed are not counted by a kill rule.
 
