@@ -126,7 +126,7 @@ internal sealed class ModHost
 
     public void RaiseFrame()
     {
-        try { _windows.Poll(); _menu.Frame(); _topBar.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
+        try { _windows.Poll(); _menu.Frame(); _topBar.Frame(); GameModal.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
         foreach (var l in _loaded.ToList()) l.Ctx.RaiseFrame();
     }
 

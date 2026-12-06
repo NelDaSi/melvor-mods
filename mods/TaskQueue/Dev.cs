@@ -63,6 +63,74 @@ internal sealed class Dev
                     _model.AddInterrupt(new Interrupt { ItemId = it.Id, ItemName = it.Name, Below = int.Parse(p[1]), RefillTo = int.Parse(p[2]), Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
                     return "interrupt added";
                 }
+            case "tree":
+                {   // tree depth [name filter]: dump the scene tree (names, types, visibility, global rects)
+                    var a = arg.Split(' ', 2); int depth = int.Parse(a[0]); var f = a.Length > 1 ? a[1] : "";
+                    var sb = new System.Text.StringBuilder();
+                    void Dump(Godot.Node n, int d, bool on)
+                    {
+                        on |= f == "" || n.Name.ToString().Contains(f, StringComparison.OrdinalIgnoreCase);
+                        if (on) sb.Append(new string(' ', d)).Append(n.Name).Append(" : ").Append(n.GetType().Name).Append(n is Godot.Control c ? $" vis={c.IsVisibleInTree()} {c.GetGlobalRect()}" : "").Append(n is Godot.BaseButton b ? $" '{(b as Godot.Button)?.Text}'" : "").Append('\n');
+                        if (d < depth + (on && f != "" ? 0 : 0)) foreach (var ch in n.GetChildren()) Dump(ch, d + 1, on);
+                    }
+                    Dump(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root, 0, false);
+                    return sb.ToString();
+                }
+            case "tree2":
+                {   // tree2 depth nodePath : like tree from a node path, with styleboxes / textures / theme info, ignoring visibility
+                    var a = arg.Split(' ', 2); int depth = int.Parse(a[0]);
+                    var start = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]);
+                    if (start == null) return "no such node";
+                    var sb = new System.Text.StringBuilder();
+                    string Box(Godot.Control c, string name)
+                    {
+                        if (!c.HasThemeStylebox(name)) return "";
+                        var b = c.GetThemeStylebox(name);
+                        string tex = b is Godot.StyleBoxTexture t ? " tex=" + t.Texture?.ResourcePath + " margins=" + t.TextureMarginLeft + "/" + t.TextureMarginTop + " content=" + t.ContentMarginLeft + "/" + t.ContentMarginTop : b is Godot.StyleBoxFlat f ? " flat=" + f.BgColor : "";
+                        return $" {name}:{b.GetType().Name}{tex}";
+                    }
+                    void Dump(Godot.Node n, int d)
+                    {
+                        sb.Append(new string(' ', d)).Append(n.Name).Append(" : ").Append(n.GetType().Name);
+                        if (n is Godot.Control c)
+                        {
+                            sb.Append($" vis={c.Visible} {c.GetGlobalRect()} min={c.CustomMinimumSize} anchors={c.AnchorLeft},{c.AnchorTop},{c.AnchorRight},{c.AnchorBottom}");
+                            if (n is Godot.PanelContainer || n is Godot.Panel) sb.Append(Box(c, "panel"));
+                            if (n is Godot.BaseButton) sb.Append(Box(c, "normal")).Append(Box(c, "hover")).Append(Box(c, "pressed"));
+                            if (n is Godot.Label l) sb.Append($" '{l.Text}' size={c.GetThemeFontSize("font_size")}");
+                            if (n is Godot.Button bt) sb.Append($" '{bt.Text}'");
+                            if (n is Godot.TextureRect tr) sb.Append(" tex=" + tr.Texture?.ResourcePath);
+                            if (n is Godot.ColorRect cr) sb.Append(" color=" + cr.Color);
+                            if (c.Theme != null) sb.Append(" THEME=" + c.Theme.ResourcePath);
+                        }
+                        sb.Append('\n');
+                        if (d < depth) foreach (var ch in n.GetChildren()) Dump(ch, d + 1);
+                    }
+                    Dump(start, 0); return sb.ToString();
+                }
+            case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
+            case "emit": {   // emit signal nodePath
+                var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]); if (n == null) return "no node"; n.EmitSignal(a[0]); return "emitted"; }
+            case "styles": {   // styles nodePath: theme styleboxes/colors a control has (by name)
+                var c = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull<Godot.Control>(arg); if (c == null) return "no control";
+                var o = new System.Text.StringBuilder(c.GetType().BaseType?.FullName + "\n");
+                foreach (var nm in new[] { "normal", "hover", "pressed", "disabled", "focus", "panel", "hover_pressed" })
+                    if (c.HasThemeStylebox(nm)) { var b = c.GetThemeStylebox(nm); o.Append(nm + ": " + b.GetType().Name + (b is Godot.StyleBoxTexture t ? " " + t.Texture?.ResourcePath + " modulate=" + t.ModulateColor : b is Godot.StyleBoxFlat f ? " " + f.BgColor : "") + "\n"); }
+                return o.ToString(); }
+            case "props": {   // props nodePath name,name,...
+                var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[0]); if (n == null) return "no node";
+                return string.Join("\n", a[1].Split(',').Select(k => k + " = " + n.Get(k))) + "\n" + string.Join(", ", n.GetPropertyList().Select(d => d["name"].AsString()).Where(x => x.Length > 0).Take(80)); }
+            case "find":
+                {   // find text: paths + types of every node whose Text contains it
+                    var sb = new System.Text.StringBuilder();
+                    void Walk(Godot.Node n)
+                    {
+                        var t = n is Godot.Button b ? b.Text : n is Godot.Label l ? l.Text : null;
+                        if (t != null && t.Contains(arg, StringComparison.OrdinalIgnoreCase)) { sb.Append(n.GetPath()).Append(" : ").Append(n.GetType().FullName).Append(" > ").Append(n.GetParent()?.GetType().FullName).Append(" vis=").Append((n as Godot.CanvasItem)?.IsVisibleInTree()).Append('\n'); }
+                        foreach (var c in n.GetChildren()) Walk(c);
+                    }
+                    Walk(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root); return sb.ToString();
+                }
             case "ui-search": _window.Search(arg); return "ok";
             case "add":
                 {

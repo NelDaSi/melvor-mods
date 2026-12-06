@@ -107,5 +107,8 @@ internal sealed class GameStyleApi : IGameStyle
     public StyleBox Backing() => GameStyle.Backing();
     public Control Ribbon(string text) => GameStyle.Ribbon(text);
     public Button CloseButton() => GameStyle.CloseButton();
+    public void OpenModal(Control content, Action? closed = null) => GameModal.Open(content, closed);
+    public void CloseModal(Control content) => GameModal.Close(content);
+    public bool IsModalOpen(Control content) => GameModal.IsOpen(content);
     public T Button<T>(T button) where T : Button { GameStyle.Style(button); return button; }
 }

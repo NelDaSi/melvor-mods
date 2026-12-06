@@ -6,7 +6,7 @@ namespace MelvorMods.Host;
 internal sealed class ModsMenu
 {
     private readonly WindowRegistry _reg;
-    private CanvasLayer? _layer;
+    private Control? _holder;
     private VBoxContainer? _rows;
     private bool _dirty = true;
 
@@ -21,28 +21,21 @@ internal sealed class ModsMenu
     public void Toggle()
     {
         Ensure();
-        _layer!.Visible = !_layer.Visible;
-        if (_layer.Visible) Rebuild();
+        if (GameModal.IsOpen(_holder!)) GameModal.Close(_holder!);
+        else { Rebuild(); GameModal.Open(_holder!, null); }
     }
 
     /// <summary>Per-frame: refresh rows while visible if something changed.</summary>
     public void Frame()
     {
-        if (_layer is { Visible: true } && _dirty) Rebuild();
+        if (_holder != null && GameModal.IsOpen(_holder) && _dirty) Rebuild();
     }
 
     private void Ensure()
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
-        _layer = new CanvasLayer { Layer = 100, Visible = false, Name = "MelvorModsMenu" };
-        // darkened backdrop like the game's own dialogs; clicking it closes the window
-        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.75f), MouseFilter = Control.MouseFilterEnum.Stop };
-        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        dim.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Toggle(); };
-        _layer.AddChild(dim);
-        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        if (_holder != null && GodotObject.IsInstanceValid(_holder)) return;
         var holder = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(560, 0) };
+        _holder = holder;
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
         var ribbonRow = new CenterContainer(); ribbonRow.AddChild(GameStyle.Ribbon("Mods"));
         holder.AddChild(ribbonRow);
@@ -69,8 +62,6 @@ internal sealed class ModsMenu
         box.AddChild(closeRow); box.MoveChild(closeRow, 0);
         margin.AddChild(box); panel.AddChild(margin);
         back.AddChild(panel); holder.AddChild(back);
-        center.AddChild(holder); _layer.AddChild(center);
-        ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
 
     private void Rebuild()

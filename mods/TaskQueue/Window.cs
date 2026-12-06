@@ -10,7 +10,6 @@ internal sealed class QueueWindow
     private readonly IModContext _ctx;
     private readonly QueueModel _model;
     private readonly Runner _runner;
-    private CanvasLayer? _layer;
     private Control? _panel;
     private Label _status = null!;
     private VBoxContainer _rows = null!;
@@ -53,17 +52,17 @@ internal sealed class QueueWindow
     /// <summary>Remove our nodes from the scene (called when the mod is unloaded/reloaded).</summary>
     public void Dispose()
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer)) { _layer.GetParent()?.RemoveChild(_layer); _layer.QueueFree(); }
-        _layer = null;
+        if (_panel != null && GodotObject.IsInstanceValid(_panel)) { _ctx.GameStyle.CloseModal(_panel); _panel.QueueFree(); }
+        _panel = null;
     }
 
-    public bool Visible => _layer is { Visible: true };
+    public bool Visible => _panel != null && GodotObject.IsInstanceValid(_panel) && _ctx.GameStyle.IsModalOpen(_panel);
 
     public void Toggle()
     {
         Ensure();
-        _layer!.Visible = !_layer.Visible;
-        if (_layer.Visible) { LoadTargets(); Rebuild(); }
+        if (Visible) _ctx.GameStyle.CloseModal(_panel!);
+        else { LoadTargets(); Rebuild(); _ctx.GameStyle.OpenModal(_panel!); }
     }
 
     private void OnFrame()
@@ -99,8 +98,7 @@ internal sealed class QueueWindow
 
     private void Ensure()
     {
-        if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
-        _layer = new CanvasLayer { Layer = 90, Visible = false, Name = "TaskQueueWindow" };
+        if (_panel != null && GodotObject.IsInstanceValid(_panel)) return;
         var gs = _ctx.GameStyle;
         var holder = _panel = new VBoxContainer { CustomMinimumSize = new Vector2(660, 0), MouseFilter = Control.MouseFilterEnum.Stop };
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
@@ -177,15 +175,6 @@ internal sealed class QueueWindow
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
-        // darkened backdrop like the game's own dialogs; clicking it closes the window
-        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.75f), MouseFilter = Control.MouseFilterEnum.Stop };
-        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        dim.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Toggle(); };
-        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        center.AddChild(holder);
-        _layer.AddChild(dim); _layer.AddChild(center);
-        ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
 
     /// <summary>Used by the dev driver: type into the item search box.</summary>

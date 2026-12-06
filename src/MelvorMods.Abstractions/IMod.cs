@@ -60,6 +60,10 @@ public interface IGameStyle
     /// <summary>The cream title ribbon; overlap it onto the top edge of the panel.</summary>
     Godot.Control Ribbon(string text);
     Godot.Button CloseButton();
+    /// <summary>Shows content like the game shows its dialogs (inside the pause-menu overlay with its dimmed backdrop and appear animation, replacing the pause menu view). Clicking outside closes it. <paramref name="closed"/> runs however it closes.</summary>
+    void OpenModal(Godot.Control content, Action? closed = null);
+    void CloseModal(Godot.Control content);
+    bool IsModalOpen(Godot.Control content);
     /// <summary>Gives the button (or OptionButton) the game's menu-button look and returns it.</summary>
     T Button<T>(T button) where T : Godot.Button;
 }
