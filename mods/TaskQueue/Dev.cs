@@ -109,6 +109,7 @@ internal sealed class Dev
                     }
                     Dump(start, 0); return sb.ToString();
                 }
+            case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
             case "find":
                 {   // find text: paths + types of every node whose Text contains it
                     var sb = new System.Text.StringBuilder();

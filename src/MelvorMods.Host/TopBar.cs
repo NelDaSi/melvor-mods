@@ -71,13 +71,34 @@ internal sealed class TopBar
         return b;
     }
 
+    /// <summary>Header button in the game's navigation style: icon over a small label, no frame until hovered.</summary>
+    private static Button MakeNav(ModWindow w)
+    {
+        var b = new Button { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})"), Flat = false };
+        b.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
+        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        var hover = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.08f) }; hover.SetCornerRadiusAll(4);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", (StyleBox)hover.Duplicate());
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
+        col.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        col.AddThemeConstantOverride("separation", 2);
+        var icon = new TextureRect { CustomMinimumSize = new Vector2(24, 24), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShapeCenter };
+        if (ResourceLoader.Exists("res://Assets/Icons/Milestones.png")) icon.Texture = GD.Load<Texture2D>("res://Assets/Icons/Milestones.png");
+        var label = new Label { Text = w.Title, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        label.AddThemeFontSizeOverride("font_size", 14);
+        col.AddChild(icon); col.AddChild(label); b.AddChild(col);
+        var win = w; b.Pressed += () => win.Toggle();
+        return b;
+    }
+
     private void SyncBar(Node? nav)
     {
         foreach (var b in _inBar.Values) if (GodotObject.IsInstanceValid(b)) { b.GetParent()?.RemoveChild(b); b.QueueFree(); }
         _inBar.Clear();
         if (nav == null) return;
         foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods"))
-        { var b = Make(w, 52); nav.AddChild(b); _inBar[w] = b; }
+        { var b = MakeNav(w); nav.AddChild(b); _inBar[w] = b; }
     }
 
     private Label? _selLabel;
