@@ -47,6 +47,25 @@ internal sealed class Runner
         _ranSomethingThisLap = false; State = RunnerState.Running; Status = "Starting…"; Advance();
     }
 
+    public QueueEntry? Current => _current;
+
+    /// <summary>Jump to an entry: what runs is stopped, the steps before it are skipped this round, it and the ones after start afresh.</summary>
+    public void RunFrom(QueueEntry entry)
+    {
+        if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
+        int idx = _model.Entries.IndexOf(entry); if (idx < 0) return;
+        try { _intrTarget?.Stop(); } catch { }
+        try { _target?.Stop(); } catch { }
+        _intr = null; _intrTarget = null; _current = null; _target = null;
+        for (int i = 0; i < _model.Entries.Count; i++)
+        {
+            var e = _model.Entries[i];
+            if (i < idx) { if (e.State is EntryState.Pending or EntryState.Running) { e.State = EntryState.Skipped; e.Note = "skipped: run from step " + (idx + 1); } }
+            else { e.State = EntryState.Pending; e.Note = ""; }
+        }
+        _model.Touch(); Start();
+    }
+
     public void Pause()
     {
         if (State != RunnerState.Running) return;

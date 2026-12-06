@@ -34,6 +34,9 @@ internal sealed class QueueWindow
     private List<SkillTarget> _shownTargets = new();
     private List<(RuleType Rule, string Label)> _shownRules = new();
     private bool _dirty = true;
+    private readonly HashSet<QueueEntry> _selected = new();
+    private QueueEntry? _anchor;
+    private Label _selLabel = null!;
     private int _frames;
 
     private static readonly (RuleType Rule, string Label)[] Rules =
@@ -161,6 +164,16 @@ internal sealed class QueueWindow
         box.AddChild(pageHost);
 
         // Queue tab: the steps
+        var sel = new HBoxContainer(); sel.AddThemeConstantOverride("separation", 4);
+        _selLabel = new Label { Text = "Click a step to select (Ctrl/Shift for several)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true };
+        Button SelBtn(string text, Action act) { var b = gs.Button(new Button { Text = text }); b.Pressed += act; sel.AddChild(b); return b; }
+        sel.AddChild(_selLabel);
+        SelBtn("All", () => { _selected.Clear(); foreach (var e in _model.Entries) _selected.Add(e); Rebuild(); });
+        SelBtn("▲", () => { _model.MoveMany(_selected, -1); });
+        SelBtn("▼", () => { _model.MoveMany(_selected, 1); });
+        SelBtn("Duplicate", () => { var c = _model.Duplicate(_selected); _selected.Clear(); foreach (var e in c) _selected.Add(e); Rebuild(); });
+        SelBtn("Remove", () => RemoveSelected());
+        queuePage.AddChild(sel);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _rows.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(_rows); queuePage.AddChild(scroll);
@@ -343,12 +356,34 @@ internal sealed class QueueWindow
     }
 
     /// <summary>A dark inset row, like the game's stat rows.</summary>
-    private static PanelContainer Card(Control content)
+    private static PanelContainer Card(Control content, bool selected = false)
     {
         var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        var sb = new StyleBoxFlat { BgColor = new Color(0.05f, 0.05f, 0.05f, 0.85f), BorderColor = new Color(0.22f, 0.22f, 0.22f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
+        var sb = new StyleBoxFlat { BgColor = selected ? new Color(0.16f, 0.14f, 0.07f, 0.95f) : new Color(0.05f, 0.05f, 0.05f, 0.85f), BorderColor = selected ? new Color(0.93f, 0.84f, 0.6f) : new Color(0.22f, 0.22f, 0.22f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
         sb.SetBorderWidthAll(1);
         card.AddThemeStyleboxOverride("panel", sb); card.AddChild(content); return card;
+    }
+
+    private void SelectClick(QueueEntry e, bool toggle, bool range)
+    {
+        if (range && _anchor != null && _model.Entries.Contains(_anchor))
+        {
+            int a = _model.Entries.IndexOf(_anchor), b = _model.Entries.IndexOf(e);
+            if (!toggle) _selected.Clear();
+            for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++) _selected.Add(_model.Entries[i]);
+        }
+        else if (toggle) { if (!_selected.Remove(e)) _selected.Add(e); _anchor = e; }
+        else { bool only = _selected.Count == 1 && _selected.Contains(e); _selected.Clear(); if (!only) _selected.Add(e); _anchor = e; }
+        Rebuild();
+    }
+
+    public void DevSelect(List<int> idx) { _selected.Clear(); foreach (var i in idx) _selected.Add(_model.Entries[i]); Rebuild(); }
+
+    private void RemoveSelected()
+    {
+        if (_selected.Count == 0) return;
+        if (_runner.Current != null && _selected.Contains(_runner.Current)) _runner.Pause();
+        _model.RemoveMany(_selected); _selected.Clear(); Rebuild();
     }
 
     private void FillSaved(string? select = null)
@@ -449,6 +484,8 @@ internal sealed class QueueWindow
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
             grow.AddChild(del); _guardRows.AddChild(Card(grow));
         }
+        _selected.RemoveWhere(x => !_model.Entries.Contains(x));
+        _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
         int n = 0;
         foreach (var e in _model.Entries.ToList())
         {
@@ -463,9 +500,12 @@ internal sealed class QueueWindow
             if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
             var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);
             var down = _ctx.GameStyle.Button(new Button { Text = "▼" }); down.Pressed += () => _model.Move(entry, 1);
-            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.Remove(entry);
-            row.AddChild(text); row.AddChild(up); row.AddChild(down); row.AddChild(del);
-            _rows.AddChild(Card(row));
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => { if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); };
+            var go = _ctx.GameStyle.Button(new Button { Text = "Run", TooltipText = "Run from here: skip the steps before, start this one and carry on" }); go.Pressed += () => _runner.RunFrom(entry);
+            row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
+            var card = Card(row, _selected.Contains(entry));
+            card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+            _rows.AddChild(card);
         }
     }
 }

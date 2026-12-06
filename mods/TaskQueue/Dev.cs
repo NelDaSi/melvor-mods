@@ -62,6 +62,10 @@ internal sealed class Dev
             case "import": return _window.Saved.Import(arg.Split(' ', 2)[1], arg.Split(' ', 2)[0], out var why) ? "imported" : why;
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
+            case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
+            case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
+            case "multi": { var ix = arg.Split(' ', 2); var sel = ix[1].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList();
+                if (ix[0] == "up") _model.MoveMany(sel, -1); else if (ix[0] == "down") _model.MoveMany(sel, 1); else if (ix[0] == "dup") _model.Duplicate(sel); else if (ix[0] == "rm") _model.RemoveMany(sel); return "ok"; }
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;

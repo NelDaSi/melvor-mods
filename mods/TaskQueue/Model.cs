@@ -162,6 +162,22 @@ internal sealed class QueueModel
         if (i < 0 || j < 0 || j >= Entries.Count) return;
         (Entries[i], Entries[j]) = (Entries[j], Entries[i]); Touch();
     }
+    public int RemoveMany(IEnumerable<QueueEntry> es) { var set = es.ToHashSet(); int n = Entries.RemoveAll(set.Contains); if (n > 0) Touch(); return n; }
+    /// <summary>Move every selected entry one place up or down, keeping their order; a block stops at the edge.</summary>
+    public void MoveMany(IEnumerable<QueueEntry> es, int delta)
+    {
+        var set = es.ToHashSet(); bool moved = false;
+        if (delta < 0) for (int i = 1; i < Entries.Count; i++) { if (set.Contains(Entries[i]) && !set.Contains(Entries[i - 1])) { (Entries[i], Entries[i - 1]) = (Entries[i - 1], Entries[i]); moved = true; } }
+        else for (int i = Entries.Count - 2; i >= 0; i--) { if (set.Contains(Entries[i]) && !set.Contains(Entries[i + 1])) { (Entries[i], Entries[i + 1]) = (Entries[i + 1], Entries[i]); moved = true; } }
+        if (moved) Touch();
+    }
+    /// <summary>Copy the entries (fresh state) and put the copies right after the last of them. Returns the copies.</summary>
+    public List<QueueEntry> Duplicate(IEnumerable<QueueEntry> es)
+    {
+        var src = Entries.Where(es.ToHashSet().Contains).ToList(); if (src.Count == 0) return new();
+        var copies = src.Select(e => { var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!; c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; return c; }).ToList();
+        Entries.InsertRange(Entries.IndexOf(src[^1]) + 1, copies); Touch(); return copies;
+    }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
 }

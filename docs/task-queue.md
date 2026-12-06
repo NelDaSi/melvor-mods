@@ -29,6 +29,9 @@ Skills "Sell" and "Equip" add instant steps, done when their turn comes (nothing
 ## Multiple goals per step
 A step can have up to 4 goals; it ends when any one is met and the note says which. In the add form pick a rule + value and press **+ or** to stash it, repeat, then pick the last goal and press **Add**. **Clear goals** (or changing the target) discards the stash. Gain/own baselines, kills and minutes are shared by all goals of the step. Dev: 8th field of `add`, e.g. `Minutes:1;Gain:50000`.
 
+## Run from here and multi-select
+Every step row has **Run**: what is running stops, the steps before it that were pending/running are marked skipped ("run from step N"), and it plus the later steps start afresh (finished ones run again). Click a row to select it (click again to deselect); Ctrl/Cmd-click toggles, Shift-click selects a range. The bar above the list acts on the selection: **All**, **▲/▼** (move the block, order kept, stops at the edge), **Duplicate** (copies go right after the last selected, fresh state) and **Remove** (stops the run if the running step is removed). Dev: `runfrom N`, `select 1,3`, `multi up|down|dup|rm 1,3`.
+
 ## Window layout
 Status line and Start/Repeat/Reset/Clear buttons stay on top; four tabs below: **Queue** (the steps), **Add** (pick skill/target and an item, then choose Step, Interrupt or Safety rule to add), **Rules** (list of interrupts and safety rules with On/Off and ✕) and **Saved** (saved queues, share codes). Rows are dark inset cards, headings use the ribbon cream. Dev: `tab 0-3`. When the game window is in the background macOS throttles it, so screenshots and dev commands lag by seconds.
 
