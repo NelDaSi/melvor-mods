@@ -83,7 +83,7 @@ internal sealed class TopBar
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         col.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         col.AddThemeConstantOverride("separation", 2);
-        var icon = new TextureRect { CustomMinimumSize = new Vector2(24, 24), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShapeCenter };
+        var icon = new TextureRect { CustomMinimumSize = new Vector2(24, 24), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
         if (ResourceLoader.Exists("res://Assets/Icons/Milestones.png")) icon.Texture = GD.Load<Texture2D>("res://Assets/Icons/Milestones.png");
         var label = new Label { Text = w.Title, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         label.AddThemeFontSizeOverride("font_size", 14);
