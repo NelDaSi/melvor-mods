@@ -50,10 +50,19 @@ internal sealed class Dev
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
             case "state":
-                return $"runner={_runner.State} status='{_runner.Status}' loop={_model.Loop}\n" + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
+                return $"runner={_runner.State} status='{_runner.Status}' loop={_model.Loop}\n" + string.Join("", _model.Interrupts.Select(i => $"  ! {i.Describe()} enabled={i.Enabled} note='{i.Note}'\n")) + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
             case "loop": _model.Loop = arg == "on"; _model.Touch(); return "loop " + _model.Loop;
             case "targets": return string.Join(", ", Skills.All(g!).Where(t => t.Unlocked && t.Skill == arg).Select(t => t.Name));
             case "items": return string.Join(", ", Skills.AllItems(g!).Where(i => i.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)).Take(15).Select(i => $"{i.Name}={Skills.CountItem(g!, i.Id)}"));
+            case "intr":
+                {   // intr Item name|Below|RefillTo|Skill|Target name   (or: intr clear)
+                    if (arg == "clear") { _model.Interrupts.Clear(); _model.Touch(); return "interrupts cleared"; }
+                    var p = arg.Split('|');
+                    var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[0], StringComparison.OrdinalIgnoreCase));
+                    var t = Skills.All(g!).First(x => x.Skill == p[3] && x.Name == p[4]);
+                    _model.AddInterrupt(new Interrupt { ItemId = it.Id, ItemName = it.Name, Below = int.Parse(p[1]), RefillTo = int.Parse(p[2]), Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
+                    return "interrupt added";
+                }
             case "ui-search": _window.Search(arg); return "ok";
             case "add":
                 {

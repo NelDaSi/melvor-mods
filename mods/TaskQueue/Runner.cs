@@ -16,6 +16,10 @@ internal sealed class Runner
     private ulong _startedMs;
     private int _frames;
     private int _notRunningChecks;
+    private Interrupt? _intr;
+    private SkillTarget? _intrTarget;
+    private ulong _intrStartedMs;
+    private readonly Dictionary<Interrupt, ulong> _cooldown = new();
 
     public RunnerState State { get; private set; } = RunnerState.Idle;
     public string Status { get; private set; } = "Idle";
@@ -33,6 +37,8 @@ internal sealed class Runner
     {
         if (State != RunnerState.Running) return;
         State = RunnerState.Paused; Status = "Paused";
+        try { _intrTarget?.Stop(); } catch { }
+        _intr = null; _intrTarget = null;
         if (_current != null) _current.State = EntryState.Pending;
         try { _target?.Stop(); } catch { }
         _current = null; _target = null;
@@ -48,6 +54,7 @@ internal sealed class Runner
     private void Tick()
     {
         if (_current == null || _target == null) { Advance(); return; }
+        if (_intr != null) { TickInterrupt(); return; }
         // the player (or the game) stopped our action: pause instead of fighting them
         if (!_target.IsRunning())
         {
@@ -70,7 +77,69 @@ internal sealed class Runner
             _ctx.Log.Info($"queue: finished {_target.Name} ({progress})");
             _current = null; _model.Touch(); Advance();
         }
+        else { if (!CheckInterrupts()) Changed?.Invoke(); }
+    }
+
+    private bool CheckInterrupts()
+    {
+        if (_ctx.CurrentGame is not Game g || _current == null || _target == null) return false;
+        ulong now = Godot.Time.GetTicksMsec();
+        foreach (var i in _model.Interrupts)
+        {
+            if (!i.Enabled || (_cooldown.TryGetValue(i, out var until) && now < until)) continue;
+            if (i.Skill == _target.Skill && i.TargetId == _target.Id) continue; // already doing it
+            int n = Skills.CountItem(g, i.ItemId);
+            if (n < 0 || n >= i.Below) continue;
+            var t = Skills.All(g).FirstOrDefault(x => x.Skill == i.Skill && x.Id == i.TargetId);
+            bool ok = false;
+            if (t != null) { try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { _ctx.Log.Error("interrupt start failed", ex); } }
+            if (!ok)
+            {
+                i.Note = t == null ? "target not found" : "could not start"; _cooldown[i] = now + 120000;
+                _ctx.Log.Warn($"queue: interrupt '{i.Describe()}' could not start");
+                ResumeCurrent(g); _model.Touch(); return true;
+            }
+            _intr = i; _intrTarget = t; _intrStartedMs = now; _notRunningChecks = -20; i.Note = "running";
+            _ctx.Log.Info($"queue: interrupt: {i.Describe()} (own {n:N0})");
+            Status = $"Interrupt: {t!.Name} (own {n:N0} {i.ItemName})"; _model.Touch(); return true;
+        }
+        return false;
+    }
+
+    private void TickInterrupt()
+    {
+        var i = _intr!; var t = _intrTarget!;
+        if (_ctx.CurrentGame is not Game g) return;
+        if (!t.IsRunning())
+        {
+            if (++_notRunningChecks >= 8) { _ctx.Log.Warn($"queue: interrupt target {t.Name} stopped"); EndInterrupt(g, i, "stopped early", 120000); }
+            return;
+        }
+        int n = Skills.CountItem(g, i.ItemId);
+        Status = $"Interrupt: {t.Name} — {n:N0}/{i.RefillTo:N0} {i.ItemName}";
+        if (n >= i.RefillTo) { _ctx.Log.Info($"queue: interrupt done ({n:N0} {i.ItemName})"); EndInterrupt(g, i, "", 0); }
         else Changed?.Invoke();
+    }
+
+    private void EndInterrupt(Game g, Interrupt i, string note, ulong cooldownMs)
+    {
+        ulong now = Godot.Time.GetTicksMsec();
+        i.Note = note == "" ? "last ran " + DateTime.Now.ToString("HH:mm") : note;
+        if (cooldownMs > 0) _cooldown[i] = now + cooldownMs;
+        _startedMs += now - _intrStartedMs; // the interrupt does not count against a timed entry
+        try { _intrTarget?.Stop(); } catch { }
+        _intr = null; _intrTarget = null;
+        ResumeCurrent(g); _model.Touch();
+    }
+
+    /// <summary>Go back to the entry that was running before an interrupt.</summary>
+    private void ResumeCurrent(Game g)
+    {
+        if (_current == null || _target == null) return;
+        bool ok = false;
+        try { g.ActionManager.TryStopActive(true); ok = _target.Start(); } catch (Exception ex) { _ctx.Log.Error("resume failed", ex); }
+        _notRunningChecks = -20;
+        if (!ok) Fail("could not resume " + _target.Name);
     }
 
     private (bool met, string progress) Evaluate(QueueEntry e, SkillTarget t)

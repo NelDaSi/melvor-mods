@@ -19,6 +19,8 @@ internal sealed class QueueWindow
     private OptionButton _itemPick = null!;
     private List<(string Id, string Name)> _itemMatches = new();
     private Label _msg = null!;
+    private VBoxContainer _intrRows = null!;
+    private SpinBox _intrBelow = null!, _intrRefill = null!;
     private SpinBox _value = null!;
     private Button _startPause = null!;
     private List<SkillTarget> _targets = new();
@@ -131,6 +133,9 @@ internal sealed class QueueWindow
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _rows.AddThemeConstantOverride("separation", 4);
         scroll.AddChild(_rows); box.AddChild(scroll);
 
+        box.AddChild(new Label { Text = "Interrupt rules (checked while the queue runs)" });
+        _intrRows = new VBoxContainer(); _intrRows.AddThemeConstantOverride("separation", 2); box.AddChild(_intrRows);
+
         box.AddChild(new HSeparator());
         box.AddChild(new Label { Text = "Add to queue" });
         var f1 = new HBoxContainer();
@@ -154,6 +159,14 @@ internal sealed class QueueWindow
         _when = new OptionButton(); foreach (var w in Whens) _when.AddItem(w.Label);
         _whenValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
         f3.AddChild(new Label { Text = "Condition:" }); f3.AddChild(_when); f3.AddChild(_whenValue); f3.AddChild(add); box.AddChild(f3);
+
+        var f4 = new HBoxContainer();
+        _intrBelow = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
+        _intrRefill = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 300, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
+        var addI = new Button { Text = "Add interrupt" }; addI.Pressed += AddInterrupt;
+        f4.AddChild(new Label { Text = "Interrupt: if picked item <" }); f4.AddChild(_intrBelow);
+        f4.AddChild(new Label { Text = "do the target above until it is" }); f4.AddChild(_intrRefill); f4.AddChild(addI);
+        box.AddChild(f4);
 
         _msg = new Label { Text = "" };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
@@ -195,11 +208,32 @@ internal sealed class QueueWindow
         _model.Add(new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = rule, Value = (int)_value.Value, When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 
+    private void AddInterrupt()
+    {
+        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target above first."; return; }
+        if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item to watch (the Item row)."; return; }
+        if (_intrRefill.Value <= _intrBelow.Value) { _msg.Text = "The refill amount must be higher than the trigger amount."; return; }
+        var t = _shownTargets[_target.Selected]; var item = _itemMatches[_itemPick.Selected];
+        _msg.Text = "";
+        _model.AddInterrupt(new Interrupt { ItemId = item.Id, ItemName = item.Name, Below = (int)_intrBelow.Value, RefillTo = (int)_intrRefill.Value, Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
+    }
+
     private void Rebuild()
     {
         _dirty = false;
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
         if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Add something below." });
+        foreach (var c in _intrRows.GetChildren()) { _intrRows.RemoveChild(c); c.QueueFree(); }
+        if (_model.Interrupts.Count == 0) _intrRows.AddChild(new Label { Text = "  none" });
+        foreach (var i in _model.Interrupts.ToList())
+        {
+            var ir = i; var irow = new HBoxContainer();
+            var on = new CheckBox { ButtonPressed = ir.Enabled }; on.Toggled += v => { ir.Enabled = v; _model.Touch(); };
+            irow.AddChild(on);
+            irow.AddChild(new Label { Text = ir.Describe() + (ir.Note != "" ? $"  [{ir.Note}]" : ""), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
+            var del = new Button { Text = "✕" }; del.Pressed += () => _model.RemoveInterrupt(ir);
+            irow.AddChild(del); _intrRows.AddChild(irow);
+        }
         int n = 0;
         foreach (var e in _model.Entries.ToList())
         {
