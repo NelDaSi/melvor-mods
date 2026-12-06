@@ -51,7 +51,14 @@ internal sealed class Runner
         // the player (or the game) stopped our action: pause instead of fighting them
         if (!_target.IsRunning())
         {
-            if (++_notRunningChecks >= 8) { Status = "Paused: action was stopped outside the queue"; _current.State = EntryState.Pending; _current = null; _target = null; State = RunnerState.Paused; _model.Touch(); Changed?.Invoke(); }
+            if (++_notRunningChecks >= 8 && _target.Consumes)
+            {
+                // the game stops crafting by itself when the ingredients run out: end this entry and go on
+                var e = _current; _current = null;
+                e.State = e.Rule == RuleType.Forever ? EntryState.Done : EntryState.Failed; e.Note = "stopped: out of ingredients?";
+                _ctx.Log.Info($"queue: {_target.Name} stopped by the game (ingredients?)"); _target = null; _model.Touch(); Advance(); return;
+            }
+            if (_notRunningChecks >= 8) { Status = "Paused: action was stopped outside the queue"; _current.State = EntryState.Pending; _current = null; _target = null; State = RunnerState.Paused; _model.Touch(); Changed?.Invoke(); }
             return;
         }
         _notRunningChecks = 0;
@@ -112,7 +119,7 @@ internal sealed class Runner
             if (!WhenMet(g, next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
             bool ok;
             try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
-            if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked or level too low?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
+            if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _ranSomethingThisLap = true;
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
             _baseline = t.Product != null ? t.Count(t.Product) : 0;

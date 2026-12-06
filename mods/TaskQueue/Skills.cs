@@ -1,5 +1,9 @@
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Data.Items;
+using GamesByMalcs.Melvor2.Components.ArtisanAction;
+using GamesByMalcs.Melvor2.Components.CraftingAction;
+using GamesByMalcs.Melvor2.Entities.Cooking;
+using GamesByMalcs.Melvor2.Entities.Firemaking;
 using GamesByMalcs.Melvor2.Entities.Fishing;
 using GamesByMalcs.Melvor2.Entities.Mining;
 using GamesByMalcs.Melvor2.Entities.Woodcutting;
@@ -22,13 +26,15 @@ internal sealed class SkillTarget
     public required Action Stop { get; init; }
     /// <summary>Usable right now: the game's requirements are met and it is a normal (not quest-only) target.</summary>
     public bool Unlocked { get; init; } = true;
+    /// <summary>Uses up ingredients, so the game stops the action by itself when they run out.</summary>
+    public bool Consumes { get; init; }
     public string Key => $"{Skill}/{Id}";
 }
 
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
 internal static class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting" };
 
     public static Action<string>? Log;
 
@@ -55,6 +61,25 @@ internal static class Skills
         Log?.Invoke($"start {action.GetType().Name}: started before={before} after-select={mid} final={action.IsStarted} ok={ok}");
         return ok || action.IsStarted;
     }
+
+    /// <summary>Adds one target per recipe of a crafting-style skill (cooking, firemaking, smithing…). Product selects the item item-count rules watch.</summary>
+    private static void AddCrafting<TR, TA>(List<SkillTarget> list, string skill, CraftingActionComponent<TR, TA> comp, Func<int> level, Func<TA, TR> recipeOf, Func<TR, Item?> product, Func<TR, bool> unlocked)
+        where TR : class, ICraftingRecipe, GamesByMalcs.Melvor2.Data.INamespacedDataClass<TR> where TA : class, IActiveCraftingRecipe
+    {
+        foreach (var kv in comp.ActiveRecipes)
+        {
+            var active = kv.Value; var rec = kv.Key;
+            list.Add(new SkillTarget
+            {
+                Skill = skill, Id = rec.LocalId, Name = rec.DisplayName.ToString(), Product = product(rec),
+                Level = level, Count = i => comp.Inventory.GetQuantity(i),
+                Start = () => StartAction(comp, () => comp.SelectRecipe(active)),
+                IsRunning = () => comp.IsStarted, Stop = () => comp.TryStop(true), Unlocked = unlocked(rec), Consumes = true,
+            });
+        }
+    }
+
+    private static Item? FirstItem(System.Collections.Generic.IEnumerable<ItemQuantity> q) => q.FirstOrDefault()?.Item;
 
     public static List<SkillTarget> All(Game g)
     {
@@ -102,6 +127,25 @@ internal static class Skills
                     IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true), Unlocked = kv.Key.Requirements.AreMet && kv.Key.ShowInMilestones,
                 });
             }
+
+        var fm = ents.OfType<FiremakingEntity>().FirstOrDefault();
+        if (fm != null)
+            AddCrafting(list, "Firemaking", fm.Action, () => fm.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+
+        var ck = ents.OfType<CookingEntity>().FirstOrDefault();
+        if (ck != null)
+            AddCrafting(list, "Cooking", ck.Action, () => ck.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+
+        void Artisan(string skill, ArtisanActionComponent act, Func<int> lvl)
+            => AddCrafting(list, skill, act, lvl, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+        var sm = ents.OfType<GamesByMalcs.Melvor2.Entities.Smithing.SmithingEntity>().FirstOrDefault();
+        if (sm != null) Artisan("Smithing", sm.Action, () => sm.Experience.Level);
+        var cr = ents.OfType<GamesByMalcs.Melvor2.Entities.Crafting.CraftingEntity>().FirstOrDefault();
+        if (cr != null) Artisan("Crafting", cr.Action, () => cr.Experience.Level);
+        var fl = ents.OfType<GamesByMalcs.Melvor2.Entities.Fletching.FletchingEntity>().FirstOrDefault();
+        if (fl != null) Artisan("Fletching", fl.Action, () => fl.Experience.Level);
+        var rc = ents.OfType<GamesByMalcs.Melvor2.Entities.Runecrafting.RunecraftingEntity>().FirstOrDefault();
+        if (rc != null) Artisan("Runecrafting", rc.Action, () => rc.Experience.Level);
         return list;
     }
 }
