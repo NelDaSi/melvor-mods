@@ -23,8 +23,9 @@ internal sealed class TopBar
     {
         if (_menuBtn != null && GodotObject.IsInstanceValid(_menuBtn) && _menuBtn.IsInsideTree()) return;
         var root = ((SceneTree)Engine.GetMainLoop()).Root;
-        var settings = root.FindChild("SettingsButton", true, false) as Button;
-        var anchor = settings ?? root.FindChild("SkipOnboardingButton", true, false) as Button;
+        // the pause menu's button column; other buttons elsewhere in the game share the name "SettingsButton"
+        var skip = root.FindChild("SkipOnboardingButton", true, false) as Button;
+        var anchor = skip?.GetParent()?.GetNodeOrNull<Button>("SettingsButton") ?? skip;
         var box = anchor?.GetParent();
         if (anchor == null || box == null || !_reg.TryGet("host/Mods", out var w)) return;
         var b = new Button { Text = "Mods", CustomMinimumSize = anchor.CustomMinimumSize, SizeFlagsHorizontal = anchor.SizeFlagsHorizontal, FocusMode = anchor.FocusMode };
