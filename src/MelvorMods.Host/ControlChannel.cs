@@ -25,19 +25,34 @@ internal sealed class ControlChannel
         Directory.CreateDirectory(dir);
     }
 
+    // Commands of one batch run a few frames apart, so a screenshot sees the effect of the command before it.
+    private const int GapFrames = 6;
+    private readonly Queue<string> _pending = new();
+    private readonly List<string> _out = new();
+    private int _gap;
+
     public void Frame()
     {
-        if (++_frames % 15 != 0 || !File.Exists(_cmd)) return;
-        string[] lines;
-        try { lines = File.ReadAllLines(_cmd); File.Delete(_cmd); } catch { return; }
-        var outp = new List<string>();
-        foreach (var raw in lines.Select(l => l.Trim()).Where(l => l != ""))
+        _frames++;
+        if (_pending.Count == 0)
         {
-            try { outp.Add($"> {raw}"); outp.Add(Run(raw)); }
-            catch (Exception ex) { outp.Add("ERROR " + ex); _log.Error($"control command '{raw}' failed", ex); }
+            if (_frames % 15 != 0 || !File.Exists(_cmd)) return;
+            string[] lines;
+            try { lines = File.ReadAllLines(_cmd); File.Delete(_cmd); } catch { return; }
+            foreach (var l in lines.Select(l => l.Trim()).Where(l => l != "")) _pending.Enqueue(l);
+            _gap = 0;
+            if (_pending.Count == 0) return;
         }
-        outp.Add($"done {DateTime.Now:O}");
-        File.WriteAllLines(_result, outp);
+        if (_gap-- > 0) return;
+        var raw = _pending.Dequeue();
+        try { _out.Add($"> {raw}"); _out.Add(Run(raw)); }
+        catch (Exception ex) { _out.Add("ERROR " + ex); _log.Error($"control command '{raw}' failed", ex); }
+        _gap = GapFrames;
+        if (_pending.Count == 0)
+        {
+            _out.Add($"done {DateTime.Now:O}");
+            File.WriteAllLines(_result, _out); _out.Clear();
+        }
     }
 
     private string Run(string line)

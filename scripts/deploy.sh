@@ -22,9 +22,22 @@ HOST_AFTER=$(cat "$H"/host/*.dll "$H"/core/*.dll | shasum | cut -c1-12)
 clang -arch arm64 -dynamiclib -O1 -o "$H/libmelvormods.dylib" native/shim.c
 codesign -f -s - "$H/libmelvormods.dylib" 2>/dev/null
 echo "deployed to $H"
+# Does the running game need a restart? Compare what it loaded (loaded.txt, written by the Host at startup)
+# with what is on disk now. Not running -> never. Old host without loaded.txt -> fall back to the last-deploy hash.
+restart_needed() {
+  pgrep -x Melvor2 >/dev/null 2>&1 || return 1
+  if [ -f "$H/loaded.txt" ]; then
+    while read -r sum file; do
+      [ -f "$H/$file" ] && [ "$(shasum -a 256 "$H/$file" | cut -d' ' -f1)" = "$sum" ] || return 0
+    done < "$H/loaded.txt"
+    return 1
+  fi
+  [ "$HOST_BEFORE" != "$HOST_AFTER" ]
+}
+if restart_needed; then echo "NOTE: the running game has an older loader (core/host/shim): restart it to pick up the change."; fi
 if [ "${1:-}" = "--reload" ]; then
-  if [ "$HOST_BEFORE" != "$HOST_AFTER" ]; then
-    echo "loader (core/host) changed: a full game restart is needed; mods NOT reloaded."
+  if restart_needed; then
+    echo "the loader changed: a full game restart is needed; mods NOT reloaded."
   else
     "$(dirname "$0")/ctl.sh" reload || true
   fi

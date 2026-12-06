@@ -2,7 +2,7 @@
 
 ## Hot reload (no game restart)
 `scripts/deploy.sh --reload` builds everything, installs into `~/melvor-mods-runtime`, and reloads mods in the running game.
-Changes to a **mod** hot-reload. Changes to **Core, Host or Abstractions** need a full game restart (the deploy script prints "loader changed: restart needed"; it compares against the previous deploy, not against what the game loaded, so it can false-alarm after a mod-only change).
+Changes to a **mod** hot-reload. Changes to **Core, Host or Abstractions** need a full game restart (the deploy script prints a NOTE when the running game's loader differs from what is on disk: the Host writes `loaded.txt` with the SHA-256 of every core/host file and the shim it loaded, and deploy.sh compares against that; no game running = never a note).
 If a hot reload does not seem to apply: `scripts/ctl.sh reload task-queue`, then check the log.
 
 ## Logs
@@ -10,7 +10,7 @@ If a hot reload does not seem to apply: `scripts/ctl.sh reload task-queue`, then
 
 ## Control channel (`scripts/ctl.sh`)
 Host commands, one argument per command (quote commands that contain spaces):
-`reload [id]`, `mods`, `windows`, `"toggle <windowId>"`, `screenshot` (writes `control/screenshot.png`; take it a second after the command that changes the screen, a screenshot in the same frame misses the change).
+`reload [id]`, `mods`, `windows`, `"toggle <windowId>"`, `screenshot` (writes `control/screenshot.png`). Several commands in one call run a few frames apart, so `ctl.sh "toggle x" screenshot` shows the effect of the toggle.
 
 ## Task Queue driver (`scripts/tq.sh`, `mods/TaskQueue/Dev.cs`)
 Drives the real queue in the running game, so changes can be tested without clicking:
