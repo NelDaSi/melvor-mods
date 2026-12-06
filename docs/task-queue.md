@@ -48,6 +48,10 @@ If the queue was running when the game closed, it carries on once a character ha
 - **Default HP rule**: adding a combat step when no enabled "HP below %" rule exists also adds one at 40% (visible and removable on the Rules tab).
 - Plus the existing HP / food / item safety rules below. Dev: `cant`, `death-sim`.
 
+## Plan an item
+
+On the Add tab, pick **Plan item**, search an item in the Item row, set how many, and press **Preview** (shows the steps) or **Add plan** (puts them at the end of the queue). The planner looks at the recipe of whatever makes the item, subtracts what is in your bank, and recurses into the ingredients (for example dagger → bar → ore, or cooked fish → raw fish from a fishing spot). Ingredients come first, each as a "gain N" step (fishing: "until you own N"). Cooking adds a fifth extra raw food because cooking can burn. It only uses things you have unlocked, ignores combat drops, and reports what nothing can make ("Cannot make: …"). The plan counts what you own when you press the button, not when the queue gets to it.
+
 ## Copy and paste steps
 
 Select steps on the Queue tab and press **Copy**: they go to the clipboard as a `TQ1:` code. **Paste** inserts the clipboard's steps after the last selected step (or at the end), as pending steps, and selects them. The code also works across queues and with a whole-queue share code (only its steps are pasted). Bad or foreign codes are refused with a message.

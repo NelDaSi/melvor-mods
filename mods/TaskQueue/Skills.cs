@@ -39,6 +39,11 @@ internal sealed class SkillTarget
     public Func<QueueEntry, (bool Ok, string Note)>? Instant { get; init; }
     /// <summary>The entry needs a picked item (sell / equip).</summary>
     public bool NeedsItem { get; init; }
+    /// <summary>What one craft uses up and how many of the main product it makes (crafting-style targets only).</summary>
+    public Func<List<(Item Item, int Qty)>>? Ingredients { get; init; }
+    public int ProductQty { get; init; } = 1;
+    /// <summary>An item this target is a source of even though it is not the main product (a fishing spot's catch). Used by plan-an-item only.</summary>
+    public Func<IEnumerable<Item>>? Provides { get; init; }
     public string Key => $"{Skill}/{Id}";
 }
 
@@ -88,7 +93,7 @@ internal static class Skills
     }
 
     /// <summary>Adds one target per recipe of a crafting-style skill (cooking, firemaking, smithing…). Product selects the item item-count rules watch.</summary>
-    private static void AddCrafting<TR, TA>(List<SkillTarget> list, string skill, CraftingActionComponent<TR, TA> comp, Func<int> level, Func<TA, TR> recipeOf, Func<TR, Item?> product, Func<TR, bool> unlocked)
+    private static void AddCrafting<TR, TA>(List<SkillTarget> list, string skill, CraftingActionComponent<TR, TA> comp, Func<int> level, Func<TA, TR> recipeOf, Func<TR, ItemQuantity?> product, Func<TR, bool> unlocked, Func<TR, GamesByMalcs.Melvor2.Data.Recipes.RecipeIngredients?> ingredients)
         where TR : class, ICraftingRecipe, GamesByMalcs.Melvor2.Data.INamespacedDataClass<TR> where TA : class, IActiveCraftingRecipe
     {
         foreach (var kv in comp.ActiveRecipes)
@@ -96,10 +101,12 @@ internal static class Skills
             var active = kv.Value; var rec = kv.Key;
             list.Add(new SkillTarget
             {
-                Skill = skill, Id = rec.LocalId, Name = rec.DisplayName.ToString(), Product = product(rec),
+                Skill = skill, Id = rec.LocalId, Name = rec.DisplayName.ToString(), Product = product(rec)?.Item,
                 Level = level, Count = i => comp.Inventory.GetQuantity(i),
                 Start = () => StartAction(comp, () => comp.SelectRecipe(active)),
                 IsRunning = () => comp.IsStarted, Stop = () => comp.TryStop(true), Unlocked = unlocked(rec), Consumes = true,
+                Ingredients = () => ingredients(rec)?.Items.Select(q => (q.Item, q.Quantity)).ToList() ?? new(),
+                ProductQty = Math.Max(1, product(rec)?.Quantity ?? 1),
             });
         }
     }
@@ -280,6 +287,7 @@ internal static class Skills
                 list.Add(new SkillTarget
                 {
                     Skill = "Fishing", Id = kv.Key.LocalId, Name = $"{kv.Key.DisplayName} ({kv.Key.Location.DisplayName})",
+                    Provides = () => kv.Key.RandomProducts.Items.Select(x => x.Item).ToList(),
                     Level = () => fs.Experience.Level, Count = i => fs.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(fs.Action, () => { fs.Action.SetCurrentLocation(active.ActiveLocation); fs.Action.SelectRecipe(active); }),
                     IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true), Unlocked = kv.Key.Requirements.AreMet && kv.Key.ShowInMilestones,
@@ -288,15 +296,15 @@ internal static class Skills
 
         var fm = ents.OfType<FiremakingEntity>().FirstOrDefault();
         if (fm != null)
-            AddCrafting(list, "Firemaking", fm.Action, () => fm.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+            AddCrafting(list, "Firemaking", fm.Action, () => fm.Experience.Level, a => a.Recipe, r => r.Products.FirstOrDefault(), r => r.Requirements.AreMet && r.ShowInMilestones, r => r.Ingredients);
 
         var ck = ents.OfType<CookingEntity>().FirstOrDefault();
         if (ck != null)
-            AddCrafting(list, "Cooking", ck.Action, () => ck.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+            AddCrafting(list, "Cooking", ck.Action, () => ck.Experience.Level, a => a.Recipe, r => r.Products.FirstOrDefault(), r => r.Requirements.AreMet && r.ShowInMilestones, r => r.Ingredients);
 
         var hb = ents.OfType<HerbloreEntity>().FirstOrDefault();
         if (hb != null)
-            AddCrafting(list, "Herblore", hb.Action, () => hb.Experience.Level, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+            AddCrafting(list, "Herblore", hb.Action, () => hb.Experience.Level, a => a.Recipe, r => r.Products.FirstOrDefault(), r => r.Requirements.AreMet && r.ShowInMilestones, r => r.Ingredients);
 
         var th = ents.OfType<ThievingEntity>().FirstOrDefault();
         if (th != null)
@@ -349,7 +357,7 @@ internal static class Skills
         }
 
         void Artisan(string skill, ArtisanActionComponent act, Func<int> lvl)
-            => AddCrafting(list, skill, act, lvl, a => a.Recipe, r => FirstItem(r.Products), r => r.Requirements.AreMet && r.ShowInMilestones);
+            => AddCrafting(list, skill, act, lvl, a => a.Recipe, r => r.Products.FirstOrDefault(), r => r.Requirements.AreMet && r.ShowInMilestones, r => r.Ingredients);
         var sm = ents.OfType<GamesByMalcs.Melvor2.Entities.Smithing.SmithingEntity>().FirstOrDefault();
         if (sm != null) Artisan("Smithing", sm.Action, () => sm.Experience.Level);
         var cr = ents.OfType<GamesByMalcs.Melvor2.Entities.Crafting.CraftingEntity>().FirstOrDefault();

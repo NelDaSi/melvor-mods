@@ -28,7 +28,7 @@ internal sealed class QueueWindow
     private OptionButton _guardKind = null!;
     private SpinBox _guardValue = null!;
     private SpinBox _intrBelow = null!, _intrRefill = null!;
-    private SpinBox _value = null!;
+    private SpinBox _value = null!, _planQty = null!;
     private readonly List<Goal> _pendingGoals = new();
     private Label _pendingLbl = null!;
     private Button _startPause = null!;
@@ -245,9 +245,17 @@ internal sealed class QueueWindow
         var addG = gs.Button(new Button { Text = "Add safety rule" }); addG.Pressed += AddGuard;
         f5.AddChild(_guardKind); f5.AddChild(_guardValue); f5.AddChild(addG); guardForm.AddChild(f5);
 
-        Mode("Step", stepForm); Mode("Interrupt", intrForm); Mode("Safety rule", guardForm);
+        var planForm = new VBoxContainer(); planForm.AddThemeConstantOverride("separation", 8);
+        planForm.AddChild(new Label { Text = "Pick the item you want in the Item row, set how many, and the queue gets the steps that make it: ingredients first (mining, smelting…), then the item. What you already own is used up first.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) });
+        var fp = new HBoxContainer();
+        _planQty = new SpinBox { MinValue = 1, MaxValue = 1000000, Value = 10, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
+        var planPrev = gs.Button(new Button { Text = "Preview" }); planPrev.Pressed += () => PlanItem(false);
+        var planAdd = gs.Button(new Button { Text = "Add plan" }); planAdd.Pressed += () => PlanItem(true);
+        fp.AddChild(new Label { Text = "How many:" }); fp.AddChild(_planQty); fp.AddChild(planPrev); fp.AddChild(planAdd); planForm.AddChild(fp);
+
+        Mode("Step", stepForm); Mode("Interrupt", intrForm); Mode("Safety rule", guardForm); Mode("Plan item", planForm);
         addPage.AddChild(Section("Add"));
-        addPage.AddChild(modeBar); addPage.AddChild(stepForm); addPage.AddChild(intrForm); addPage.AddChild(guardForm);
+        addPage.AddChild(modeBar); addPage.AddChild(stepForm); addPage.AddChild(intrForm); addPage.AddChild(guardForm); addPage.AddChild(planForm);
 
         // Rules tab: the interrupts and safety rules you have
         rulesPage.AddChild(Section("Interrupts"));
@@ -470,6 +478,25 @@ internal sealed class QueueWindow
     {
         var name = PickedSaved(); if (name == null) return;
         Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'.";
+    }
+
+    /// <summary>Show or add the steps that make the picked item.</summary>
+    private void PlanItem(bool add)
+    {
+        if (_ctx.CurrentGame is not Game g) return;
+        if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item you want (the Item row)."; return; }
+        _msg.Text = RunPlan(g, _itemMatches[_itemPick.Selected].Id, (int)_planQty.Value, add);
+    }
+
+    public string RunPlan(Game g, string itemId, int qty, bool add)
+    {
+        if (_targets.Count == 0) _targets = Skills.All(g);
+        var r = Planner.Plan(g, _targets, itemId, qty);
+        var text = r.Lines.Count == 0 ? "No steps needed." : string.Join("\n", r.Lines.Select((l, i) => $"{i + 1}. {l}"));
+        if (r.Missing.Count > 0) text += "\nCannot make: " + string.Join("; ", r.Missing);
+        if (!add || r.Steps.Count == 0) return text;
+        _model.InsertAfter(null, r.Steps); _selected.Clear(); foreach (var e in r.Steps) _selected.Add(e); Rebuild();
+        return $"Added {r.Steps.Count} step(s):\n{text}";
     }
 
     public void CopySteps()
