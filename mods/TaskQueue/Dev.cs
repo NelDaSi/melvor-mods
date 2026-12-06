@@ -77,6 +77,38 @@ internal sealed class Dev
                     Dump(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root, 0, false);
                     return sb.ToString();
                 }
+            case "tree2":
+                {   // tree2 depth nodePath : like tree from a node path, with styleboxes / textures / theme info, ignoring visibility
+                    var a = arg.Split(' ', 2); int depth = int.Parse(a[0]);
+                    var start = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]);
+                    if (start == null) return "no such node";
+                    var sb = new System.Text.StringBuilder();
+                    string Box(Godot.Control c, string name)
+                    {
+                        if (!c.HasThemeStylebox(name)) return "";
+                        var b = c.GetThemeStylebox(name);
+                        string tex = b is Godot.StyleBoxTexture t ? " tex=" + t.Texture?.ResourcePath + " margins=" + t.TextureMarginLeft + "/" + t.TextureMarginTop + " content=" + t.ContentMarginLeft + "/" + t.ContentMarginTop : b is Godot.StyleBoxFlat f ? " flat=" + f.BgColor : "";
+                        return $" {name}:{b.GetType().Name}{tex}";
+                    }
+                    void Dump(Godot.Node n, int d)
+                    {
+                        sb.Append(new string(' ', d)).Append(n.Name).Append(" : ").Append(n.GetType().Name);
+                        if (n is Godot.Control c)
+                        {
+                            sb.Append($" vis={c.Visible} {c.GetGlobalRect()} min={c.CustomMinimumSize} anchors={c.AnchorLeft},{c.AnchorTop},{c.AnchorRight},{c.AnchorBottom}");
+                            if (n is Godot.PanelContainer || n is Godot.Panel) sb.Append(Box(c, "panel"));
+                            if (n is Godot.BaseButton) sb.Append(Box(c, "normal")).Append(Box(c, "hover")).Append(Box(c, "pressed"));
+                            if (n is Godot.Label l) sb.Append($" '{l.Text}' size={c.GetThemeFontSize("font_size")}");
+                            if (n is Godot.Button bt) sb.Append($" '{bt.Text}'");
+                            if (n is Godot.TextureRect tr) sb.Append(" tex=" + tr.Texture?.ResourcePath);
+                            if (n is Godot.ColorRect cr) sb.Append(" color=" + cr.Color);
+                            if (c.Theme != null) sb.Append(" THEME=" + c.Theme.ResourcePath);
+                        }
+                        sb.Append('\n');
+                        if (d < depth) foreach (var ch in n.GetChildren()) Dump(ch, d + 1);
+                    }
+                    Dump(start, 0); return sb.ToString();
+                }
             case "find":
                 {   // find text: paths + types of every node whose Text contains it
                     var sb = new System.Text.StringBuilder();

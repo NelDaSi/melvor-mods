@@ -65,14 +65,7 @@ internal sealed class TopBar
     private static Button Make(ModWindow w, float height)
     {
         var b = new Button { Text = w.Title, CustomMinimumSize = new Vector2(0, height), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})") };
-        b.AddThemeFontSizeOverride("font_size", 15);
-        foreach (var s in new[] { "normal", "hover", "pressed" })
-        {
-            var sb = new StyleBoxFlat { BgColor = s == "normal" ? new Color(0.13f, 0.15f, 0.20f) : s == "hover" ? new Color(0.22f, 0.26f, 0.36f) : new Color(0.08f, 0.09f, 0.12f),
-                BorderColor = new Color(0.38f, 0.40f, 0.50f), ContentMarginLeft = 12, ContentMarginRight = 12 };
-            sb.SetBorderWidthAll(1); sb.SetCornerRadiusAll(4);
-            b.AddThemeStyleboxOverride(s, sb);
-        }
+        GameStyle.Style(b);
         var win = w;
         b.Pressed += () => win.Toggle();
         return b;

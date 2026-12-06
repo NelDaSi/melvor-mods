@@ -35,31 +35,39 @@ internal sealed class ModsMenu
     {
         if (_layer != null && GodotObject.IsInstanceValid(_layer)) return;
         _layer = new CanvasLayer { Layer = 100, Visible = false, Name = "MelvorModsMenu" };
+        // darkened backdrop like the game's own dialogs; clicking it closes the window
+        var dim = new ColorRect { Color = new Color(0, 0, 0, 0.75f), MouseFilter = Control.MouseFilterEnum.Stop };
+        dim.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        dim.GuiInput += e => { if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Toggle(); };
+        _layer.AddChild(dim);
+        var center = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        center.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var holder = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(560, 0) };
+        holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
+        var ribbonRow = new CenterContainer(); ribbonRow.AddChild(GameStyle.Ribbon("Mods"));
+        holder.AddChild(ribbonRow);
         var panel = new PanelContainer();
-        panel.AddThemeStyleboxOverride("panel", Ui.Solid());
-        panel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
-        panel.GrowHorizontal = Control.GrowDirection.Both; panel.GrowVertical = Control.GrowDirection.Both;
-        panel.CustomMinimumSize = new Vector2(480, 0);
+        panel.AddThemeStyleboxOverride("panel", GameStyle.Panel());
         var margin = new MarginContainer();
-        foreach (var side in new[] { "left", "right", "top", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 14);
-        var box = new VBoxContainer();
-        box.AddThemeConstantOverride("separation", 8);
-        var title = new Label { Text = "Mods" };
-        title.AddThemeFontSizeOverride("font_size", 22);
-        box.AddChild(title);
-        _rows = new VBoxContainer();
-        _rows.AddThemeConstantOverride("separation", 6);
+        foreach (var side in new[] { "left", "right", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 18);
+        margin.AddThemeConstantOverride("margin_top", 26);
+        var box = new VBoxContainer(); box.AddThemeConstantOverride("separation", 8);
+        _rows = new VBoxContainer(); _rows.AddThemeConstantOverride("separation", 6);
         box.AddChild(_rows);
-        var bottom = new HBoxContainer();
-        var reset = new Button { Text = "Reset all keys" };
+        var bottom = new HBoxContainer(); bottom.AddThemeConstantOverride("separation", 8);
+        var reset = GameStyle.Style(new Button { Text = "Reset all keys", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         reset.Pressed += () => _reg.ResetAll();
-        var reload = new Button { Text = "Reload mods" };
+        var reload = GameStyle.Style(new Button { Text = "Reload mods", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         reload.Pressed += () => { _dirty = true; _reload(); };
-        var close = new Button { Text = "Close" };
-        close.Pressed += Toggle;
-        bottom.AddChild(reset); bottom.AddChild(reload); bottom.AddChild(close);
+        bottom.AddChild(reset); bottom.AddChild(reload);
         box.AddChild(bottom);
-        margin.AddChild(box); panel.AddChild(margin); _layer.AddChild(panel);
+        var close = GameStyle.CloseButton(); close.Pressed += Toggle;
+        var closeRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        closeRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); closeRow.AddChild(close);
+        box.AddChild(closeRow); box.MoveChild(closeRow, 0);
+        margin.AddChild(box); panel.AddChild(margin);
+        holder.AddChild(panel);
+        center.AddChild(holder); _layer.AddChild(center);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_layer);
     }
 
@@ -71,12 +79,12 @@ internal sealed class ModsMenu
         foreach (var w in _reg.Windows.Where(x => x.Id != "host/Mods"))
         {
             var row = new HBoxContainer();
-            var open = new Button { Text = w.Title, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            var open = GameStyle.Style(new Button { Text = w.Title, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
             var win = w;
             open.Pressed += () => { Toggle(); win.Toggle(); };
-            var keyBtn = new Button { Text = _reg.Capturing == w ? "press a key…" : w.KeyLabel, CustomMinimumSize = new Vector2(130, 0) };
+            var keyBtn = GameStyle.Style(new Button { Text = _reg.Capturing == w ? "press a key…" : w.KeyLabel, CustomMinimumSize = new Vector2(130, 0) });
             keyBtn.Pressed += () => _reg.BeginCapture(win);
-            var off = new Button { Text = "Off" };
+            var off = GameStyle.Style(new Button { Text = "Off" });
             off.Pressed += () => _reg.SetKey(win, default);
             row.AddChild(open); row.AddChild(keyBtn); row.AddChild(off);
             var others = _reg.Sharing(w).Select(o => o.Title).ToList();
