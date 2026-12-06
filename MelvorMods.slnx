@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/mods/">
+    <Project Path="mods/TaskQueue/TaskQueue.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MelvorMods.Abstractions/MelvorMods.Abstractions.csproj" />
+    <Project Path="src/MelvorMods.Core/MelvorMods.Core.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/LoaderSmoke/LoaderSmoke.csproj" />
+    <Project Path="tools/Patcher/Patcher.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,7 @@
+{
+  "id": "task-queue",
+  "name": "Task Queue",
+  "version": "0.1.0",
+  "assembly": "TaskQueue.dll",
+  "dependencies": []
+}
