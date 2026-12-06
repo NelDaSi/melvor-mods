@@ -78,7 +78,9 @@ internal sealed class ModHost
     }
 
     private static Assembly AssemblyLoadContext_LoadFrom(string path) =>
-        System.Runtime.Loader.AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.GetFullPath(path));
+        // Load into Core's own context so mods share the same MelvorMods.Abstractions as Core.
+        (System.Runtime.Loader.AssemblyLoadContext.GetLoadContext(typeof(ModHost).Assembly)
+            ?? System.Runtime.Loader.AssemblyLoadContext.Default).LoadFromAssemblyPath(Path.GetFullPath(path));
 
     public void Shutdown()
     {

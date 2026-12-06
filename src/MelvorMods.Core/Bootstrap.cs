@@ -10,6 +10,10 @@ public static class Bootstrap
 {
     private static bool _started;
 
+    /// <summary>Native shim entry (hostfxr function pointer, UnmanagedCallersOnly).</summary>
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    public static int NativeEntry() { Initialize(); return 0; }
+
     public static void Initialize()
     {
         if (_started) return;
