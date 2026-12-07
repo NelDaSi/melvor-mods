@@ -8,6 +8,14 @@ internal static class GameStyle
     private static StyleBox? _navH, _navP, _tip;
     private static StyleBox? _panel, _ribbon, _closeN, _closeH, _closeP, _btnN, _btnH, _btnP;
     private static bool _loaded;
+    private static LabelSettings? _ribbonText, _closeText;
+
+    private static Label? FirstLabel(Node n)
+    {
+        if (n is Label l) return l;
+        foreach (var c in n.GetChildren()) { var r = FirstLabel(c); if (r != null) return r; }
+        return null;
+    }
 
     private static Node? FindByType(Node n, string typeName)
     {
@@ -29,7 +37,11 @@ internal static class GameStyle
         if (settings == null) return false;
         _panel = Copy(settings.GetNodeOrNull<Control>("MarginContainer/PanelContainer"), "panel");
         _ribbon = Copy(settings.GetNodeOrNull<Control>("MarginContainer/Control3/PanelContainer2"), "panel");
+        var rl = settings.GetNodeOrNull<Control>("MarginContainer/Control3/PanelContainer2") is Control rp ? FirstLabel(rp) : null;
+        if (rl?.LabelSettings != null) _ribbonText = (LabelSettings)rl.LabelSettings.Duplicate();
         var close = settings.GetNodeOrNull<Control>("MarginContainer/Control2/MarginContainer/CloseButton");
+        var cl = close != null ? FirstLabel(close) : null;
+        if (cl?.LabelSettings != null) _closeText = (LabelSettings)cl.LabelSettings.Duplicate();
         _closeN = Copy(close, "normal"); _closeH = Copy(close, "hover"); _closeP = Copy(close, "pressed");
         var b = FindByName(settings, "GameSettingsButton") as Control;
         _btnN = Copy(b, "normal"); _btnH = Copy(b, "hover"); _btnP = Copy(b, "pressed");
@@ -65,8 +77,13 @@ internal static class GameStyle
         var p = new PanelContainer { CustomMinimumSize = new Vector2(150, 0), ZIndex = 1 };
         p.AddThemeStyleboxOverride("panel", Dup(_ribbon, Ui.Solid()));
         var l = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center };
-        l.AddThemeFontSizeOverride("font_size", 14);
-        if (_ribbon != null) l.AddThemeColorOverride("font_color", new Color(0.1f, 0.1f, 0.1f));
+        if (_ribbonText != null) l.LabelSettings = (LabelSettings)_ribbonText.Duplicate();
+        else
+        {
+            l.AddThemeFontSizeOverride("font_size", 14);
+            if (ResourceLoader.Load<Font>("res://Assets/Fonts/Default/Static/Default_Bold.ttf") is Font bold) l.AddThemeFontOverride("font", bold);
+            if (_ribbon != null) l.AddThemeColorOverride("font_color", new Color(0.1f, 0.1f, 0.1f));
+        }
         p.AddChild(l);
         return p;
     }
@@ -76,7 +93,9 @@ internal static class GameStyle
         Load();
         var b = new Button { CustomMinimumSize = new Vector2(32, 32), FocusMode = Control.FocusModeEnum.None, Text = "X" };
         Apply(b, _closeN, _closeH, _closeP);
-        b.AddThemeFontSizeOverride("font_size", 18);
+        b.AddThemeFontSizeOverride("font_size", _closeText?.FontSize ?? 18);
+        if (_closeText?.Font != null) b.AddThemeFontOverride("font", _closeText.Font);
+        else if (ResourceLoader.Load<Font>("res://Assets/Fonts/Default/Static/Default_Bold.ttf") is Font bold) b.AddThemeFontOverride("font", bold);
         if (_closeN != null) b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         return b;
     }
