@@ -206,6 +206,39 @@ internal static class Skills
         return cb.Equipment.TryUnequipItem(item) ? (true, $"took off {item.DisplayName}") : (false, "the game would not take it off (bank full?)");
     }
 
+    private static IEnumerable<GamesByMalcs.Melvor2.Components.ToolbeltEquipping.ToolbeltEquippingComponent> BeltComponents(Game g) =>
+        g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First().ToolbeltComponents.RegisteredComponents;
+
+    private static (bool, string) EquipBelt(Game g, QueueEntry e)
+    {
+        var bank = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        var comps = BeltComponents(g).Where(c => c.Toolbelt.GetAvailableSlotsForItem(item).Count > 0 || c.Toolbelt.IsItemEquipped(item)).ToList();
+        if (comps.Count == 0) return (false, "not a toolbelt item you can use (or no free slot)");
+        int have = bank.Inventory.GetQuantity(item);
+        if (comps.Any(c => c.Toolbelt.IsItemEquipped(item)) && have <= 0) return (true, "already on the toolbelt");
+        if (have <= 0) return (false, "none in the bank");
+        var comp = comps.First(c => c.Toolbelt.GetAvailableSlotsForItem(item).Count > 0);
+        var slot = comp.Toolbelt.GetAvailableSlotsForItem(item)[0].Slot;
+        int qty = item.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Toolbelt.ToolbeltCapability>(out var cap) && cap.CanEquipQuantity ? have : 1;
+        comp.EquipItem(item, qty, slot);
+        bool ok = comp.Toolbelt.IsItemEquipped(item);
+        return (ok, ok ? $"put {item.DisplayName} on the toolbelt" : "the game did not equip it");
+    }
+
+    private static (bool, string) UnequipBelt(Game g, QueueEntry e)
+    {
+        if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
+        foreach (var comp in BeltComponents(g))
+            foreach (var slot in comp.Toolbelt.Config.ToolbeltSlots)
+                if (comp.Toolbelt.TryGetActiveSlot(slot, out var active) && active.Equipped?.Item == item)
+                {
+                    comp.UnequipSlot(slot);   // the equipping component hands the item back to the bank (the belt's own TryUnequipItem does not)
+                    return comp.Toolbelt.IsItemEquipped(item) ? (false, "the game would not take it off (bank full?)") : (true, $"took {item.DisplayName} off the toolbelt");
+                }
+        return (true, "not on the toolbelt");
+    }
+
     private static (bool, string) PickFood(Game g, GamesByMalcs.Melvor2.Components.CombatFood.FoodComponent food, QueueEntry e)
     {
         if (!g.Data.TryGetObject<Item>(e.ItemId, out var item) || item == null) return (false, "unknown item");
@@ -232,6 +265,8 @@ internal static class Skills
         list.Add(InstantTarget("Sell", "sell", "Sell picked item (value = keep this many)", true, e => SellItem(g, e)));
         list.Add(InstantTarget("Equip", "equip", "Equip picked item", true, e => EquipItem(g, e)));
         list.Add(InstantTarget("Equip", "unequip", "Take off picked item", true, e => UnequipItem(g, e)));
+        list.Add(InstantTarget("Equip", "belt", "Toolbelt: equip picked item", true, e => EquipBelt(g, e)));
+        list.Add(InstantTarget("Equip", "unbelt", "Toolbelt: take off picked item", true, e => UnequipBelt(g, e)));
         foreach (var fe in ents.OfType<GamesByMalcs.Melvor2.Components.CombatFood.IFoodEntity>())
         {
             var food = fe.Food; var nm = fe.GetType().Name.Replace("Entity", "");

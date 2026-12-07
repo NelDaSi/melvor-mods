@@ -61,6 +61,16 @@ internal sealed class Dev
             case "code": return _window.Saved.ExportCode();
             case "import": return _window.Saved.Import(arg.Split(' ', 2)[1], arg.Split(' ', 2)[0], out var why) ? "imported" : why;
             case "loadouts": return string.Join(", ", Skills.Loadouts(g!).Select(l => l.Id + "=" + l.Name));
+            case "belt":
+                {   // belt : toolbelt items (id, name, owned, equipped) and each toolbelt's slots
+                    var bank = g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+                    var o = new System.Text.StringBuilder();
+                    foreach (var c in bank.ToolbeltComponents.RegisteredComponents) o.Append($"{c.Toolbelt.Config.GetType().Name}: {c.Toolbelt.Config.ToolbeltSlots.Count()} slots\n");
+                    foreach (var it in g.Data.GetDataRegistryOutput<GamesByMalcs.Melvor2.Data.Items.Item>().GetAllObjects())
+                        if (it.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Toolbelt.ToolbeltCapability>(out var cap))
+                            o.Append($"{it.Id} {it.DisplayName} owned={bank.Inventory.GetQuantity(it)} usable={bank.ToolbeltComponents.RegisteredComponents.Any(c => c.Toolbelt.GetAvailableSlotsForItem(it).Count > 0)} worn={bank.ToolbeltComponents.RegisteredComponents.Sum(c => c.Toolbelt.GetEquippedQuantity(it))}\n");
+                    return o.ToString();
+                }
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
             case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
@@ -80,6 +90,7 @@ internal sealed class Dev
             case "stop": g!.ActionManager.TryStopActive(true); return "stopped";
             case "cant": return "cannot attack: '" + Skills.CannotAttack(g!) + "' deaths=" + Skills.DeathCount;
             case "death-sim": Skills.DeathCount++; return "deaths=" + Skills.DeathCount;
+            case "rm": { var i = int.Parse(arg) - 1; _model.Remove(_model.Entries[i]); return "removed"; }
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
