@@ -97,6 +97,7 @@ internal sealed class Dev
                     if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(a[0], out var it) || it == null) return "unknown item";
                     int added = bank.Inventory.AddQuantity(it, int.Parse(a[1]), default); return $"added {added}, now {bank.Inventory.GetQuantity(it)}";
                 }
+            case "reset": _model.ResetAll(); return "reset";
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
