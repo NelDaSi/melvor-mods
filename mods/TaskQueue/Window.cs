@@ -111,6 +111,44 @@ internal sealed class QueueWindow
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }
 
+    // ---- resizing: a handle in the bottom-right corner; the window is centred, so each pixel the corner moves is two pixels of size
+    private const float MinW = 720, MinH = 560;
+    private Vector2 _size = new(MinW, MinH);
+    private string SizePath => System.IO.Path.Combine(_ctx.DataDirectory, "window.json");
+
+    private void LoadSize()
+    {
+        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: 2 }) _size = new(a[0], a[1]); } } catch { }
+    }
+
+    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y })); } catch { } }
+
+    /// <summary>Clamp to the minimum and to the screen, then set.</summary>
+    private void ApplySize(Control holder, Vector2 want)
+    {
+        var vp = holder.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080);
+        _size = new Vector2(Math.Clamp(want.X, MinW, Math.Max(MinW, vp.X - 40)), Math.Clamp(want.Y, MinH, Math.Max(MinH, vp.Y - 40)));
+        holder.CustomMinimumSize = _size;
+        holder.Size = _size;
+    }
+
+    public void SetSize(float w, float h) { Ensure(); ApplySize(_panel!, new Vector2(w, h)); SaveSize(); }
+    public Vector2 CurrentSize => _size;
+
+    private Control ResizeHandle(Control holder)
+    {
+        var h = new Control { CustomMinimumSize = new Vector2(20, 20), MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.Fdiagsize, TooltipText = "Drag to resize" };
+        var col = new Color(0.886f, 0.859f, 0.804f, 0.7f);
+        h.Draw += () => { for (int i = 1; i <= 3; i++) h.DrawLine(new Vector2(20, 20 - i * 6), new Vector2(20 - i * 6, 20), col, 2f); };
+        bool down = false;
+        h.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { down = mb.Pressed; if (!down) SaveSize(); }
+            else if (ev is InputEventMouseMotion mm && down) ApplySize(holder, _size + mm.Relative * 2f);
+        };
+        return h;
+    }
+
     private static readonly Color Cream = new(0.886f, 0.859f, 0.804f);
 
     private static Font? GameFont(string weight) => ResourceLoader.Load<Font>($"res://Assets/Fonts/Default/Static/Default_{weight}.ttf");
@@ -135,11 +173,12 @@ internal sealed class QueueWindow
     private void Ensure()
     {
         if (_panel != null && GodotObject.IsInstanceValid(_panel)) return;
+        LoadSize();
         var gs = _ctx.GameStyle;
-        var holder = _panel = new VBoxContainer { CustomMinimumSize = new Vector2(720, 0), MouseFilter = Control.MouseFilterEnum.Stop };
+        var holder = _panel = new VBoxContainer { CustomMinimumSize = new Vector2(MinW, 0), MouseFilter = Control.MouseFilterEnum.Stop };
         holder.Theme = GameTheme();
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
-        var back = new PanelContainer();
+        var back = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         back.AddThemeStyleboxOverride("panel", gs.Backing());
         var panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", gs.Panel());
@@ -317,6 +356,9 @@ internal sealed class QueueWindow
         _msg = new Label { Text = "", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
         _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
         box.AddChild(_msg);
+        var sizeRow = new HBoxContainer(); sizeRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); sizeRow.AddChild(ResizeHandle(holder));
+        box.AddChild(sizeRow);
+        ApplySize(holder, _size);
         ShowTab(0);
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
     }

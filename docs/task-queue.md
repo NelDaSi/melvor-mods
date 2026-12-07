@@ -74,3 +74,7 @@ Not handled: food, prayer, equipment and loadouts (left to the game and the play
 
 ## Window
 Opaque panel. Drag the title bar to move it (kept on screen). Interrupt and entry rows wrap long text.
+
+## Resizable window
+
+Drag the corner grip at the bottom-right of the window to make it bigger (the queue list gets the extra height). The window is centred, so it grows in both directions and the corner follows the mouse. The size is remembered in `window.json` and is limited to the screen; the minimum is 720×560.

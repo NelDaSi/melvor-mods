@@ -165,6 +165,7 @@ internal sealed class Dev
                 W(start);
                 if (_window.SampleLabel != null) F(_window.SampleLabel, "ours");
                 return sb.ToString(); }
+            case "size": { var a = arg.Split(' '); if (a.Length == 2) _window.SetSize(float.Parse(a[0]), float.Parse(a[1])); return _window.CurrentSize.ToString(); }
             case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
             case "emit": {   // emit signal nodePath
                 var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]); if (n == null) return "no node"; n.EmitSignal(a[0]); return "emitted"; }
