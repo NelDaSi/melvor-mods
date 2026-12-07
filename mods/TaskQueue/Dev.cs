@@ -97,6 +97,8 @@ internal sealed class Dev
                     if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(a[0], out var it) || it == null) return "unknown item";
                     int added = bank.Inventory.AddQuantity(it, int.Parse(a[1]), default); return $"added {added}, now {bank.Inventory.GetQuantity(it)}";
                 }
+            case "dmove": { var x = arg.Split(' '); return _window.DevMove(x[0], x[1], x.Length < 3 || x[2] != "after"); }
+            case "fold": return _window.DevFold();
             case "form": return _window.DevForm(arg, false);
             case "addform": return _window.DevForm(arg, true);
             case "reset": _model.ResetAll(); return "reset";

@@ -23,6 +23,9 @@ public sealed class Goal
 public sealed class QueueEntry
 {
     public List<Goal> Extra { get; set; } = new();
+    /// <summary>Steps that came from one plan share a group (shown as one card that opens up). Empty = a plain step.</summary>
+    public string GroupId { get; set; } = "";
+    public string GroupName { get; set; } = "";
     public string Skill { get; set; } = "";
     public string TargetId { get; set; } = "";
     public string TargetName { get; set; } = "";
@@ -188,10 +191,17 @@ internal sealed class QueueModel
         if (moved) Touch();
     }
     /// <summary>Copy the entries (fresh state) and put the copies right after the last of them. Returns the copies.</summary>
+    /// <summary>Copies of grouped steps get new group ids, so they do not melt into the group they came from.</summary>
+    public static void RemapGroups(IEnumerable<QueueEntry> es)
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var e in es) if (e.GroupId != "") { if (!map.TryGetValue(e.GroupId, out var g)) map[e.GroupId] = g = Guid.NewGuid().ToString("N")[..8]; e.GroupId = g; }
+    }
     public List<QueueEntry> Duplicate(IEnumerable<QueueEntry> es)
     {
         var src = Entries.Where(es.ToHashSet().Contains).ToList(); if (src.Count == 0) return new();
         var copies = src.Select(e => { var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!; c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; return c; }).ToList();
+        RemapGroups(copies);
         Entries.InsertRange(Entries.IndexOf(src[^1]) + 1, copies); Touch(); return copies;
     }
     /// <summary>Insert pasted steps right after the given entry (or at the end). Returns the inserted ones.</summary>

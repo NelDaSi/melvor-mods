@@ -625,6 +625,12 @@ internal sealed class QueueWindow
         var steps = BuildSteps(out var note);
         if (steps.Count == 0) { _msg.Text = note == "" ? "Nothing to add." : note; return; }
         var t = PickedTarget()!;
+        if (steps.Count > 1)
+        {   // the steps of one plan stay together as a group
+            var last = steps[^1]; var gid = Guid.NewGuid().ToString("N")[..8];
+            var gname = $"{t.Product?.DisplayName.ToString() ?? last.TargetName}  ·  " + (last.Rule == RuleType.OwnAtLeast ? $"own {last.Value:N0}" : $"make {last.Value:N0}");
+            foreach (var st in steps) { st.GroupId = gid; st.GroupName = gname; }
+        }
         _model.InsertAfter(null, steps); _pendingGoals.Clear(); ShowPending();
         _msg.Text = $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "\n" + note : "");
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
@@ -786,7 +792,7 @@ internal sealed class QueueWindow
     }
 
     /// <summary>One step of the queue: skill badge, name, goal, state, a progress bar and what is left.</summary>
-    private PanelContainer StepCard(QueueEntry entry, int n, string? product, string when, string left, SkillTarget? tgt)
+    private PanelContainer StepCard(QueueEntry entry, int n, string? product, string when, string left, SkillTarget? tgt, bool child = false)
     {
         var (word, col) = entry.State switch
         {
@@ -794,6 +800,7 @@ internal sealed class QueueWindow
             EntryState.Skipped => ("Skipped", Muted), _ => ("Waiting", Muted),
         };
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 12);
+        if (child) row.AddChild(new Control { CustomMinimumSize = new Vector2(18, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
         row.AddChild(Grip()); row.AddChild(Badge(entry.Skill));
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 4);
         var l1 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l1.AddThemeConstantOverride("separation", 8);
@@ -871,6 +878,8 @@ internal sealed class QueueWindow
     private PanelContainer? _ghost;
     private int _ghostVersion;
     private readonly Dictionary<QueueEntry, Control> _cardOf = new();
+    private readonly HashSet<string> _collapsed = new();
+    private readonly List<(Control Head, List<QueueEntry> Members)> _heads = new();
     private readonly Dictionary<QueueEntry, string> _rowText = new();
 
     private Variant StartDrag(QueueEntry entry, PanelContainer card)
@@ -901,6 +910,7 @@ internal sealed class QueueWindow
         _ghost.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _rows.AddChild(_ghost); _rows.MoveChild(_ghost, cards.Count > 0 ? cards[0].GetIndex() : 0);
         foreach (var c in cards) c.Visible = false;
+        foreach (var (head, members) in _heads) if (members.All(_dragSet.Contains)) head.Visible = false;
         _rows.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _dragActive = true;
         _ = EndDragWatch();
@@ -931,7 +941,8 @@ internal sealed class QueueWindow
     private void CommitDrag()
     {
         if (!_dragActive || _ghost == null) return;
-        int at = _rows.GetChildren().OfType<Control>().TakeWhile(c => c != _ghost).Count(c => c.Visible);
+        var entryCards = _cardOf.Values.ToHashSet(); var dragCards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToHashSet();
+        int at = _rows.GetChildren().OfType<Control>().TakeWhile(c => c != _ghost).Count(c => entryCards.Contains(c) && !dragCards.Contains(c));
         var set = _dragSet; _dragActive = false; _ghost = null;
         _model.MoveToIndex(set, at);
         Rebuild();
@@ -1004,12 +1015,16 @@ internal sealed class QueueWindow
     {
         if (_targets.Count == 0) _targets = Skills.All(g);
         var r = Planner.Plan(g, _targets, itemId, qty);
+        var item0 = g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(itemId, out var it0) && it0 != null ? it0.DisplayName.ToString() : itemId;
         var text = r.Lines.Count == 0 ? "No steps needed." : string.Join("\n", r.Lines.Select((l, i) => $"{i + 1}. {l}"));
         if (r.Missing.Count > 0) text += "\nCannot make: " + string.Join("; ", r.Missing);
         if (!add || r.Steps.Count == 0) return text;
+        if (r.Steps.Count > 1) { var gid = Guid.NewGuid().ToString("N")[..8]; foreach (var st in r.Steps) { st.GroupId = gid; st.GroupName = $"{item0}  ·  make {qty:N0}"; } }
         _model.InsertAfter(null, r.Steps); _selected.Clear(); foreach (var e in r.Steps) _selected.Add(e); Rebuild();
         return $"Added {r.Steps.Count} step(s):\n{text}";
     }
+
+    public string DevFold() { var g = _model.Entries.FirstOrDefault(e => e.GroupId != "")?.GroupId; if (g == null) return "no group"; if (!_collapsed.Remove(g)) _collapsed.Add(g); Rebuild(); return _collapsed.Contains(g) ? "folded" : "unfolded"; }
 
     /// <summary>Dev: fill the add form. Args: skill|target|rule|value|when|whenValue|ingredients(on/off). Returns the preview.</summary>
     public string DevForm(string spec, bool press)
@@ -1032,6 +1047,20 @@ internal sealed class QueueWindow
         return text;
     }
 
+    /// <summary>Dev: the drag logic without a mouse. Moves step a (1-based) before/after step b, or before the first plan header when b is "h".</summary>
+    public string DevMove(string a, string b, bool before)
+    {
+        if (!Visible) return "window not showing";
+        int ia = int.Parse(a) - 1; if (ia < 0 || ia >= _model.Entries.Count) return "no such step";
+        var e = _model.Entries[ia]; if (!_cardOf.TryGetValue(e, out var card)) return "no card";
+        Control over;
+        if (b == "h") { if (_heads.Count == 0) return "no header"; over = _heads[0].Head; }
+        else { int ib = int.Parse(b) - 1; if (ib < 0 || ib >= _model.Entries.Count || !_cardOf.TryGetValue(_model.Entries[ib], out over!)) return "no such target"; }
+        if (!_selected.Contains(e)) { _selected.Clear(); _selected.Add(e); }
+        StartDrag(e, (PanelContainer)card); PlaceGhost(over, before); CommitDrag();
+        return string.Join(" | ", _model.Entries.Select((x, i) => $"{i + 1}.{x.TargetName}"));
+    }
+
     /// <summary>Dev: perform a real mouse drag from row a to row b (1-based) with synthetic events.</summary>
     public string DevDrag(int a, int b)
     {
@@ -1044,7 +1073,7 @@ internal sealed class QueueWindow
     private async System.Threading.Tasks.Task DragAsync(Control from, Control to)
     {
         var tree = (SceneTree)Engine.GetMainLoop(); var vp = _rows.GetViewport();
-        Vector2 C(Control c) => c.GlobalPosition + new Vector2(60, c.Size.Y / 2);
+        Vector2 C(Control c) => c.GetGlobalTransformWithCanvas() * new Vector2(60, c.Size.Y / 2);
         async System.Threading.Tasks.Task Frame() => await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
         async System.Threading.Tasks.Task Move(Vector2 p) { vp.PushInput(new InputEventMouseMotion { Position = p, GlobalPosition = p, ButtonMask = MouseButtonMask.Left }, false); await Frame(); }
         var f = C(from); var t = C(to);
@@ -1067,7 +1096,7 @@ internal sealed class QueueWindow
         if (f == null) { _msg.Text = why; return; }
         if (f.Entries.Count == 0) { _msg.Text = "The clipboard code has no steps."; return; }
         var anchor = _model.Entries.LastOrDefault(_selected.Contains);
-        var added = f.Entries; _model.InsertAfter(anchor, added);
+        var added = f.Entries; QueueModel.RemapGroups(added); _model.InsertAfter(anchor, added);
         _selected.Clear(); foreach (var e in added) _selected.Add(e); Rebuild();
         _msg.Text = $"Pasted {added.Count} step(s){(anchor == null ? " at the end" : " after the selection")}.";
     }
@@ -1145,18 +1174,31 @@ internal sealed class QueueWindow
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
         UpdatePane();
         _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
-        int n = 0;
-        foreach (var e in _model.Entries.ToList())
+        int n = 0; _heads.Clear();
+        var list = _model.Entries.ToList();
+        for (int idx = 0; idx < list.Count; idx++)
         {
-            n++;
+            var e = list[idx]; n++;
             var entry = e;
+            // a run of two or more steps from one plan gets a header card above it and can be folded away
+            int gs0 = idx, ge0 = idx;
+            if (e.GroupId != "") { while (gs0 > 0 && list[gs0 - 1].GroupId == e.GroupId) gs0--; while (ge0 + 1 < list.Count && list[ge0 + 1].GroupId == e.GroupId) ge0++; }
+            bool inGroup = e.GroupId != "" && ge0 > gs0;
+            bool folded = inGroup && _collapsed.Contains(e.GroupId);
+            if (inGroup && idx == gs0)
+            {
+                var members = list.GetRange(gs0, ge0 - gs0 + 1);
+                var head = GroupHeader(members);
+                _heads.Add((head, members)); _rows.AddChild(head);
+            }
             var product = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)?.Product?.DisplayName.ToString();
             var tgt = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, tgt);
             var left = est is double ms && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
             _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
-            var card = StepCard(entry, n, product, when, left, tgt);
+            var card = StepCard(entry, n, product, when, left, tgt, inGroup);
+            if (folded) card.Visible = false;
             // drag a step: the rest slide apart to open a gap where it will land (a selected step drags the whole selection)
             _cardOf[entry] = card;
             card.SetDragForwarding(
@@ -1165,5 +1207,57 @@ internal sealed class QueueWindow
                 Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
             _rows.AddChild(card);
         }
+    }
+
+    private SkillTarget? TargetOf(QueueEntry e) => _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
+
+    /// <summary>The card above a plan's steps: its name, how far along it is, the time left, fold/unfold, run and remove.</summary>
+    private Control GroupHeader(List<QueueEntry> m)
+    {
+        var gs = _ctx.GameStyle; var gid = m[0].GroupId; bool folded = _collapsed.Contains(gid);
+        int done = m.Count(x => x.State == EntryState.Done);
+        double frac = m.Sum(x => _runner.FractionFor(x, TargetOf(x))) / m.Count;
+        double total = 0; bool unknown = false;
+        foreach (var x in m.Where(x => x.State is EntryState.Pending or EntryState.Running)) { if (_runner.Estimate(x, TargetOf(x)) is double ms) total += ms; else unknown = true; }
+        var (word, col) = m.Any(x => x.State == EntryState.Running) ? ("Running", Gold) : m.Any(x => x.State == EntryState.Failed) ? ("Failed", Salmon) : done == m.Count ? ("Done", Green) : done > 0 ? ("Started", Gold) : ("Waiting", Muted);
+
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
+        var tog = gs.Button(new Button { Text = folded ? "▶" : "▼", CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = folded ? "Show the steps" : "Hide the steps" });
+        tog.Pressed += () => { if (!_collapsed.Remove(gid)) _collapsed.Add(gid); Rebuild(); };
+        row.AddChild(tog);
+        var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 4);
+        var l1 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l1.AddThemeConstantOverride("separation", 8);
+        var name = new Label { Text = m[0].GroupName == "" ? "Plan" : m[0].GroupName, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, CustomMinimumSize = new Vector2(60, 0) };
+        var bold = GameFont("Bold"); if (bold != null) name.AddThemeFontOverride("font", bold); name.AddThemeFontSizeOverride("font_size", 15); name.AddThemeColorOverride("font_color", Gold);
+        var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore }; st.AddThemeColorOverride("font_color", col); st.AddThemeFontSizeOverride("font_size", 12); if (bold != null) st.AddThemeFontOverride("font", bold);
+        l1.AddChild(name); l1.AddChild(st); mid.AddChild(l1);
+        var l2 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l2.AddThemeConstantOverride("separation", 10);
+        var bar = Bar(7); bar.Value = frac; BarColor(bar, done == m.Count ? new Color(0.37f, 0.68f, 0.35f) : Gold);
+        var info = new Label { Text = $"{done} of {m.Count} steps done" + (total > 0 ? $"  ·  {Pace.Format(total)}{(unknown ? "+" : "")} left" : ""), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(190, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        info.AddThemeColorOverride("font_color", Muted); info.AddThemeFontSizeOverride("font_size", 12);
+        l2.AddChild(bar); l2.AddChild(info); mid.AddChild(l2);
+        row.AddChild(mid);
+        if (done < m.Count)
+        {
+            var first = m.First(x => x.State != EntryState.Done);
+            var go = gs.Button(new Button { Text = "Run", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Run the plan from its first unfinished step" });
+            go.Pressed += () => { PrepareRestart(); _runner.RunFrom(first); }; row.AddChild(go);
+        }
+        var del = gs.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove the whole plan" });
+        del.Pressed += () => { if (_runner.Current != null && m.Contains(_runner.Current)) _runner.Pause(); foreach (var x in m) _selected.Remove(x); _model.RemoveMany(m); };
+        row.AddChild(del);
+
+        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        bool sel = m.All(_selected.Contains);
+        var sb = Round(new Color(0.10f, 0.085f, 0.045f, 0.95f), sel ? new Color(0.93f, 0.84f, 0.6f) : new Color(0.50f, 0.40f, 0.18f), 6, 0);
+        sb.ContentMarginLeft = 10; sb.ContentMarginRight = 10; sb.ContentMarginTop = 8; sb.ContentMarginBottom = 8; if (sel) sb.SetBorderWidthAll(2);
+        card.AddThemeStyleboxOverride("panel", sb); card.AddChild(row);
+        card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) { bool same = _selected.Count == m.Count && m.All(_selected.Contains); _selected.Clear(); if (!same) foreach (var x in m) _selected.Add(x); _anchor = m[0]; Rebuild(); } };
+        // dragging the header moves the whole plan; dropping something on it puts it before the plan
+        card.SetDragForwarding(
+            Callable.From<Vector2, Variant>(pos => { _selected.Clear(); foreach (var x in m) _selected.Add(x); _anchor = m[0]; return StartDrag(m[0], card); }),
+            Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; PlaceGhost(card, true); return true; }),
+            Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        return card;
     }
 }
