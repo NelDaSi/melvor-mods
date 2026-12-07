@@ -142,6 +142,29 @@ internal sealed class Dev
                     }
                     Dump(start, 0); return sb.ToString();
                 }
+            case "font": {   // font [nodeName] : fonts of labels / buttons below the first node with that name (default: root), plus ours
+                var sb = new System.Text.StringBuilder();
+                var root = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root;
+                Godot.Node start = arg == "" ? root : root.FindChild(arg, true, false);
+                if (start == null) return "no node " + arg;
+                string LS(Godot.Control c)
+                {
+                    if (c is not Godot.Label lb || lb.LabelSettings == null) return "";
+                    var ls = lb.LabelSettings; var ft = ls.Font;
+                    return " LS(font=" + System.IO.Path.GetFileName(ft?.ResourcePath ?? "-") + " " + ft?.GetType().Name + " " + ft?.GetFontStyleName() + " size=" + ls.FontSize + " color=" + ls.FontColor + " outline=" + ls.OutlineSize + " shadow=" + ls.ShadowSize + " shcolor=" + ls.ShadowColor + " shoff=" + ls.ShadowOffset + " linesp=" + ls.LineSpacing + ")";
+                }
+                void F(Godot.Control c, string what)
+                {
+                    string ty = c is Godot.Button ? "Button" : "Label";
+                    var f = c.GetThemeFont("font", ty);
+                    string txt = c is Godot.Label l ? l.Text : c is Godot.Button b ? b.Text : "";
+                    sb.Append($"{what}: '{txt}' {c.Name} {f?.GetType().Name} {System.IO.Path.GetFileName(f?.ResourcePath ?? "")} {f?.GetFontName()} {f?.GetFontStyleName()} size={c.GetThemeFontSize("font_size", ty)} color={c.GetThemeColor("font_color", ty)} outline={c.GetThemeConstant("outline_size", ty)} outcolor={c.GetThemeColor("font_outline_color", ty)} variation={c.ThemeTypeVariation}{LS(c)}\n");
+                }
+                int n = 0;
+                void W(Godot.Node x) { if (n >= 40) return; if (x is Godot.Label or Godot.Button && x is Godot.Control c && c.IsVisibleInTree() && c.GetPath().ToString().Length > 0) { F(c, "game"); n++; } foreach (var ch in x.GetChildren()) W(ch); }
+                W(start);
+                if (_window.SampleLabel != null) F(_window.SampleLabel, "ours");
+                return sb.ToString(); }
             case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
             case "emit": {   // emit signal nodePath
                 var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]); if (n == null) return "no node"; n.EmitSignal(a[0]); return "emitted"; }

@@ -39,6 +39,7 @@ internal sealed class QueueWindow
     private readonly HashSet<QueueEntry> _selected = new();
     private QueueEntry? _anchor;
     private Label _selLabel = null!, _idleLabel = null!;
+    public Label? SampleLabel => _selLabel;
     private int _frames;
 
     private static readonly (RuleType Rule, string Label)[] Rules =
@@ -110,11 +111,33 @@ internal sealed class QueueWindow
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }
 
+    private static readonly Color Cream = new(0.886f, 0.859f, 0.804f);
+
+    private static Font? GameFont(string weight) => ResourceLoader.Load<Font>($"res://Assets/Fonts/Default/Static/Default_{weight}.ttf");
+
+    /// <summary>The game's text style (it sets Medium, cream text on its labels itself, so a window outside its scenes would otherwise get Godot's plain Regular white).</summary>
+    private static Theme GameTheme()
+    {
+        var t = new Theme();
+        var medium = GameFont("Medium");
+        if (medium != null) { t.DefaultFont = medium; t.SetFont("font", "Label", medium); t.SetFont("font", "Button", medium); t.SetFont("font", "LineEdit", medium); t.SetFont("font", "OptionButton", medium); }
+        t.DefaultFontSize = 14;
+        t.SetColor("font_color", "Label", Cream);
+        foreach (var ty in new[] { "Button", "OptionButton" })
+        {
+            t.SetColor("font_color", ty, Cream); t.SetColor("font_hover_color", ty, Colors.White); t.SetColor("font_pressed_color", ty, Colors.White);
+            t.SetColor("font_focus_color", ty, Cream); t.SetColor("font_hover_pressed_color", ty, Colors.White);
+        }
+        t.SetColor("font_color", "LineEdit", Cream);
+        return t;
+    }
+
     private void Ensure()
     {
         if (_panel != null && GodotObject.IsInstanceValid(_panel)) return;
         var gs = _ctx.GameStyle;
         var holder = _panel = new VBoxContainer { CustomMinimumSize = new Vector2(720, 0), MouseFilter = Control.MouseFilterEnum.Stop };
+        holder.Theme = GameTheme();
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
         var back = new PanelContainer();
         back.AddThemeStyleboxOverride("panel", gs.Backing());
@@ -391,8 +414,9 @@ internal sealed class QueueWindow
     private static Label Section(string text)
     {
         var l = new Label { Text = text };
+        var bold = GameFont("Bold"); if (bold != null) l.AddThemeFontOverride("font", bold);
         l.AddThemeFontSizeOverride("font_size", 16);
-        l.AddThemeColorOverride("font_color", new Color(0.93f, 0.84f, 0.6f));
+        l.AddThemeColorOverride("font_color", Colors.White);
         return l;
     }
 
