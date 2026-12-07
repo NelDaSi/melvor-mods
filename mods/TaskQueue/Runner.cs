@@ -28,6 +28,9 @@ internal sealed class Runner
     private Game? _resumeGame;
     private int _resumeFrames;
     public string Status { get; private set; } = "Idle";
+    /// <summary>How far the running step is (text and 0..1), for the window.</summary>
+    public string Progress { get; private set; } = "";
+    public double Fraction { get; private set; }
     public event Action? Changed;
 
     public Runner(IModContext ctx, QueueModel model, Pace pace)
@@ -111,7 +114,7 @@ internal sealed class Runner
         if (adopted) { _current = e; _target = t; State = RunnerState.Running; Status = "Resumed"; _notRunningChecks = -20; }
         else { e.State = EntryState.Pending; State = RunnerState.Running; Status = "Resuming…"; Advance(); }
         if (_current != e) { _model.Touch(); Changed?.Invoke(); return; } // it was skipped or failed while starting
-        _baseline = e.RunBase; _killBaseline = Skills.KillCount - e.RunKills; _deathBaseline = Skills.DeathCount;
+        Progress = ""; Fraction = 0; _baseline = e.RunBase; _killBaseline = Skills.KillCount - e.RunKills; _deathBaseline = Skills.DeathCount;
         // the time the game was closed counts for a timed entry when the game carried on with the action meanwhile
         _startedMs = Godot.Time.GetTicksMsec() - (ulong)Math.Max(0, e.RunElapsedMs + (adopted ? awayMs : 0));
         e.Note = adopted ? "resumed after restart" : "restarted after restart";
@@ -167,6 +170,21 @@ internal sealed class Runner
         // the player (or the game) stopped our action: pause instead of fighting them
         if (!_target.IsRunning())
         {
+            // the game also stops crafting the moment the last ingredient is used: if the goal was reached that is a success
+            if (_notRunningChecks == 0 || _notRunningChecks >= 7)
+            {
+                try
+                {
+                    var (doneNow, doneProgress) = Evaluate(_current, _target);
+                    if (doneNow)
+                    {
+                        _current.State = EntryState.Done; _current.Note = doneProgress; Progress = doneProgress; Fraction = 1;
+                        _ctx.Log.Info($"queue: finished {_target.Name} ({doneProgress}); the game stopped it as the goal was reached");
+                        _current = null; _target = null; _model.Touch(); Advance(); return;
+                    }
+                }
+                catch { }
+            }
             if (++_notRunningChecks >= 8 && _target.Consumes)
             {
                 // the game stops crafting by itself when the ingredients run out: end this entry and go on
@@ -180,7 +198,7 @@ internal sealed class Runner
         _notRunningChecks = 0;
         LearnPace(_current, _target);
         var (met, progress) = Evaluate(_current, _target);
-        Status = $"Running: {_target.Name} — {progress}";
+        Status = $"Running: {_target.Name} — {progress}"; Progress = progress; Fraction = FractionOf(_current, _target);
         if (met)
         {
             _current.State = EntryState.Done; _current.Note = progress;
@@ -294,6 +312,42 @@ internal sealed class Runner
             }
         }
         return best;
+    }
+
+    /// <summary>0..1 for any step: done = 1; otherwise the furthest along of its goals (0 when it cannot tell).</summary>
+    public double FractionFor(QueueEntry e, SkillTarget? t)
+    {
+        if (e.State == EntryState.Done) return 1;
+        if (ReferenceEquals(e, _current) && t != null) return Fraction;
+        return t == null ? 0 : FractionOf(e, t);
+    }
+
+    private double FractionOf(QueueEntry e, SkillTarget t)
+    {
+        bool running = ReferenceEquals(e, _current);
+        double best = 0;
+        foreach (var (rule, value) in Goals(e))
+        {
+            if (value <= 0) continue;
+            double f = 0;
+            try
+            {
+                switch (rule)
+                {
+                    case RuleType.OwnAtLeast when t.Product != null: f = t.Count(t.Product) / (double)value; break;
+                    case RuleType.Gain when t.Product != null && running: f = (t.Count(t.Product) - _baseline) / (double)value; break;
+                    case RuleType.Kills when running: f = (Skills.KillCount - _killBaseline) / (double)value; break;
+                    case RuleType.LevelReach when !t.IsCombat: f = t.Level() / (double)value; break;
+                    case RuleType.Knowledge when t.Knowledge != null: f = t.Knowledge() / value; break;
+                    case RuleType.KnowledgeGain when t.Knowledge != null && running: f = (t.Knowledge() - _baseline) / value; break;
+                    case RuleType.Nodes when t.Nodes != null: f = t.Nodes() / (double)value; break;
+                    case RuleType.Minutes when running: f = (Godot.Time.GetTicksMsec() - _startedMs) / (value * 60000.0); break;
+                }
+            }
+            catch { }
+            best = Math.Max(best, f);
+        }
+        return Math.Clamp(best, 0, 1);
     }
 
     private (bool met, string progress) Evaluate(QueueEntry e, SkillTarget t)

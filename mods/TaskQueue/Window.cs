@@ -11,7 +11,8 @@ internal sealed class QueueWindow
     private readonly QueueModel _model;
     private readonly Runner _runner;
     private Control? _panel;
-    private Label _status = null!;
+    private Label _nowName = null!, _nowDetail = null!, _totalLine = null!;
+    private ProgressBar _nowBar = null!;
     private VBoxContainer _rows = null!;
     private OptionButton _loadoutPick = null!;
     private List<(string Id, string Name)> _loadouts = new();
@@ -83,8 +84,7 @@ internal sealed class QueueWindow
     {
         if (!Visible || ++_frames % 10 != 0) return;
         if (_dirty) Rebuild();
-        _status.Text = $"Status: {_runner.Status}{TotalLeft()}";
-        _startPause.Text = _runner.State == RunnerState.Running ? "Pause" : "Start";
+        UpdateHeader();
         if (_targets.Count == 0 && _ctx.CurrentGame != null) LoadTargets();
     }
 
@@ -194,19 +194,34 @@ internal sealed class QueueWindow
         var close = gs.CloseButton(); close.Pressed += Toggle;
         head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); head.AddChild(close); box.AddChild(head);
 
-        _status = new Label { Text = "Status: Idle", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
-        var statusCard = Card(_status); box.AddChild(statusCard);
-
-        var ctl = new HBoxContainer(); ctl.AddThemeConstantOverride("separation", 6);
-        _startPause = gs.Button(new Button { Text = "Start", CustomMinimumSize = new Vector2(90, 0) });
+        // ---- header: what is running now, the one big button, repeat, and the rare actions
+        var strip = new HBoxContainer(); strip.AddThemeConstantOverride("separation", 14);
+        _startPause = gs.Button(new Button { Text = "Start", CustomMinimumSize = new Vector2(116, 56) });
+        var bold17 = GameFont("Bold"); if (bold17 != null) _startPause.AddThemeFontOverride("font", bold17); _startPause.AddThemeFontSizeOverride("font_size", 18);
         _startPause.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else { PrepareRestart(); _runner.Start(); } };
-        var loop = gs.Button(new Button { ToggleMode = true, ButtonPressed = _model.Loop });
-        void ShowLoop() { loop.Text = _model.Loop ? "Repeat: ON" : "Repeat: off"; loop.Modulate = _model.Loop ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
+        strip.AddChild(_startPause);
+        var nowBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; nowBox.AddThemeConstantOverride("separation", 5);
+        var nowTop = new HBoxContainer(); nowTop.AddThemeConstantOverride("separation", 10);
+        var nowTag = new Label { Text = "NOW" }; nowTag.AddThemeFontSizeOverride("font_size", 11); nowTag.AddThemeColorOverride("font_color", Muted);
+        _nowName = new Label { Text = "Nothing running", ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
+        if (bold17 != null) _nowName.AddThemeFontOverride("font", bold17); _nowName.AddThemeFontSizeOverride("font_size", 17);
+        _nowDetail = new Label { HorizontalAlignment = HorizontalAlignment.Right }; _nowDetail.AddThemeColorOverride("font_color", Muted);
+        nowTop.AddChild(nowTag); nowTop.AddChild(_nowName); nowTop.AddChild(_nowDetail);
+        _nowBar = Bar(10);
+        _totalLine = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) }; _totalLine.AddThemeColorOverride("font_color", Muted); _totalLine.AddThemeFontSizeOverride("font_size", 13);
+        nowBox.AddChild(nowTop); nowBox.AddChild(_nowBar); nowBox.AddChild(_totalLine);
+        strip.AddChild(nowBox);
+        var loop = gs.Button(new Button { ToggleMode = true, ButtonPressed = _model.Loop, CustomMinimumSize = new Vector2(0, 40) });
+        void ShowLoop() { loop.Text = _model.Loop ? "Repeat: on" : "Repeat: off"; loop.Modulate = _model.Loop ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
         ShowLoop();
         loop.Toggled += on => { _model.Loop = on; ShowLoop(); _model.Touch(); };
-        var reset = gs.Button(new Button { Text = "Reset all" }); reset.Pressed += () => _model.ResetAll();
-        var clear = gs.Button(new Button { Text = "Clear finished" }); clear.Pressed += () => _model.ClearFinished();
-        ctl.AddChild(_startPause); ctl.AddChild(loop); ctl.AddChild(reset); ctl.AddChild(clear); box.AddChild(ctl);
+        var more = gs.Button(new MenuButton { Text = "⋯", CustomMinimumSize = new Vector2(40, 40), TooltipText = "More actions" });
+        var pop = more.GetPopup(); pop.AddItem("Reset all steps", 0); pop.AddItem("Clear finished steps", 1);
+        pop.IdPressed += id => { if (id == 0) _model.ResetAll(); else _model.ClearFinished(); };
+        var right = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; right.AddThemeConstantOverride("separation", 6);
+        var rightRow = new HBoxContainer(); rightRow.AddThemeConstantOverride("separation", 6); rightRow.AddChild(loop); rightRow.AddChild(more);
+        right.AddChild(rightRow); strip.AddChild(right);
+        var stripCard = Card(strip); stripCard.AddThemeStyleboxOverride("panel", StripStyle()); box.AddChild(stripCard);
 
         // ---- tabs
         var tabBar = new HBoxContainer(); tabBar.AddThemeConstantOverride("separation", 4);
@@ -452,6 +467,61 @@ internal sealed class QueueWindow
         for (int k = 0; k < _pages.Count; k++) { _pages[k].Visible = k == i; _tabs[k].SetPressedNoSignal(k == i); _tabs[k].Modulate = k == i ? Colors.White : new Color(0.75f, 0.75f, 0.75f); }
     }
 
+    private static readonly Color Muted = new(0.70f, 0.67f, 0.60f);
+    private static readonly Color Gold = new(0.85f, 0.64f, 0.25f);
+    private static readonly Color Green = new(0.56f, 0.82f, 0.54f);
+    private static readonly Color Salmon = new(0.93f, 0.60f, 0.50f);
+
+    private static StyleBoxFlat Round(Color bg, Color? border = null, int r = 4, int m = 0)
+    {
+        var sb = new StyleBoxFlat { BgColor = bg, CornerRadiusTopLeft = r, CornerRadiusTopRight = r, CornerRadiusBottomLeft = r, CornerRadiusBottomRight = r, ContentMarginLeft = m, ContentMarginRight = m, ContentMarginTop = m, ContentMarginBottom = m };
+        if (border is Color c) { sb.BorderColor = c; sb.SetBorderWidthAll(1); }
+        return sb;
+    }
+
+    private static StyleBoxFlat StripStyle() { var sb = Round(new Color(0.05f, 0.05f, 0.05f, 0.85f), new Color(0.30f, 0.27f, 0.20f), 6); sb.ContentMarginLeft = 12; sb.ContentMarginRight = 12; sb.ContentMarginTop = 10; sb.ContentMarginBottom = 10; return sb; }
+
+    /// <summary>A thin progress bar in the game's gold.</summary>
+    private static ProgressBar Bar(float height)
+    {
+        var b = new ProgressBar { MinValue = 0, MaxValue = 1, Step = 0.001, ShowPercentage = false, CustomMinimumSize = new Vector2(0, height), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        b.AddThemeStyleboxOverride("background", Round(new Color(0.23f, 0.20f, 0.16f), null, (int)(height / 2)));
+        b.AddThemeStyleboxOverride("fill", Round(Gold, null, (int)(height / 2)));
+        return b;
+    }
+
+    private static void BarColor(ProgressBar b, Color c) => b.AddThemeStyleboxOverride("fill", Round(c, null, (int)(b.CustomMinimumSize.Y / 2)));
+
+    private void UpdateHeader()
+    {
+        bool running = _runner.State == RunnerState.Running;
+        _startPause.Text = running ? "Pause" : "Start";
+        _startPause.Modulate = running ? new Color(1f, 0.85f, 0.5f) : new Color(0.7f, 1f, 0.7f);
+        var cur = _runner.Current;
+        var t = cur == null ? null : _targets.FirstOrDefault(x => x.Skill == cur.Skill && x.Id == cur.TargetId);
+        if (running && cur != null)
+        {
+            var product = t?.Product?.DisplayName.ToString();
+            _nowName.Text = $"{cur.Skill}: {cur.TargetName}";
+            var est = _runner.Estimate(cur, t);
+            _nowDetail.Text = _runner.Progress + (est is double ms && ms > 0 ? $"  ·  {Pace.Format(ms)} left" : "");
+            _nowBar.Value = _runner.Fraction; BarColor(_nowBar, Gold);
+        }
+        else
+        {
+            _nowName.Text = running ? "Starting…" : _runner.State == RunnerState.Paused ? "Paused" : "Nothing running";
+            _nowDetail.Text = ""; _nowBar.Value = 0;
+        }
+        _totalLine.Text = running ? TotalLeftLine() : _runner.Status is { Length: > 0 } and not "Idle" ? _runner.Status : $"{_model.Entries.Count} step{(_model.Entries.Count == 1 ? "" : "s")} in the queue. Press Start to run them.";
+    }
+
+    private string TotalLeftLine()
+    {
+        int open = _model.Entries.Count(e => e.State is EntryState.Pending or EntryState.Running);
+        var left = TotalLeft().Trim().TrimStart('(').TrimEnd(')');
+        return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
+    }
+
     /// <summary>A heading inside a tab, in the cream of the game's ribbons.</summary>
     private static Label Section(string text)
     {
@@ -492,6 +562,101 @@ internal sealed class QueueWindow
         var t = _shownTargets[_target.Selected];
         if (t.Instant != null) { _msg.Text = "Pick something that keeps running (a skill action or a fight)."; return; }
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
+    }
+
+    private static (Color Bg, Color Fg) SkillColors(string skill) => skill switch
+    {
+        "Mining" => (new Color(0.23f, 0.29f, 0.37f), new Color(0.81f, 0.88f, 0.97f)),
+        "Smithing" => (new Color(0.37f, 0.25f, 0.15f), new Color(0.96f, 0.83f, 0.66f)),
+        "Woodcutting" => (new Color(0.18f, 0.29f, 0.18f), new Color(0.79f, 0.94f, 0.77f)),
+        "Fishing" => (new Color(0.15f, 0.29f, 0.31f), new Color(0.74f, 0.93f, 0.95f)),
+        "Cooking" => (new Color(0.35f, 0.18f, 0.16f), new Color(0.97f, 0.79f, 0.76f)),
+        "Combat" => (new Color(0.40f, 0.15f, 0.15f), new Color(0.98f, 0.75f, 0.75f)),
+        "Astrology" => (new Color(0.25f, 0.20f, 0.40f), new Color(0.84f, 0.79f, 0.98f)),
+        _ => (new Color(0.27f, 0.25f, 0.21f), new Color(0.90f, 0.86f, 0.78f)),
+    };
+
+    private static Control Badge(string skill)
+    {
+        var (bg, fg) = SkillColors(skill);
+        var p = new PanelContainer { CustomMinimumSize = new Vector2(40, 40), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        p.AddThemeStyleboxOverride("panel", Round(bg, null, 8));
+        var l = new Label { Text = skill.Length >= 2 ? skill[..2] : skill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var bold = GameFont("Bold"); if (bold != null) l.AddThemeFontOverride("font", bold);
+        l.AddThemeFontSizeOverride("font_size", 14); l.AddThemeColorOverride("font_color", fg);
+        p.AddChild(l); return p;
+    }
+
+    /// <summary>One step of the queue: skill badge, name, goal, state, a progress bar and what is left.</summary>
+    private PanelContainer StepCard(QueueEntry entry, int n, string? product, string when, string left, SkillTarget? tgt)
+    {
+        var (word, col) = entry.State switch
+        {
+            EntryState.Running => ("Running", Gold), EntryState.Done => ("Done", Green), EntryState.Failed => ("Failed", Salmon),
+            EntryState.Skipped => ("Skipped", Muted), _ => ("Waiting", Muted),
+        };
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 12);
+        row.AddChild(Grip()); row.AddChild(Badge(entry.Skill));
+        var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 4);
+        var l1 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l1.AddThemeConstantOverride("separation", 8);
+        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore };
+        var bold = GameFont("Bold"); if (bold != null) name.AddThemeFontOverride("font", bold);
+        name.AddThemeFontSizeOverride("font_size", 15);
+        var chip = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        chip.AddThemeStyleboxOverride("panel", Round(new Color(0.23f, 0.20f, 0.16f), null, 10, 0));
+        var chipBox = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (var side in new[] { "left", "right" }) chipBox.AddThemeConstantOverride($"margin_{side}", 9);
+        var chipLbl = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore }; chipLbl.AddThemeFontSizeOverride("font_size", 12);
+        chipBox.AddChild(chipLbl); chip.AddChild(chipBox);
+        var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore }; st.AddThemeColorOverride("font_color", col); st.AddThemeFontSizeOverride("font_size", 12); if (bold != null) st.AddThemeFontOverride("font", bold);
+        l1.AddChild(name); l1.AddChild(chip); l1.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }); l1.AddChild(st);
+        mid.AddChild(l1);
+        var l2 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l2.AddThemeConstantOverride("separation", 10);
+        var bar = Bar(7); bar.Value = _runner.FractionFor(entry, tgt);
+        BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
+        var prog = entry.State == EntryState.Running ? _runner.Progress : entry.State == EntryState.Done ? entry.Note : "";
+        var right = new Label { Text = (prog + (left != "" ? (prog != "" ? "  ·  " : "") + left + " left" : "")).Trim(), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(130, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        right.AddThemeColorOverride("font_color", Muted); right.AddThemeFontSizeOverride("font_size", 12);
+        l2.AddChild(bar); l2.AddChild(right); mid.AddChild(l2);
+        var extra = new List<string>();
+        if (when != "") extra.Add(when);
+        if (entry.Loadout != "") extra.Add("loadout " + entry.LoadoutName);
+        if (entry.Extra.Count > 0) extra.Add("+" + entry.Extra.Count + " more goal" + (entry.Extra.Count == 1 ? "" : "s"));
+        if (extra.Count > 0) { var xl = new Label { Text = string.Join("  ·  ", extra), MouseFilter = Control.MouseFilterEnum.Ignore }; xl.AddThemeColorOverride("font_color", Muted); xl.AddThemeFontSizeOverride("font_size", 12); mid.AddChild(xl); }
+        if (entry.Note != "" && entry.State is not EntryState.Done)
+        {
+            var nl = new Label { Text = entry.Note, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+            nl.AddThemeColorOverride("font_color", entry.State == EntryState.Failed ? Salmon : Muted); nl.AddThemeFontSizeOverride("font_size", 12); mid.AddChild(nl);
+        }
+        row.AddChild(mid);
+        var gs = _ctx.GameStyle;
+        if (entry.State is EntryState.Failed or EntryState.Skipped)
+        {
+            var retry = gs.Button(new Button { Text = "Retry", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Try this step again" });
+            retry.Modulate = new Color(1f, 0.85f, 0.5f);
+            retry.Pressed += () => { entry.State = EntryState.Pending; entry.Note = ""; _model.Touch(); if (_runner.State != RunnerState.Running) { PrepareRestart(); _runner.Start(); } };
+            row.AddChild(retry);
+        }
+        else if (entry.State == EntryState.Pending)
+        {
+            var go = gs.Button(new Button { Text = "Run", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Run from here: skip the steps before, start this one and carry on" });
+            go.Pressed += () => _runner.RunFrom(entry); row.AddChild(go);
+        }
+        var del = gs.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove this step" });
+        del.Pressed += () => { if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); };
+        row.AddChild(del);
+
+        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        bool sel = _selected.Contains(entry);
+        var bg = entry.State == EntryState.Running ? new Color(0.14f, 0.12f, 0.07f, 0.95f) : new Color(0.05f, 0.05f, 0.05f, 0.85f);
+        var border = sel ? new Color(0.93f, 0.84f, 0.6f) : entry.State == EntryState.Failed ? new Color(0.55f, 0.29f, 0.23f) : entry.State == EntryState.Running ? new Color(0.55f, 0.43f, 0.18f) : new Color(0.22f, 0.22f, 0.22f);
+        var sb = Round(bg, border, 6, 0); sb.ContentMarginLeft = 10; sb.ContentMarginRight = 10; sb.ContentMarginTop = 8; sb.ContentMarginBottom = 8;
+        if (sel) sb.SetBorderWidthAll(2);
+        card.AddThemeStyleboxOverride("panel", sb);
+        if (entry.State is EntryState.Done or EntryState.Skipped) card.Modulate = new Color(1, 1, 1, 0.72f);
+        card.AddChild(row);
+        card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+        return card;
     }
 
     /// <summary>Six small dots (2 x 3): the "grab here" mark. Drawn, so it does not depend on the font having a grip glyph.</summary>
@@ -773,22 +938,12 @@ internal sealed class QueueWindow
             n++;
             var entry = e;
             var product = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId)?.Product?.DisplayName.ToString();
-            var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 12);
-            var icon = e.State switch { EntryState.Running => "▶", EntryState.Done => "✔", EntryState.Failed => "✖", EntryState.Skipped => "↷", _ => "•" };
+            var tgt = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
             var when = e.DescribeWhen(product);
-            var est = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
-            var left = est is double ms && e.State is EntryState.Pending or EntryState.Running ? $"  ~{Pace.Format(ms)}" : "";
-            var text = new Label { Text = $"{n}. {icon} {e.Skill}: {e.TargetName} — {e.Describe(product)}{(e.Loadout != "" ? $" · loadout {e.LoadoutName}" : "")}{(when != "" ? $" ({when})" : "")}{left}{(e.Note != "" ? $"  [{e.Note}]" : "")}", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
-            _rowText[e] = text.Text;
-            if (e.State == EntryState.Running) text.AddThemeColorOverride("font_color", new Color(0.5f, 1f, 0.5f));
-            if (e.State == EntryState.Failed) text.AddThemeColorOverride("font_color", new Color(1f, 0.5f, 0.4f));
-            var up = _ctx.GameStyle.Button(new Button { Text = "▲" }); up.Pressed += () => _model.Move(entry, -1);
-            var down = _ctx.GameStyle.Button(new Button { Text = "▼" }); down.Pressed += () => _model.Move(entry, 1);
-            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => { if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); };
-            var go = _ctx.GameStyle.Button(new Button { Text = "Run", TooltipText = "Run from here: skip the steps before, start this one and carry on" }); go.Pressed += () => _runner.RunFrom(entry);
-            row.AddChild(Grip()); row.AddChild(text); row.AddChild(go); row.AddChild(up); row.AddChild(down); row.AddChild(del);
-            var card = Card(row, _selected.Contains(entry));
-            card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+            var est = _runner.Estimate(e, tgt);
+            var left = est is double ms && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
+            _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
+            var card = StepCard(entry, n, product, when, left, tgt);
             // drag a step: the rest slide apart to open a gap where it will land (a selected step drags the whole selection)
             _cardOf[entry] = card;
             card.SetDragForwarding(
