@@ -45,7 +45,7 @@ internal sealed class QueueWindow
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
         (RuleType.Gain, "gain N of its item"), (RuleType.OwnAtLeast, "until you own N of its item"),
-        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.Kills, "kill N enemies"), (RuleType.LevelReach, "until skill level N"), (RuleType.Knowledge, "until constellation knowledge N"), (RuleType.Nodes, "until N minor nodes available"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
+        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.Kills, "kill N enemies"), (RuleType.LevelReach, "until skill level N"), (RuleType.KnowledgeGain, "gain N knowledge"), (RuleType.Knowledge, "until constellation knowledge N"), (RuleType.Nodes, "until N minor nodes available"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
@@ -106,7 +106,7 @@ internal sealed class QueueWindow
     {
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
         if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); return; }
-        _shownRules = Rules.Where(r => r.Rule is RuleType.Knowledge or RuleType.Nodes ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
+        _shownRules = Rules.Where(r => r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
     }

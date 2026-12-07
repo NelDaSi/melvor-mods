@@ -261,6 +261,8 @@ internal sealed class Runner
         if (elapsed < 15000) return;
         if (Goals(e).Any(g => g.Rule is RuleType.Gain or RuleType.OwnAtLeast) && t.Product != null)
         { int done = t.Count(t.Product) - _baseline; if (done >= 3) _pace.Learn(Pace.Key(t.Skill, t.Id, "item"), elapsed / done); }
+        else if (t.Knowledge != null && Goals(e).Any(g => g.Rule is RuleType.Knowledge or RuleType.KnowledgeGain))
+        { double done = t.Knowledge() - _baseline; if (done >= 3) _pace.Learn(Pace.Key(t.Skill, t.Id, "know"), elapsed / done); }
         else if (Goals(e).Any(g => g.Rule == RuleType.Kills))
         { int done = Skills.KillCount - _killBaseline; if (done >= 3) _pace.Learn(Pace.Key(t.Skill, t.Id, "kill"), elapsed / done); }
     }
@@ -283,6 +285,10 @@ internal sealed class Runner
                     { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "item")); if (r != null) Take(Math.Max(0, value - (running ? t.Count(t.Product) - _baseline : 0)) * r); break; }
                 case RuleType.OwnAtLeast when t?.Product != null:
                     { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "item")); if (r != null) Take(Math.Max(0, value - t.Count(t.Product)) * r); break; }
+                case RuleType.KnowledgeGain when t?.Knowledge != null:
+                    { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "know")); if (r != null) Take(Math.Max(0, value - (running ? t.Knowledge() - _baseline : 0)) * r); break; }
+                case RuleType.Knowledge when t?.Knowledge != null:
+                    { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "know")); if (r != null) Take(Math.Max(0, value - t.Knowledge()) * r); break; }
                 case RuleType.Kills when t != null:
                     { var r = _pace.Get(Pace.Key(t.Skill, t.Id, "kill")); if (r != null) Take(Math.Max(0, value - (running ? Skills.KillCount - _killBaseline : 0)) * r); break; }
             }
@@ -319,6 +325,8 @@ internal sealed class Runner
                 { int l = t.Level(); return (l >= value, $"level {l}/{value}"); }
             case RuleType.Knowledge when t.Knowledge != null:
                 { double k = t.Knowledge(); return (k >= value, $"knowledge {k:N0}/{value:N0}"); }
+            case RuleType.KnowledgeGain when t.Knowledge != null:
+                { double k = t.Knowledge() - _baseline; return (k >= value, $"{k:N0}/{value:N0} knowledge gained"); }
             case RuleType.Nodes when t.Nodes != null:
                 { int n = t.Nodes(); return (n >= value, $"{n}/{value} nodes"); }
             case RuleType.Minutes:
@@ -375,7 +383,7 @@ internal sealed class Runner
             if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _ranSomethingThisLap = true;
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
-            _baseline = t.Product != null ? t.Count(t.Product) : 0; _killBaseline = Skills.KillCount; _deathBaseline = Skills.DeathCount;
+            _baseline = t.Product != null ? t.Count(t.Product) : t.Knowledge != null ? (int)t.Knowledge() : 0; _killBaseline = Skills.KillCount; _deathBaseline = Skills.DeathCount;
             _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
             _model.Touch(); Changed?.Invoke(); return;
