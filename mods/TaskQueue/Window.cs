@@ -29,7 +29,7 @@ internal sealed class QueueWindow
     private OptionButton _guardKind = null!;
     private SpinBox _guardValue = null!;
     private SpinBox _intrBelow = null!, _intrRefill = null!;
-    private SpinBox _value = null!, _planQty = null!;
+    private SpinBox _value = null!;
     private readonly List<Goal> _pendingGoals = new();
     private Label _pendingLbl = null!;
     private Button _startPause = null!;
@@ -42,6 +42,18 @@ internal sealed class QueueWindow
     private Label _selLabel = null!, _idleLabel = null!;
     public Label? SampleLabel => _selLabel;
     private int _frames;
+    // editor pane
+    private const float PaneW = 380;
+    private int _mode; // 0 step, 1 interrupt, 2 safety rule
+    private bool _formReady;
+    private VBoxContainer _addBox = null!, _editBox = null!, _whatBox = null!, _itemBox = null!, _loadoutBox = null!, _stepForm = null!, _intrForm = null!, _guardForm = null!, _editValueRow = null!;
+    private PanelContainer _ingrBox = null!, _previewBox = null!;
+    private Button _ingr = null!;
+    private Label _previewLbl = null!, _editTitle = null!, _editName = null!, _editGoal = null!, _editInfo = null!;
+    private Button _addStepBtn = null!, _editRun = null!;
+    private SpinBox _editValue = null!;
+    private QueueEntry? _editShown;
+    private bool _editSync;
 
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
@@ -96,8 +108,11 @@ internal sealed class QueueWindow
 
     private void FillTargets()
     {
+        var keep = PickedTarget()?.Id; // reopening the window must not throw away what was picked
         _target.Clear(); _shownTargets = _targets.Where(t => t.Unlocked && t.Skill == Skills.Names[Math.Max(0, _skill.Selected)]).ToList();
         foreach (var t in _shownTargets) _target.AddItem(t.Name);
+        int again = keep == null ? -1 : _shownTargets.FindIndex(t => t.Id == keep);
+        if (again >= 0) _target.Select(again);
         FillRules();
     }
 
@@ -105,14 +120,18 @@ internal sealed class QueueWindow
     private void FillRules()
     {
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
-        if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); return; }
+        RuleType? keepRule = _shownRules.Count > 0 && _rule.Selected >= 0 ? PickedRule() : null;
+        if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); if (_formReady) RefreshForm(); return; }
         _shownRules = Rules.Where(r => r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
+        int ri = keepRule == null ? -1 : _shownRules.FindIndex(r => r.Rule == keepRule);
+        if (ri >= 0) _rule.Select(ri);
+        if (_formReady) RefreshForm();
     }
 
     // ---- resizing: a handle in the bottom-right corner; the window is centred, so each pixel the corner moves is two pixels of size
-    private const float MinW = 720, MinH = 560;
+    private const float MinW = 1000, MinH = 600;
     private Vector2 _size = new(MinW, MinH);
     private string SizePath => System.IO.Path.Combine(_ctx.DataDirectory, "window.json");
 
@@ -236,7 +255,7 @@ internal sealed class QueueWindow
             tabBar.AddChild(tab); _tabs.Add(tab); _pages.Add(page);
             return page;
         }
-        var queuePage = Page("Queue"); var addPage = Page("Add"); var rulesPage = Page("Rules"); var savedPage = Page("Saved");
+        var queuePage = Page("Queue"); var rulesPage = Page("Rules"); var savedPage = Page("Saved");
         box.AddChild(tabBar);
         var pageHost = new MarginContainer { CustomMinimumSize = new Vector2(0, 400), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         foreach (var pg in _pages) pageHost.AddChild(pg);
@@ -254,85 +273,155 @@ internal sealed class QueueWindow
         SelBtn("Copy", CopySteps);
         SelBtn("Paste", PasteSteps);
         SelBtn("Remove", () => RemoveSelected());
-        queuePage.AddChild(sel);
+        // the queue on the left, the editor pane (add a step / edit the selected one) on the right
+        var split = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; split.AddThemeConstantOverride("separation", 12);
+        var left = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; left.AddThemeConstantOverride("separation", 6);
+        left.AddChild(sel);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _rows.AddThemeConstantOverride("separation", 5);
-        scroll.AddChild(_rows); queuePage.AddChild(scroll);
+        scroll.AddChild(_rows); left.AddChild(scroll);
+        split.AddChild(left);
 
-        // Add tab: what, an item, then what kind of thing to add
-        queuePage.AddThemeConstantOverride("separation", 6);
-        addPage.AddChild(Section("What to do"));
-        var f1 = new HBoxContainer();
-        _skill = gs.Button(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
+        var pane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var paneStyle = StripStyle(); paneStyle.ContentMarginLeft = 14; paneStyle.ContentMarginRight = 10; paneStyle.ContentMarginTop = 12; paneStyle.ContentMarginBottom = 12;
+        pane.AddThemeStyleboxOverride("panel", paneStyle);
+        var paneScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var paneBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; paneBox.AddThemeConstantOverride("separation", 10);
+        paneScroll.AddChild(paneBox); pane.AddChild(paneScroll); split.AddChild(pane);
+        queuePage.AddChild(split);
+
+        Label Cap(string text) { var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; l.AddThemeColorOverride("font_color", Muted); l.AddThemeFontSizeOverride("font_size", 12); return l; }
+        OptionButton Drop(OptionButton o) { o.ClipText = true; o.FitToLongestItem = false; o.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; o.CustomMinimumSize = new Vector2(60, 0); return gs.Button(o); }
+        SpinBox Spin(double min, double val, float w = 110) => new SpinBox { MinValue = min, MaxValue = 100000000, Value = val, Step = 1, CustomMinimumSize = new Vector2(w, 0) };
+
+        // ---- add mode
+        _addBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _addBox.AddThemeConstantOverride("separation", 10);
+        _addBox.AddChild(Section("Add"));
+        var modeBar = new HBoxContainer(); modeBar.AddThemeConstantOverride("separation", 4);
+        var modeGroup = new ButtonGroup();
+        foreach (var (title, idx) in new[] { ("Step", 0), ("Interrupt", 1), ("Safety rule", 2) })
+        {
+            int mi = idx;
+            var mb = gs.Button(new Button { Text = title, ToggleMode = true, ButtonGroup = modeGroup, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ButtonPressed = idx == 0 });
+            mb.Pressed += () => { _mode = mi; RefreshForm(); };
+            modeBar.AddChild(mb);
+        }
+        _addBox.AddChild(modeBar);
+
+        _whatBox = new VBoxContainer(); _whatBox.AddThemeConstantOverride("separation", 4);
+        _whatBox.AddChild(Cap("What to do"));
+        _skill = Drop(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
-        _target = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(260, 0) });
-        _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); if (_loadoutPick != null) FillLoadouts(); };
-        f1.AddChild(_skill); f1.AddChild(_target); addPage.AddChild(f1);
-        var fi = new HBoxContainer();
-        fi.AddChild(new Label { Text = "Item:" });
-        _itemSearch = new LineEdit { PlaceholderText = "search any item (item rules, conditions, sell, equip)…", CustomMinimumSize = new Vector2(220, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _itemSearch.TextChanged += FillItems;
-        _itemPick = gs.Button(new OptionButton { CustomMinimumSize = new Vector2(200, 0) });
-        fi.AddChild(_itemSearch); fi.AddChild(_itemPick); addPage.AddChild(fi);
+        _target = Drop(new OptionButton());
+        _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); if (_loadoutPick != null) FillLoadouts(); RefreshForm(); };
+        _whatBox.AddChild(_skill); _whatBox.AddChild(_target);
+        _addBox.AddChild(_whatBox);
 
-        var fl = new HBoxContainer();
-        fl.AddChild(new Label { Text = "Loadout (fights):" });
-        _loadoutPick = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        fl.AddChild(_loadoutPick); addPage.AddChild(fl);
+        _itemBox = new VBoxContainer(); _itemBox.AddThemeConstantOverride("separation", 4);
+        _itemBox.AddChild(Cap("Item (search any item)"));
+        _itemSearch = new LineEdit { PlaceholderText = "type at least 2 letters…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
+        _itemSearch.TextChanged += t => { FillItems(t); RefreshForm(); };
+        _itemPick = Drop(new OptionButton()); _itemPick.ItemSelected += _ => RefreshForm();
+        _itemBox.AddChild(_itemSearch); _itemBox.AddChild(_itemPick);
+        _addBox.AddChild(_itemBox);
+
+        _loadoutBox = new VBoxContainer(); _loadoutBox.AddThemeConstantOverride("separation", 4);
+        _loadoutBox.AddChild(Cap("Loadout (fights)"));
+        _loadoutPick = Drop(new OptionButton()); _loadoutBox.AddChild(_loadoutPick);
+        _addBox.AddChild(_loadoutBox);
         FillLoadouts();
 
-        var modeBar = new HBoxContainer(); modeBar.AddThemeConstantOverride("separation", 4);
-        var modeGroup = new ButtonGroup(); var forms = new List<Control>();
-        void Mode(string title, Control form)
-        {
-            int idx = forms.Count; forms.Add(form);
-            var b = gs.Button(new Button { Text = title, ToggleMode = true, ButtonGroup = modeGroup, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ButtonPressed = idx == 0 });
-            b.Pressed += () => { for (int i = 0; i < forms.Count; i++) forms[i].Visible = i == idx; };
-            modeBar.AddChild(b); form.Visible = idx == 0;
-        }
-        var stepForm = new VBoxContainer(); stepForm.AddThemeConstantOverride("separation", 8);
-        var f2 = new HBoxContainer();
-        _rule = gs.Button(new OptionButton());
-        _value = new SpinBox { MinValue = 0, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
-        var add = gs.Button(new Button { Text = "Add step" }); add.Pressed += AddEntry;
+        // step form
+        _stepForm = new VBoxContainer(); _stepForm.AddThemeConstantOverride("separation", 10);
+        var untilBox = new VBoxContainer(); untilBox.AddThemeConstantOverride("separation", 4);
+        untilBox.AddChild(Cap("Until"));
+        _rule = Drop(new OptionButton()); _rule.ItemSelected += _ => RefreshForm();
+        _value = Spin(0, 100); _value.ValueChanged += _ => RefreshForm();
         var orBtn = gs.Button(new Button { Text = "+ or" }); orBtn.Pressed += AddOrGoal;
-        var orClr = gs.Button(new Button { Text = "Clear goals" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); };
-        _pendingLbl = new Label { Modulate = new Color(0.8f, 0.9f, 1f), AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
-        f2.AddChild(new Label { Text = "Goal:" }); f2.AddChild(_rule); f2.AddChild(_value); f2.AddChild(orBtn); f2.AddChild(orClr); stepForm.AddChild(f2); stepForm.AddChild(_pendingLbl);
-        var f3 = new HBoxContainer();
-        _when = gs.Button(new OptionButton()); foreach (var w in Whens) _when.AddItem(w.Label);
-        _whenValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
-        f3.AddChild(new Label { Text = "Only if:" }); f3.AddChild(_when); f3.AddChild(_whenValue); f3.AddChild(add); stepForm.AddChild(f3);
+        var orClr = gs.Button(new Button { Text = "Clear" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); RefreshForm(); };
+        var untilRow = new HBoxContainer(); untilRow.AddThemeConstantOverride("separation", 6); untilRow.AddChild(_rule); untilRow.AddChild(_value);
+        var orRow = new HBoxContainer(); orRow.AddThemeConstantOverride("separation", 6); orRow.AddChild(orBtn); orRow.AddChild(orClr);
+        _pendingLbl = new Label { Modulate = new Color(0.8f, 0.9f, 1f), AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, CustomMinimumSize = new Vector2(60, 0) };
+        untilBox.AddChild(untilRow); untilBox.AddChild(orRow); untilBox.AddChild(_pendingLbl);
+        _stepForm.AddChild(untilBox);
 
-        var intrForm = new VBoxContainer(); intrForm.AddThemeConstantOverride("separation", 8);
-        intrForm.AddChild(new Label { Text = "While the queue runs, if the picked item runs low, do the target above until it is refilled, then carry on.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) });
-        var f4 = new HBoxContainer();
-        _intrBelow = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 100, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
-        _intrRefill = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 300, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
-        var addI = gs.Button(new Button { Text = "Add interrupt" }); addI.Pressed += AddInterrupt;
-        f4.AddChild(new Label { Text = "If below" }); f4.AddChild(_intrBelow);
-        f4.AddChild(new Label { Text = "refill to" }); f4.AddChild(_intrRefill); f4.AddChild(addI);
-        intrForm.AddChild(f4);
+        var onlyBox = new VBoxContainer(); onlyBox.AddThemeConstantOverride("separation", 4);
+        onlyBox.AddChild(Cap("Only if"));
+        _when = Drop(new OptionButton()); foreach (var w in Whens) _when.AddItem(w.Label);
+        _when.ItemSelected += _ => RefreshForm();
+        _whenValue = Spin(1, 100); _whenValue.ValueChanged += _ => RefreshForm();
+        var whenRow = new HBoxContainer(); whenRow.AddThemeConstantOverride("separation", 6); whenRow.AddChild(_when); whenRow.AddChild(_whenValue);
+        onlyBox.AddChild(whenRow); _stepForm.AddChild(onlyBox);
 
-        var guardForm = new VBoxContainer(); guardForm.AddThemeConstantOverride("separation", 8);
-        guardForm.AddChild(new Label { Text = "Pauses the queue and stops the running action when tripped.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) });
-        var f5 = new HBoxContainer();
-        _guardKind = gs.Button(new OptionButton()); _guardKind.AddItem("HP below % (combat)"); _guardKind.AddItem("Combat food below (count)"); _guardKind.AddItem("Picked item below (count)");
-        _guardValue = new SpinBox { MinValue = 1, MaxValue = 100000000, Value = 30, Step = 1, CustomMinimumSize = new Vector2(110, 0) };
-        var addG = gs.Button(new Button { Text = "Add safety rule" }); addG.Pressed += AddGuard;
-        f5.AddChild(_guardKind); f5.AddChild(_guardValue); f5.AddChild(addG); guardForm.AddChild(f5);
+        _ingrBox = new PanelContainer(); _ingrBox.AddThemeStyleboxOverride("panel", Round(new Color(0.09f, 0.08f, 0.06f), new Color(0.30f, 0.27f, 0.20f), 6, 8));
+        var ingrRow = new HBoxContainer(); ingrRow.AddThemeConstantOverride("separation", 10);
+        _ingr = gs.Button(new Button { ToggleMode = true, ButtonPressed = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) });
+        void ShowIngr() { _ingr.Text = _ingr.ButtonPressed ? "Also make the ingredients: on" : "Also make the ingredients: off"; _ingr.Modulate = _ingr.ButtonPressed ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
+        ShowIngr();
+        _ingr.Toggled += _ => { ShowIngr(); RefreshForm(); };
+        ingrRow.AddChild(_ingr); _ingrBox.AddChild(ingrRow);
+        _stepForm.AddChild(_ingrBox);
 
-        var planForm = new VBoxContainer(); planForm.AddThemeConstantOverride("separation", 8);
-        planForm.AddChild(new Label { Text = "Pick the item you want in the Item row, set how many, and the queue gets the steps that make it: ingredients first (mining, smelting…), then the item. What you already own is used up first.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) });
-        var fp = new HBoxContainer();
-        _planQty = new SpinBox { MinValue = 1, MaxValue = 1000000, Value = 10, Step = 1, CustomMinimumSize = new Vector2(120, 0) };
-        var planPrev = gs.Button(new Button { Text = "Preview" }); planPrev.Pressed += () => PlanItem(false);
-        var planAdd = gs.Button(new Button { Text = "Add plan" }); planAdd.Pressed += () => PlanItem(true);
-        fp.AddChild(new Label { Text = "How many:" }); fp.AddChild(_planQty); fp.AddChild(planPrev); fp.AddChild(planAdd); planForm.AddChild(fp);
+        _previewBox = new PanelContainer(); _previewBox.AddThemeStyleboxOverride("panel", Round(new Color(0.09f, 0.08f, 0.06f), new Color(0.36f, 0.32f, 0.25f), 6, 8));
+        var pv = new VBoxContainer(); pv.AddThemeConstantOverride("separation", 5);
+        pv.AddChild(Cap("PREVIEW"));
+        _previewLbl = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) };
+        pv.AddChild(_previewLbl); _previewBox.AddChild(pv);
+        _stepForm.AddChild(_previewBox);
+        _addStepBtn = gs.Button(new Button { Text = "Add step", CustomMinimumSize = new Vector2(0, 40) });
+        var boldAdd = GameFont("Bold"); if (boldAdd != null) _addStepBtn.AddThemeFontOverride("font", boldAdd);
+        _addStepBtn.Modulate = new Color(0.7f, 1f, 0.7f); _addStepBtn.Pressed += AddEntry;
+        _stepForm.AddChild(_addStepBtn);
+        _addBox.AddChild(_stepForm);
 
-        Mode("Step", stepForm); Mode("Interrupt", intrForm); Mode("Safety rule", guardForm); Mode("Plan item", planForm);
-        addPage.AddChild(Section("Add"));
-        addPage.AddChild(modeBar); addPage.AddChild(stepForm); addPage.AddChild(intrForm); addPage.AddChild(guardForm); addPage.AddChild(planForm);
+        // interrupt form
+        _intrForm = new VBoxContainer(); _intrForm.AddThemeConstantOverride("separation", 8);
+        _intrForm.AddChild(new Label { Text = "While the queue runs, if the picked item runs low, do the target above until it is refilled, then carry on.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) });
+        _intrBelow = Spin(1, 100); _intrRefill = Spin(1, 300);
+        var f4 = new HBoxContainer(); f4.AddThemeConstantOverride("separation", 6);
+        f4.AddChild(new Label { Text = "If below" }); f4.AddChild(_intrBelow); f4.AddChild(new Label { Text = "refill to" }); f4.AddChild(_intrRefill);
+        _intrForm.AddChild(f4);
+        var addI = gs.Button(new Button { Text = "Add interrupt", CustomMinimumSize = new Vector2(0, 36) }); addI.Pressed += AddInterrupt; _intrForm.AddChild(addI);
+        _addBox.AddChild(_intrForm);
+
+        // safety rule form
+        _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
+        _guardForm.AddChild(new Label { Text = "Pauses the queue and stops the running action when tripped.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) });
+        _guardKind = Drop(new OptionButton()); _guardKind.AddItem("HP below % (combat)"); _guardKind.AddItem("Combat food below (count)"); _guardKind.AddItem("Picked item below (count)");
+        _guardKind.ItemSelected += _ => RefreshForm();
+        _guardValue = Spin(1, 30);
+        var f5 = new HBoxContainer(); f5.AddThemeConstantOverride("separation", 6); f5.AddChild(_guardKind); f5.AddChild(_guardValue);
+        _guardForm.AddChild(f5);
+        var addG = gs.Button(new Button { Text = "Add safety rule", CustomMinimumSize = new Vector2(0, 36) }); addG.Pressed += AddGuard; _guardForm.AddChild(addG);
+        _addBox.AddChild(_guardForm);
+        paneBox.AddChild(_addBox);
+
+        // ---- edit mode: one step selected
+        _editBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Visible = false }; _editBox.AddThemeConstantOverride("separation", 10);
+        var editHead = new HBoxContainer(); editHead.AddThemeConstantOverride("separation", 6);
+        _editTitle = Section("Edit step"); _editTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        var newStep = gs.Button(new Button { Text = "New step" }); newStep.Pressed += () => { _selected.Clear(); Rebuild(); };
+        editHead.AddChild(_editTitle); editHead.AddChild(newStep);
+        _editBox.AddChild(editHead);
+        _editName = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) };
+        var boldEdit = GameFont("Bold"); if (boldEdit != null) _editName.AddThemeFontOverride("font", boldEdit); _editName.AddThemeFontSizeOverride("font_size", 16);
+        _editBox.AddChild(_editName);
+        _editGoal = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; _editBox.AddChild(_editGoal);
+        _editValueRow = new VBoxContainer(); _editValueRow.AddThemeConstantOverride("separation", 4);
+        _editValueRow.AddChild(Cap("Amount"));
+        _editValue = Spin(0, 1); _editValue.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _editValue.ValueChanged += v => { if (_editShown != null && !_editSync) { _editShown.Value = (int)v; _model.Touch(); } };
+        _editValueRow.AddChild(_editValue); _editBox.AddChild(_editValueRow);
+        _editInfo = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; _editInfo.AddThemeColorOverride("font_color", Muted); _editBox.AddChild(_editInfo);
+        var editBtns = new HBoxContainer(); editBtns.AddThemeConstantOverride("separation", 6);
+        _editRun = gs.Button(new Button { Text = "Run this now", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 36) });
+        _editRun.Modulate = new Color(0.7f, 1f, 0.7f);
+        _editRun.Pressed += () => { if (_editShown != null) _runner.RunFrom(_editShown); };
+        var editDel = gs.Button(new Button { Text = "Remove", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 36) });
+        editDel.Pressed += () => { if (_editShown != null) { if (_runner.Current == _editShown) _runner.Pause(); var e = _editShown; _selected.Remove(e); _model.Remove(e); } };
+        editBtns.AddChild(_editRun); editBtns.AddChild(editDel); _editBox.AddChild(editBtns);
+        paneBox.AddChild(_editBox);
+        queuePage.AddThemeConstantOverride("separation", 6);
 
         // Rules tab: the interrupts and safety rules you have
         rulesPage.AddChild(Section("Interrupts"));
@@ -344,7 +433,7 @@ internal sealed class QueueWindow
         _idleLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
         rulesPage.AddChild(Card(_idleLabel));
         var idleRow = new HBoxContainer(); idleRow.AddThemeConstantOverride("separation", 6);
-        var idleSet = gs.Button(new Button { Text = "Use the target picked on the Add tab" }); idleSet.Pressed += SetIdle;
+        var idleSet = gs.Button(new Button { Text = "Use the target picked in the editor" }); idleSet.Pressed += SetIdle;
         var idleClear = gs.Button(new Button { Text = "Do nothing" }); idleClear.Pressed += () => { _model.Idle = null; _model.Touch(); };
         idleRow.AddChild(idleSet); idleRow.AddChild(idleClear); rulesPage.AddChild(idleRow);
 
@@ -374,6 +463,7 @@ internal sealed class QueueWindow
         var sizeRow = new HBoxContainer(); sizeRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); sizeRow.AddChild(ResizeHandle(holder));
         box.AddChild(sizeRow);
         ApplySize(holder, _size);
+        _formReady = true; RefreshForm();
         ShowTab(0);
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
     }
@@ -431,32 +521,140 @@ internal sealed class QueueWindow
         foreach (var l in _loadouts) _loadoutPick.AddItem(l.Name);
     }
 
-    private void AddEntry()
+    private SkillTarget? PickedTarget() => _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
+    private RuleType PickedRule() => _shownRules.Count == 0 ? RuleType.Gain : _shownRules[Math.Max(0, Math.Min(_rule.Selected, _shownRules.Count - 1))].Rule;
+    private (string Id, string Name)? PickedItem() => _itemPick.Selected >= 0 && _itemPick.Selected < _itemMatches.Count ? _itemMatches[_itemPick.Selected] : null;
+
+    /// <summary>Show only the controls that matter for what is being added, and refresh the preview.</summary>
+    private void RefreshForm()
     {
-        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) return;
-        var t = _shownTargets[_target.Selected];
-        if (_shownRules.Count == 0) return;
-        var rule = _shownRules[Math.Max(0, Math.Min(_rule.Selected, _shownRules.Count - 1))].Rule;
+        if (!_formReady) return;
+        var t = PickedTarget(); var rule = PickedRule(); var when = Whens[Math.Max(0, _when.Selected)].When;
+        _whatBox.Visible = _mode != 2;
+        _stepForm.Visible = _mode == 0; _intrForm.Visible = _mode == 1; _guardForm.Visible = _mode == 2;
+        _itemBox.Visible = _mode == 1 || (_mode == 0 && (t?.NeedsItem == true || rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast)) || (_mode == 2 && _guardKind.Selected == 2);
+        _loadoutBox.Visible = _mode == 0 && t?.IsCombat == true;
+        _value.Visible = rule != RuleType.Forever;
+        _whenValue.Visible = when != WhenType.Always;
+        _ingrBox.Visible = _mode == 0 && IngredientsApply(t, rule);
+        _previewBox.Visible = _mode == 0;
+        if (_mode == 0) RefreshPreview();
+    }
+
+    private static bool IngredientsApply(SkillTarget? t, RuleType rule) => t?.Product != null && t.Ingredients != null && rule is RuleType.Gain or RuleType.OwnAtLeast;
+
+    /// <summary>The one step the form describes (null + why when something is missing).</summary>
+    private QueueEntry? BuildEntry(out string why)
+    {
+        why = "";
+        var t = PickedTarget();
+        if (t == null || _shownRules.Count == 0) { why = "Pick a skill and a target first."; return null; }
+        var rule = PickedRule();
         var when = Whens[Math.Max(0, _when.Selected)].When;
-        (string Id, string Name)? item = _itemPick.Selected >= 0 && _itemPick.Selected < _itemMatches.Count ? _itemMatches[_itemPick.Selected] : null;
-        if ((rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast) && item == null)
-        { _msg.Text = "Search and pick an item first (the Item row)."; return; }
-        if (t.NeedsItem && item == null) { _msg.Text = "Search and pick an item first (the Item row)."; return; }
-        _msg.Text = "";
+        var item = PickedItem();
+        if ((rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast || t.NeedsItem) && item == null) { why = "Search and pick an item first (the Item box)."; return null; }
         var entry = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.NeedsItem ? $"{(t.Skill == "Sell" ? "Sell" : t.Id == "equip" ? "Equip" : t.Id == "unequip" ? "Take off" : t.Id == "bait" ? "Bait" : "Food " + t.Id[5..])} {item!.Value.Name}" : t.Name, Rule = rule, Value = rule == RuleType.Once ? (int)_value.Value : Math.Max(1, (int)_value.Value), When = when, WhenValue = (int)_whenValue.Value, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" };
         if (_pendingGoals.Count > 0)
         {   // the goals gathered with "+ or" come first; the form's own goal is the last one
             var all = _pendingGoals.Concat(new[] { new Goal { Rule = rule, Value = (int)_value.Value, ItemId = rule == RuleType.ItemAtLeast ? item?.Id ?? "" : "", ItemName = rule == RuleType.ItemAtLeast ? item?.Name ?? "" : "" } }).ToList();
             entry.Rule = all[0].Rule; entry.Value = all[0].Value; entry.ItemId = all[0].ItemId != "" ? all[0].ItemId : entry.ItemId; entry.ItemName = all[0].ItemName != "" ? all[0].ItemName : entry.ItemName;
-            entry.Extra = all.Skip(1).ToList(); _pendingGoals.Clear(); ShowPending();
+            entry.Extra = all.Skip(1).ToList();
         }
         if (t.IsCombat && _loadoutPick.Selected > 0 && _loadoutPick.Selected <= _loadouts.Count) { entry.Loadout = _loadouts[_loadoutPick.Selected - 1].Id; entry.LoadoutName = _loadouts[_loadoutPick.Selected - 1].Name; }
-        _model.Add(entry);
+        return entry;
+    }
+
+    /// <summary>The steps the Add button would put in the queue: the ingredients' steps first (when asked for), then the step itself.</summary>
+    private List<QueueEntry> BuildSteps(out string note)
+    {
+        note = "";
+        var entry = BuildEntry(out var why);
+        if (entry == null) { note = why; return new(); }
+        var t = PickedTarget()!;
+        var steps = new List<QueueEntry>();
+        if (_ingr.ButtonPressed && IngredientsApply(t, entry.Rule) && _pendingGoals.Count == 0 && _ctx.CurrentGame is Game g)
+        {
+            int net = entry.Rule == RuleType.Gain ? entry.Value : Math.Max(0, entry.Value - Math.Max(0, Skills.CountItem(g, t.Product!.Id)));
+            if (net <= 0) { note = $"You already own {entry.Value:N0} {t.Product!.DisplayName}: nothing to add."; return steps; }
+            var r = Planner.Plan(g, _targets, t.Product!.Id, net);
+            var chain = r.Steps.ToList();
+            if (chain.Count > 0)
+            {   // the planner's last step is the product's own step, which the form already describes
+                var last = chain[^1]; var lt = _targets.FirstOrDefault(x => x.Skill == last.Skill && x.Id == last.TargetId);
+                if (lt?.Product == t.Product) chain.RemoveAt(chain.Count - 1);
+            }
+            foreach (var c in chain.Where(c => c.Rule == RuleType.Gain))
+            {   // a condition on the product holds the whole chain back (an ingredient step has no item of its own to test)
+                switch (entry.When)
+                {
+                    case WhenType.ProductBelow: c.When = WhenType.ItemBelow; c.WhenValue = entry.WhenValue; c.ItemId = t.Product!.Id; c.ItemName = t.Product.DisplayName.ToString(); break;
+                    case WhenType.ProductAtLeast: c.When = WhenType.ItemAtLeast; c.WhenValue = entry.WhenValue; c.ItemId = t.Product!.Id; c.ItemName = t.Product.DisplayName.ToString(); break;
+                    case WhenType.ItemBelow or WhenType.ItemAtLeast: c.When = entry.When; c.WhenValue = entry.WhenValue; c.ItemId = entry.ItemId; c.ItemName = entry.ItemName; break;
+                    case WhenType.LevelBelow or WhenType.LevelAtLeast: c.When = entry.When; c.WhenValue = entry.WhenValue; break;
+                }
+            }
+            steps.AddRange(chain);
+            if (r.Missing.Count > 0) note = "Cannot make: " + string.Join("; ", r.Missing);
+        }
+        steps.Add(entry);
+        return steps;
+    }
+
+    private void RefreshPreview()
+    {
+        var steps = BuildSteps(out var note);
+        _addStepBtn.Text = steps.Count > 1 ? $"Add {steps.Count} steps to the queue" : "Add step";
+        if (steps.Count == 0) { _previewLbl.Text = note == "" ? "Nothing to add yet." : note; return; }
+        double total = 0; bool unknown = false;
+        var lines = new List<string>();
+        for (int i = 0; i < steps.Count; i++)
+        {
+            var e = steps[i]; var tg = _targets.FirstOrDefault(x => x.Skill == e.Skill && x.Id == e.TargetId);
+            var est = _runner.Estimate(e, tg);
+            if (est is double ms) total += ms; else if (e.Rule is not (RuleType.Once or RuleType.Forever)) unknown = true;
+            lines.Add($"{i + 1}. {e.Skill}: {e.TargetName} — {e.Describe(tg?.Product?.DisplayName.ToString())}{(est is double m2 && m2 > 0 ? "  (~" + Pace.Format(m2) + ")" : "")}");
+        }
+        var text = string.Join("\n", lines);
+        if (steps.Count > 1 && total > 0) text += $"\nTotal: about {Pace.Format(total)}{(unknown ? " + more" : "")}";
+        if (note != "") text += "\n" + note;
+        _previewLbl.Text = text;
+    }
+
+    private void AddEntry()
+    {
+        var steps = BuildSteps(out var note);
+        if (steps.Count == 0) { _msg.Text = note == "" ? "Nothing to add." : note; return; }
+        var t = PickedTarget()!;
+        _model.InsertAfter(null, steps); _pendingGoals.Clear(); ShowPending();
+        _msg.Text = $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "\n" + note : "");
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
         {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
             _model.AddGuard(new Guard { Kind = GuardKind.HpBelow, Value = 40 });
             _msg.Text = "Added a safety rule: the queue stops if HP drops below 40% (see the Rules tab).";
         }
+        RefreshForm();
+    }
+
+    /// <summary>Right pane: the add form, or (one step selected) the editor for that step.</summary>
+    private void UpdatePane()
+    {
+        if (!_formReady) return;
+        var one = _selected.Count == 1 ? _selected.First() : null;
+        _addBox.Visible = one == null; _editBox.Visible = one != null;
+        if (one == null) { _editShown = null; return; }
+        var tgt = _targets.FirstOrDefault(t => t.Skill == one.Skill && t.Id == one.TargetId);
+        var product = tgt?.Product?.DisplayName.ToString();
+        if (!ReferenceEquals(one, _editShown))
+        {
+            _editShown = one; _editSync = true; _editValue.SetValueNoSignal(one.Value); _editSync = false;
+        }
+        _editValueRow.Visible = one.Rule != RuleType.Forever;
+        _editName.Text = $"{one.Skill}: {one.TargetName}";
+        _editGoal.Text = one.Describe(product) + (one.DescribeWhen(product) is { Length: > 0 } w ? "\n" + w : "");
+        var est = _runner.Estimate(one, tgt);
+        var state = one.State switch { EntryState.Running => "Running", EntryState.Done => "Done", EntryState.Failed => "Failed", EntryState.Skipped => "Skipped", _ => "Waiting" };
+        _editInfo.Text = state + (one.State == EntryState.Running && _runner.Progress != "" ? "  ·  " + _runner.Progress : one.State == EntryState.Done && one.Note != "" ? "  ·  " + one.Note : "") + (est is double ms && ms > 0 && one.State is EntryState.Pending or EntryState.Running ? $"\nTime left: about {Pace.Format(ms)}" : "") + (one.State is EntryState.Failed && one.Note != "" ? "\n" + one.Note : "");
+        _editRun.Text = one.State is EntryState.Failed or EntryState.Skipped ? "Retry from here" : "Run this now";
     }
 
     private List<Control> _pages = new();
@@ -558,7 +756,7 @@ internal sealed class QueueWindow
 
     private void SetIdle()
     {
-        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target on the Add tab first."; return; }
+        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target in the editor first (nothing selected in the queue)."; return; }
         var t = _shownTargets[_target.Selected];
         if (t.Instant != null) { _msg.Text = "Pick something that keeps running (a skill action or a fight)."; return; }
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
@@ -802,13 +1000,6 @@ internal sealed class QueueWindow
     }
 
     /// <summary>Show or add the steps that make the picked item.</summary>
-    private void PlanItem(bool add)
-    {
-        if (_ctx.CurrentGame is not Game g) return;
-        if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item you want (the Item row)."; return; }
-        _msg.Text = RunPlan(g, _itemMatches[_itemPick.Selected].Id, (int)_planQty.Value, add);
-    }
-
     public string RunPlan(Game g, string itemId, int qty, bool add)
     {
         if (_targets.Count == 0) _targets = Skills.All(g);
@@ -818,6 +1009,27 @@ internal sealed class QueueWindow
         if (!add || r.Steps.Count == 0) return text;
         _model.InsertAfter(null, r.Steps); _selected.Clear(); foreach (var e in r.Steps) _selected.Add(e); Rebuild();
         return $"Added {r.Steps.Count} step(s):\n{text}";
+    }
+
+    /// <summary>Dev: fill the add form. Args: skill|target|rule|value|when|whenValue|ingredients(on/off). Returns the preview.</summary>
+    public string DevForm(string spec, bool press)
+    {
+        Ensure(); if (_targets.Count == 0 && _ctx.CurrentGame is Game g0) _targets = Skills.All(g0);
+        _selected.Clear(); _mode = 0; Rebuild();
+        var a = spec.Split('|');
+        int si = Array.IndexOf(Skills.Names.ToArray(), a[0]); if (si < 0) return "no skill " + a[0];
+        _skill.Select(si); FillTargets();
+        int ti = _shownTargets.FindIndex(t => t.Name.Equals(a[1], StringComparison.OrdinalIgnoreCase)); if (ti < 0) return "no target " + a[1] + " in " + string.Join(", ", _shownTargets.Select(t => t.Name));
+        _target.Select(ti); _pendingGoals.Clear(); FillRules();
+        int ri = _shownRules.FindIndex(r => r.Rule.ToString().Equals(a[2], StringComparison.OrdinalIgnoreCase)); if (ri < 0) return "no rule " + a[2] + " in " + string.Join(", ", _shownRules.Select(r => r.Rule));
+        _rule.Select(ri); _value.Value = double.Parse(a[3]);
+        int wi = Array.FindIndex(Whens, w => w.When.ToString().Equals(a.Length > 4 ? a[4] : "Always", StringComparison.OrdinalIgnoreCase)); _when.Select(Math.Max(0, wi));
+        if (a.Length > 5) _whenValue.Value = double.Parse(a[5]);
+        _ingr.ButtonPressed = a.Length <= 6 || a[6] != "off"; _ingr.EmitSignal(BaseButton.SignalName.Toggled, _ingr.ButtonPressed);
+        RefreshForm();
+        var text = _previewLbl.Text + "\n[button: " + _addStepBtn.Text + "]";
+        if (press) { AddEntry(); text += "\n" + _msg.Text; }
+        return text;
     }
 
     /// <summary>Dev: perform a real mouse drag from row a to row b (1-based) with synthetic events.</summary>
@@ -904,7 +1116,7 @@ internal sealed class QueueWindow
         if (_dragActive) { _dirty = true; return; }
         _dirty = false; _cardOf.Clear();
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
-        if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add tab to put something in it." });
+        if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add form on the right to put something in it." });
         foreach (var c in _intrRows.GetChildren()) { _intrRows.RemoveChild(c); c.QueueFree(); }
         if (_model.Interrupts.Count == 0) _intrRows.AddChild(new Label { Text = "  none" });
         foreach (var i in _model.Interrupts.ToList())
@@ -931,6 +1143,7 @@ internal sealed class QueueWindow
         }
         _idleLabel.Text = _model.Idle == null ? "Nothing: the character stands still once the queue is done." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName} and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
+        UpdatePane();
         _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
         int n = 0;
         foreach (var e in _model.Entries.ToList())
