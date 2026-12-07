@@ -515,22 +515,8 @@ internal sealed class QueueWindow
         if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
         _dragSet = _model.Entries.Where(_selected.Contains).ToList();
         int n = _dragSet.Count;
-        var prevStyle = new StyleBoxFlat { BgColor = new Color(0.25f, 0.2f, 0.06f, 0.95f), BorderColor = new Color(1f, 0.82f, 0.3f), CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 6, ContentMarginBottom = 6 };
-        prevStyle.SetBorderWidthAll(2);
-        var prev = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        prev.AddThemeStyleboxOverride("panel", prevStyle);
-        var prevLabel = new Label { Text = n > 1 ? $"{n} steps" : $"{entry.Skill}: {entry.TargetName}", CustomMinimumSize = new Vector2(180, 0), HorizontalAlignment = HorizontalAlignment.Center };
-        // the preview lives outside the window, so copy the look of a real label of the window instead of relying on inheritance
-        var look = _selLabel;
-        var lf = look.GetThemeFont("font", "Label"); if (lf != null) prevLabel.AddThemeFontOverride("font", lf);
-        prevLabel.AddThemeFontSizeOverride("font_size", Math.Max(14, look.GetThemeFontSize("font_size", "Label")));
-        prevLabel.AddThemeColorOverride("font_color", new Color(1f, 0.95f, 0.8f));
-        prevLabel.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0));
-        prevLabel.AddThemeConstantOverride("outline_size", 4);
-        var prevRow = new HBoxContainer(); prevRow.AddThemeConstantOverride("separation", 8);
-        prevRow.AddChild(Grip()); prevRow.AddChild(prevLabel);
-        prev.AddChild(prevRow);
-        card.SetDragPreview(prev);
+        // no cursor tag: the gap in the list already shows what is being moved (Godot needs a preview control to hide its default one)
+        card.SetDragPreview(new Control { MouseFilter = Control.MouseFilterEnum.Ignore });
 
         // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
         var cards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToList();
