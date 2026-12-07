@@ -91,6 +91,12 @@ internal sealed class Dev
             case "cant": return "cannot attack: '" + Skills.CannotAttack(g!) + "' deaths=" + Skills.DeathCount;
             case "death-sim": Skills.DeathCount++; return "deaths=" + Skills.DeathCount;
             case "rm": { var i = int.Parse(arg) - 1; _model.Remove(_model.Entries[i]); return "removed"; }
+            case "give":
+                {   // give itemId qty : put items into the bank (to repair a mistake of ours, not for the mod's use)
+                    var a = arg.Split(' '); var bank = g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+                    if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(a[0], out var it) || it == null) return "unknown item";
+                    int added = bank.Inventory.AddQuantity(it, int.Parse(a[1]), default); return $"added {added}, now {bank.Inventory.GetQuantity(it)}";
+                }
             case "clear": _model.Entries.Clear(); _model.Touch(); return "cleared";
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
