@@ -98,6 +98,8 @@ internal sealed class Dev
                     int added = bank.Inventory.AddQuantity(it, int.Parse(a[1]), default); return $"added {added}, now {bank.Inventory.GetQuantity(it)}";
                 }
             case "dmove": { var x = arg.Split(' '); return _window.DevMove(x[0], x[1], x.Length < 3 || x[2] != "after"); }
+            case "undo": return _window.DevUndo();
+            case "metrics": return _window.DevMetrics();
             case "fold": return _window.DevFold();
             case "form": return _window.DevForm(arg, false);
             case "addform": return _window.DevForm(arg, true);

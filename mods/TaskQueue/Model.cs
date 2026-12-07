@@ -167,6 +167,14 @@ internal sealed class QueueModel
     }
 
     /// <summary>Swap in another queue (entries, repeat flag, interrupts). Guards stay as they are.</summary>
+    /// <summary>The queue as text (steps, repeat, interrupts), for undo.</summary>
+    public string SnapshotFile() => JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts });
+    public void RestoreFile(string json)
+    {
+        var f = JsonSerializer.Deserialize<QueueFile>(json); if (f == null) return;
+        foreach (var e in f.Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
+        Replace(f);
+    }
     public void Replace(QueueFile f) { Entries = f.Entries; Loop = f.Loop; Interrupts = f.Interrupts; Touch(); }
     public void AddGuard(Guard g) { Guards.Add(g); Touch(); }
     public void RemoveGuard(Guard g) { Guards.Remove(g); Touch(); }

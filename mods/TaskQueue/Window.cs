@@ -22,6 +22,14 @@ internal sealed class QueueWindow
     private OptionButton _itemPick = null!;
     private List<(string Id, string Name)> _itemMatches = new();
     private Label _msg = null!;
+    private PanelContainer _toast = null!;
+    private Button _undoBtn = null!;
+    private string? _undoSnap;
+    private string _undoText = "", _lastToast = "";
+    private ulong _toastAt;
+    private HBoxContainer _footer = null!;
+    private readonly List<Button> _modeBtns = new();
+    private MenuButton _queuesMenu = null!;
     public SavedQueues Saved { get; }
     private LineEdit _saveName = null!, _codeBox = null!;
     private OptionButton _savedPick = null!;
@@ -96,7 +104,7 @@ internal sealed class QueueWindow
     {
         if (!Visible || ++_frames % 10 != 0) return;
         if (_dirty) Rebuild();
-        UpdateHeader();
+        UpdateHeader(); UpdateToast();
         if (_targets.Count == 0 && _ctx.CurrentGame != null) LoadTargets();
     }
 
@@ -236,9 +244,23 @@ internal sealed class QueueWindow
         loop.Toggled += on => { _model.Loop = on; ShowLoop(); _model.Touch(); };
         var more = gs.Button(new MenuButton { Text = "⋯", CustomMinimumSize = new Vector2(40, 40), TooltipText = "More actions" });
         var pop = more.GetPopup(); pop.AddItem("Reset all steps", 0); pop.AddItem("Clear finished steps", 1);
-        pop.IdPressed += id => { if (id == 0) _model.ResetAll(); else _model.ClearFinished(); };
+        pop.IdPressed += id => { var snap = _model.SnapshotFile(); if (id == 0) { _model.ResetAll(); ShowToast("All steps reset to waiting.", snap); } else { _model.ClearFinished(); ShowToast("Finished steps cleared.", snap); } };
+        _queuesMenu = gs.Button(new MenuButton { Text = "Queues ▾", CustomMinimumSize = new Vector2(0, 40), TooltipText = "Load a saved queue (the current one can be brought back with Undo)" });
+        var qpop = _queuesMenu.GetPopup();
+        qpop.AboutToPopup += () =>
+        {
+            qpop.Clear(); int i = 0;
+            foreach (var nm in Saved.Names) qpop.AddItem("Load: " + nm, 100 + i++);
+            if (i > 0) qpop.AddSeparator();
+            qpop.AddItem("Save the current queue…", 1); qpop.AddItem("Manage saved queues", 2);
+        };
+        qpop.IdPressed += id =>
+        {
+            if (id >= 100) { var names = Saved.Names.ToList(); int k = (int)id - 100; if (k < names.Count) LoadSavedNamed(names[k]); }
+            else { ShowTab(2); if (id == 1) _saveName.GrabFocus(); }
+        };
         var right = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; right.AddThemeConstantOverride("separation", 6);
-        var rightRow = new HBoxContainer(); rightRow.AddThemeConstantOverride("separation", 6); rightRow.AddChild(loop); rightRow.AddChild(more);
+        var rightRow = new HBoxContainer(); rightRow.AddThemeConstantOverride("separation", 6); rightRow.AddChild(_queuesMenu); rightRow.AddChild(loop); rightRow.AddChild(more);
         right.AddChild(rightRow); strip.AddChild(right);
         var stripCard = Card(strip); stripCard.AddThemeStyleboxOverride("panel", StripStyle()); box.AddChild(stripCard);
 
@@ -269,7 +291,7 @@ internal sealed class QueueWindow
         SelBtn("All", () => { _selected.Clear(); foreach (var e in _model.Entries) _selected.Add(e); Rebuild(); });
         SelBtn("▲", () => { _model.MoveMany(_selected, -1); });
         SelBtn("▼", () => { _model.MoveMany(_selected, 1); });
-        SelBtn("Duplicate", () => { var c = _model.Duplicate(_selected); _selected.Clear(); foreach (var e in c) _selected.Add(e); Rebuild(); });
+        SelBtn("Duplicate", () => { var snap = _model.SnapshotFile(); var c = _model.Duplicate(_selected); _selected.Clear(); foreach (var e in c) _selected.Add(e); Rebuild(); if (c.Count > 0) ShowToast($"Duplicated {c.Count} step{(c.Count == 1 ? "" : "s")}.", snap); });
         SelBtn("Copy", CopySteps);
         SelBtn("Paste", PasteSteps);
         SelBtn("Remove", () => RemoveSelected());
@@ -304,7 +326,7 @@ internal sealed class QueueWindow
             int mi = idx;
             var mb = gs.Button(new Button { Text = title, ToggleMode = true, ButtonGroup = modeGroup, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ButtonPressed = idx == 0 });
             mb.Pressed += () => { _mode = mi; RefreshForm(); };
-            modeBar.AddChild(mb);
+            modeBar.AddChild(mb); _modeBtns.Add(mb);
         }
         _addBox.AddChild(modeBar);
 
@@ -418,7 +440,7 @@ internal sealed class QueueWindow
         _editRun.Modulate = new Color(0.7f, 1f, 0.7f);
         _editRun.Pressed += () => { if (_editShown != null) _runner.RunFrom(_editShown); };
         var editDel = gs.Button(new Button { Text = "Remove", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 36) });
-        editDel.Pressed += () => { if (_editShown != null) { if (_runner.Current == _editShown) _runner.Pause(); var e = _editShown; _selected.Remove(e); _model.Remove(e); } };
+        editDel.Pressed += () => { if (_editShown != null) { var snap = _model.SnapshotFile(); if (_runner.Current == _editShown) _runner.Pause(); var e = _editShown; _selected.Remove(e); _model.Remove(e); ShowToast($"Removed '{e.TargetName}'.", snap); } };
         editBtns.AddChild(_editRun); editBtns.AddChild(editDel); _editBox.AddChild(editBtns);
         paneBox.AddChild(_editBox);
         queuePage.AddThemeConstantOverride("separation", 6);
@@ -457,9 +479,20 @@ internal sealed class QueueWindow
         f7.AddChild(copyB); f7.AddChild(_codeBox); f7.AddChild(impB); savedPage.AddChild(f7);
         FillSaved();
 
-        _msg = new Label { Text = "", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
-        _msg.AddThemeColorOverride("font_color", new Color(1f, 0.6f, 0.3f));
-        box.AddChild(_msg);
+        // footer: safety rules as chips, shortcuts to the other tabs
+        _footer = new HBoxContainer(); _footer.AddThemeConstantOverride("separation", 6);
+        box.AddChild(_footer);
+        // toast: what just happened, with Undo when it can be undone
+        _msg = new Label { Text = "", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(300, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
+        _msg.AddThemeColorOverride("font_color", new Color(0.16f, 0.14f, 0.09f));
+        var boldMsg = GameFont("Bold"); if (boldMsg != null) _msg.AddThemeFontOverride("font", boldMsg);
+        _undoBtn = gs.Button(new Button { Text = "Undo", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+        _undoBtn.Pressed += UndoLast;
+        var toastRow = new HBoxContainer(); toastRow.AddThemeConstantOverride("separation", 14); toastRow.AddChild(_msg); toastRow.AddChild(_undoBtn);
+        _toast = new PanelContainer { Visible = false };
+        var tsb = Round(new Color(0.94f, 0.90f, 0.81f), null, 8, 0); tsb.ContentMarginLeft = 16; tsb.ContentMarginRight = 10; tsb.ContentMarginTop = 8; tsb.ContentMarginBottom = 8;
+        _toast.AddThemeStyleboxOverride("panel", tsb); _toast.AddChild(toastRow);
+        box.AddChild(_toast);
         var sizeRow = new HBoxContainer(); sizeRow.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); sizeRow.AddChild(ResizeHandle(holder));
         box.AddChild(sizeRow);
         ApplySize(holder, _size);
@@ -631,12 +664,13 @@ internal sealed class QueueWindow
             var gname = $"{t.Product?.DisplayName.ToString() ?? last.TargetName}  ·  " + (last.Rule == RuleType.OwnAtLeast ? $"own {last.Value:N0}" : $"make {last.Value:N0}");
             foreach (var st in steps) { st.GroupId = gid; st.GroupName = gname; }
         }
+        var snapAdd = _model.SnapshotFile();
         _model.InsertAfter(null, steps); _pendingGoals.Clear(); ShowPending();
-        _msg.Text = $"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "\n" + note : "");
+        ShowToast($"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "  " + note : ""), snapAdd);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
         {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
             _model.AddGuard(new Guard { Kind = GuardKind.HpBelow, Value = 40 });
-            _msg.Text = "Added a safety rule: the queue stops if HP drops below 40% (see the Rules tab).";
+            ShowToast("Added the steps and a safety rule: the queue stops if HP drops below 40%.", snapAdd);
         }
         RefreshForm();
     }
@@ -724,6 +758,58 @@ internal sealed class QueueWindow
         int open = _model.Entries.Count(e => e.State is EntryState.Pending or EntryState.Running);
         var left = TotalLeft().Trim().TrimStart('(').TrimEnd(')');
         return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
+    }
+
+    // ---- toast with undo
+    private void ShowToast(string text, string? snapshot)
+    {
+        _msg.Text = text; _undoSnap = snapshot; _undoText = text; UpdateToast();
+    }
+
+    private void UndoLast()
+    {
+        if (_undoSnap == null) return;
+        var snap = _undoSnap; _undoSnap = null;
+        if (_runner.State == RunnerState.Running) _runner.Pause();
+        _model.RestoreFile(snap); _selected.Clear(); _anchor = null;
+        _msg.Text = "Undone."; _lastToast = ""; UpdateToast();
+    }
+
+    /// <summary>Show the toast while there is a message; drop it (and its Undo) a few seconds after the last change.</summary>
+    private void UpdateToast()
+    {
+        var text = _msg.Text;
+        if (text != _lastToast) { _lastToast = text; _toastAt = Godot.Time.GetTicksMsec(); }
+        if (text != "" && Godot.Time.GetTicksMsec() - _toastAt > 9000) { _msg.Text = ""; _undoSnap = null; text = ""; _lastToast = ""; }
+        _toast.Visible = text != "";
+        _undoBtn.Visible = _undoSnap != null && text == _undoText;
+    }
+
+    /// <summary>The footer: one chip per safety rule (click to switch it on/off), and shortcuts.</summary>
+    private void RefreshFooter()
+    {
+        if (_footer == null) return;
+        foreach (var c in _footer.GetChildren()) { _footer.RemoveChild(c); c.QueueFree(); }
+        var gs = _ctx.GameStyle;
+        var cap = new Label { Text = "SAFETY" }; cap.AddThemeFontSizeOverride("font_size", 11); cap.AddThemeColorOverride("font_color", Muted); _footer.AddChild(cap);
+        Button Chip(string text, Action act, string tip, Color? tint = null)
+        {
+            var b = gs.Button(new Button { Text = text, TooltipText = tip });
+            b.AddThemeFontSizeOverride("font_size", 12); if (tint is Color c) b.Modulate = c;
+            b.Pressed += act; _footer.AddChild(b); return b;
+        }
+        var guards = _model.Guards.ToList();
+        if (guards.Count == 0) { var none = new Label { Text = "no safety rules" }; none.AddThemeFontSizeOverride("font_size", 12); none.AddThemeColorOverride("font_color", Muted); _footer.AddChild(none); }
+        foreach (var gd in guards.Take(3))
+        {
+            var g2 = gd;
+            Chip("Stop if " + g2.Describe(), () => { g2.Enabled = !g2.Enabled; _model.Touch(); }, g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on.", g2.Enabled ? new Color(0.7f, 1f, 0.7f) : new Color(0.6f, 0.6f, 0.6f));
+        }
+        if (guards.Count > 3) Chip($"+{guards.Count - 3} more", () => ShowTab(1), "See all rules");
+        Chip($"Interrupts: {(_model.Interrupts.Count == 0 ? "none" : _model.Interrupts.Count.ToString())}", () => ShowTab(1), "Open the Rules tab");
+        Chip($"Saved queues: {Saved.Names.Count()}", () => ShowTab(2), "Open the Saved tab");
+        _footer.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        Chip("+ Add rule", () => { _mode = 2; for (int i = 0; i < _modeBtns.Count; i++) _modeBtns[i].SetPressedNoSignal(i == 2); _selected.Clear(); ShowTab(0); Rebuild(); }, "Add a safety rule or an interrupt");
     }
 
     /// <summary>A heading inside a tab, in the cream of the game's ribbons.</summary>
@@ -848,7 +934,7 @@ internal sealed class QueueWindow
             go.Pressed += () => _runner.RunFrom(entry); row.AddChild(go);
         }
         var del = gs.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove this step" });
-        del.Pressed += () => { if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); };
+        del.Pressed += () => { var snap = _model.SnapshotFile(); if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); ShowToast($"Removed '{entry.TargetName}'.", snap); };
         row.AddChild(del);
 
         var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -976,8 +1062,10 @@ internal sealed class QueueWindow
     private void RemoveSelected()
     {
         if (_selected.Count == 0) return;
+        var snap = _model.SnapshotFile(); int cnt = _selected.Count;
         if (_runner.Current != null && _selected.Contains(_runner.Current)) _runner.Pause();
         _model.RemoveMany(_selected); _selected.Clear(); Rebuild();
+        ShowToast($"Removed {cnt} step{(cnt == 1 ? "" : "s")}.", snap);
     }
 
     private void FillSaved(string? select = null)
@@ -1000,8 +1088,15 @@ internal sealed class QueueWindow
     private void LoadSaved()
     {
         var name = PickedSaved(); if (name == null) { _msg.Text = "No saved queue picked."; return; }
+        LoadSavedNamed(name);
+    }
+
+    private void LoadSavedNamed(string name)
+    {
+        var snap = _model.SnapshotFile();
         if (_runner.State == RunnerState.Running) _runner.Pause();
-        _msg.Text = Saved.Load(name) ? $"Loaded '{name}' (replaced the queue; press Start)." : "That queue no longer exists.";
+        if (Saved.Load(name)) { _selected.Clear(); ShowToast($"Loaded '{name}' (replaced the queue; press Start).", snap); }
+        else _msg.Text = "That queue no longer exists.";
     }
 
     private void DeleteSaved()
@@ -1024,6 +1119,8 @@ internal sealed class QueueWindow
         return $"Added {r.Steps.Count} step(s):\n{text}";
     }
 
+    public string DevMetrics() => _panel == null ? "none" : $"panel size={_panel.Size} min={_panel.GetCombinedMinimumSize()} want={_size} footer={_footer.GetCombinedMinimumSize()} toast={_toast.GetCombinedMinimumSize()} rows={_rows.GetCombinedMinimumSize()} pane={_addBox.GetCombinedMinimumSize()} edit={_editBox.GetCombinedMinimumSize()}";
+    public string DevUndo() { if (_undoSnap == null) return "nothing to undo"; UndoLast(); return "undone"; }
     public string DevFold() { var g = _model.Entries.FirstOrDefault(e => e.GroupId != "")?.GroupId; if (g == null) return "no group"; if (!_collapsed.Remove(g)) _collapsed.Add(g); Rebuild(); return _collapsed.Contains(g) ? "folded" : "unfolded"; }
 
     /// <summary>Dev: fill the add form. Args: skill|target|rule|value|when|whenValue|ingredients(on/off). Returns the preview.</summary>
@@ -1096,9 +1193,10 @@ internal sealed class QueueWindow
         if (f == null) { _msg.Text = why; return; }
         if (f.Entries.Count == 0) { _msg.Text = "The clipboard code has no steps."; return; }
         var anchor = _model.Entries.LastOrDefault(_selected.Contains);
+        var snapP = _model.SnapshotFile();
         var added = f.Entries; QueueModel.RemapGroups(added); _model.InsertAfter(anchor, added);
         _selected.Clear(); foreach (var e in added) _selected.Add(e); Rebuild();
-        _msg.Text = $"Pasted {added.Count} step(s){(anchor == null ? " at the end" : " after the selection")}.";
+        ShowToast($"Pasted {added.Count} step(s){(anchor == null ? " at the end" : " after the selection")}.", snapP);
     }
 
     private void CopyCode()
@@ -1172,7 +1270,7 @@ internal sealed class QueueWindow
         }
         _idleLabel.Text = _model.Idle == null ? "Nothing: the character stands still once the queue is done." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName} and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
-        UpdatePane();
+        UpdatePane(); RefreshFooter();
         _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
         int n = 0; _heads.Clear();
         var list = _model.Entries.ToList();
@@ -1244,7 +1342,7 @@ internal sealed class QueueWindow
             go.Pressed += () => { PrepareRestart(); _runner.RunFrom(first); }; row.AddChild(go);
         }
         var del = gs.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove the whole plan" });
-        del.Pressed += () => { if (_runner.Current != null && m.Contains(_runner.Current)) _runner.Pause(); foreach (var x in m) _selected.Remove(x); _model.RemoveMany(m); };
+        del.Pressed += () => { var snap = _model.SnapshotFile(); if (_runner.Current != null && m.Contains(_runner.Current)) _runner.Pause(); foreach (var x in m) _selected.Remove(x); _model.RemoveMany(m); ShowToast($"Removed the plan ({m.Count} steps).", snap); };
         row.AddChild(del);
 
         var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
