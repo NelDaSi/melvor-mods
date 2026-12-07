@@ -317,6 +317,10 @@ internal sealed class Runner
                 { int n = Skills.KillCount - _killBaseline; return (n >= value, $"{n:N0}/{value:N0} kills"); }
             case RuleType.LevelReach:
                 { int l = t.Level(); return (l >= value, $"level {l}/{value}"); }
+            case RuleType.Knowledge when t.Knowledge != null:
+                { double k = t.Knowledge(); return (k >= value, $"knowledge {k:N0}/{value:N0}"); }
+            case RuleType.Nodes when t.Nodes != null:
+                { int n = t.Nodes(); return (n >= value, $"{n}/{value} nodes"); }
             case RuleType.Minutes:
                 { double m = (Godot.Time.GetTicksMsec() - _startedMs) / 60000.0; return (m >= value, $"{m:0.0}/{value} min"); }
             case RuleType.Forever:

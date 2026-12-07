@@ -81,4 +81,4 @@ Drag the corner grip at the bottom-right of the window to make it bigger (the qu
 
 ## Astrology
 
-Skill "Astrology": one target per unlocked constellation. A step studies that constellation until its rule is met (minutes, forever, or reach an Astrology level). Item-count rules only apply when the Item row is used with "item at least".
+Skill "Astrology": one target per unlocked constellation. A step studies that constellation until its rule is met (minutes, forever, or reach an Astrology level). Extra rules for constellations: **until constellation knowledge N** and **until N minor nodes available** (the nodes that the knowledge has made unlockable). Item-count rules only apply with "item at least".

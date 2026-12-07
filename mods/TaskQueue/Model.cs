@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace TaskQueue;
 
-public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever, ItemAtLeast, Kills, Once }
+public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever, ItemAtLeast, Kills, Once, Knowledge, Nodes }
 
 public enum EntryState { Pending, Running, Done, Failed, Skipped }
 
@@ -62,6 +62,8 @@ public sealed class QueueEntry
         RuleType.LevelReach => $"until {skill} level {value}",
         RuleType.Minutes => $"for {value} min",
         RuleType.Kills => $"kill {value:N0}",
+        RuleType.Knowledge => $"until knowledge {value:N0}",
+        RuleType.Nodes => $"until {value} minor nodes available",
         RuleType.Once => skill == "Sell" ? (value <= 0 ? "sell all" : $"sell all but {value:N0}") : "once",
         _ => "until stopped",
     };

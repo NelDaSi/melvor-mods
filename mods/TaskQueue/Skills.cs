@@ -44,6 +44,9 @@ internal sealed class SkillTarget
     public int ProductQty { get; init; } = 1;
     /// <summary>An item this target is a source of even though it is not the main product (a fishing spot's catch). Used by plan-an-item only.</summary>
     public Func<IEnumerable<Item>>? Provides { get; init; }
+    /// <summary>Astrology: this constellation's knowledge and how many minor nodes that knowledge has made available.</summary>
+    public Func<double>? Knowledge { get; init; }
+    public Func<int>? Nodes { get; init; }
     public string Key => $"{Skill}/{Id}";
 }
 
@@ -372,6 +375,7 @@ internal static class Skills
                     Level = () => astro.Experience.Level, Count = i => astro.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(astro.Action, () => { astro.Action.SelectedConstellation = active; astro.Action.StudyConstellation(active); }),
                     IsRunning = () => astro.Action.IsStarted && astro.Action.StudiedConstellation == active, Stop = () => astro.Action.TryStop(true),
+                    Knowledge = () => active.Knowledge, Nodes = () => active.AvailableMinorNodeCount,
                     Unlocked = GamesByMalcs.Melvor2.Entities.Astrology.AstrologyActionComponent.AreConstellationRequirementsMet(active) && con.ShowInMilestones,
                 });
             }
