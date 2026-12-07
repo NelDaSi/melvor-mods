@@ -78,3 +78,7 @@ Opaque panel. Drag the title bar to move it (kept on screen). Interrupt and entr
 ## Resizable window
 
 Drag the corner grip at the bottom-right of the window to make it bigger (the queue list gets the extra height). The window is centred, so it grows in both directions and the corner follows the mouse. The size is remembered in `window.json` and is limited to the screen; the minimum is 720×560.
+
+## Astrology
+
+Skill "Astrology": one target per unlocked constellation. A step studies that constellation until its rule is met (minutes, forever, or reach an Astrology level). Item-count rules only apply when the Item row is used with "item at least".

@@ -50,7 +50,7 @@ internal sealed class SkillTarget
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
 internal static class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Combat", "Sell", "Equip" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Astrology", "Combat", "Sell", "Equip" };
 
     public static Action<string>? Log;
 
@@ -358,6 +358,21 @@ internal static class Skills
                     }),
                     IsRunning = () => th.Action.IsStarted, Stop = () => th.Action.TryStop(true),
                     Unlocked = th.Action.CanThieveRecipe(active) && rec.ShowInMilestones,
+                });
+            }
+
+        var astro = ents.OfType<GamesByMalcs.Melvor2.Entities.Astrology.AstrologyEntity>().FirstOrDefault();
+        if (astro != null)
+            foreach (var kv in astro.Action.ActiveConstellations)
+            {
+                var active = kv.Value; var con = kv.Key;
+                list.Add(new SkillTarget
+                {
+                    Skill = "Astrology", Id = con.LocalId, Name = con.DisplayName.ToString(),
+                    Level = () => astro.Experience.Level, Count = i => astro.Action.Inventory.GetQuantity(i),
+                    Start = () => StartAction(astro.Action, () => { astro.Action.SelectedConstellation = active; astro.Action.StudyConstellation(active); }),
+                    IsRunning = () => astro.Action.IsStarted && astro.Action.StudiedConstellation == active, Stop = () => astro.Action.TryStop(true),
+                    Unlocked = GamesByMalcs.Melvor2.Entities.Astrology.AstrologyActionComponent.AreConstellationRequirementsMet(active) && con.ShowInMilestones,
                 });
             }
 
