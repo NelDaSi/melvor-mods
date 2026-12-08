@@ -1,4 +1,4 @@
-// libmelvormods.dylib – injected with DYLD_INSERT_LIBRARIES. Attaches to the .NET runtime Godot already
+// libmelvormods.dylib (macOS, DYLD_INSERT_LIBRARIES) / libmelvormods.so (Linux, LD_PRELOAD). Attaches to the .NET runtime Godot already
 // started (hostfxr "already initialized" path) and calls MelvorMods.Core.Bootstrap.NativeEntry().
 #include <dlfcn.h>
 #include <stdarg.h>
@@ -13,6 +13,12 @@ typedef int (*init_fn)(const char *runtime_config, const void *params, void **ha
 typedef int (*get_delegate_fn)(void *handle, int type, void **delegate);
 typedef int (*close_fn)(void *handle);
 typedef int (*load_fn)(const char *asm_path, const char *type_name, const char *method, const char *delegate_type, void *reserved, void **out);
+
+#ifdef __APPLE__
+#define LIBEXT "dylib"
+#else
+#define LIBEXT "so"
+#endif
 
 #define HDT_LOAD_ASSEMBLY_AND_GET_FUNCTION_POINTER 5
 #define UNMANAGEDCALLERSONLY_METHOD ((const char *)-1)
@@ -35,7 +41,7 @@ static void *worker(void *arg) {
     // wait for Godot to bring up coreclr
     void *clr = NULL;
     for (int i = 0; i < 1200 && !clr; i++) {
-        snprintf(path, sizeof path, "%s/libcoreclr.dylib", game_dir);
+        snprintf(path, sizeof path, "%s/libcoreclr." LIBEXT "", game_dir);
         clr = dlopen(path, RTLD_NOLOAD | RTLD_NOW);
         if (!clr) usleep(100000);
     }
@@ -43,7 +49,7 @@ static void *worker(void *arg) {
     logf_("coreclr loaded; letting runtime settle");
     sleep(3);
 
-    snprintf(path, sizeof path, "%s/libhostfxr.dylib", game_dir);
+    snprintf(path, sizeof path, "%s/libhostfxr." LIBEXT "", game_dir);
     void *fxr = dlopen(path, RTLD_NOW);
     if (!fxr) { logf_("dlopen hostfxr failed: %s", dlerror()); return NULL; }
     init_fn init = dlsym(fxr, "hostfxr_initialize_for_runtime_config");

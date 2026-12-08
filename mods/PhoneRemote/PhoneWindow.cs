@@ -95,7 +95,7 @@ internal sealed class PhoneWindow
         signOut.Pressed += () => { _web.SignOutAll(); Refresh(); };
         foot.AddChild(_phones); foot.AddChild(signOut); box.AddChild(foot);
         _msg = Text("", 13, new Color(1f, 0.6f, 0.5f)); box.AddChild(_msg);
-        box.AddChild(Text("Away from home: install Tailscale (free) on this computer and the phone, sign in to the same account, then pick the Tailscale address above. The computer must stay on and awake with the game running. If the phone cannot open the page, macOS may be asking to let the game accept connections: allow it.", 12, Muted));
+        box.AddChild(Text("Away from home: install Tailscale (free) on this computer and the phone, sign in to the same account, then pick the Tailscale address above. The computer must stay on and awake with the game running. If the phone cannot open the page, your firewall may be blocking port 48731 (macOS asks to let the game accept connections: allow it; on Linux open the port, e.g. firewall-cmd --add-port=48731/tcp).", 12, Muted));
 
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
         _panel = holder;
