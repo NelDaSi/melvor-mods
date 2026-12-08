@@ -31,7 +31,7 @@ internal sealed class QueueWindow
     private MenuButton _queuesMenu = null!;
     public SavedQueues Saved { get; }
     private LineEdit _saveName = null!, _codeBox = null!;
-    private OptionButton _savedPick = null!;
+    private VBoxContainer _savedRows = null!;
     private VBoxContainer _guardRows = null!;
     private OptionButton _guardKind = null!;
     private SpinBox _guardValue = null!;
@@ -496,24 +496,36 @@ internal sealed class QueueWindow
         rPaneBox.AddChild(_idleSkill); rPaneBox.AddChild(_idleTarget); rPaneBox.AddChild(idleSet);
         rulesPage.AddChild(rSplit);
 
-        // Saved tab
-        savedPage.AddChild(Section("Save the current queue"));
-        var f6 = new HBoxContainer();
-        _saveName = new LineEdit { PlaceholderText = "name…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        var saveB = gs.Button(new Button { Text = "Save current" }); saveB.Pressed += SaveCurrent;
-        f6.AddChild(_saveName); f6.AddChild(saveB); savedPage.AddChild(f6);
-        savedPage.AddChild(Section("Saved queues"));
-        var f6b = new HBoxContainer();
-        _savedPick = gs.Button(new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(220, 0) });
-        var loadB = gs.Button(new Button { Text = "Load" }); loadB.Pressed += LoadSaved;
-        var delB = gs.Button(new Button { Text = "Delete" }); delB.Pressed += DeleteSaved;
-        f6b.AddChild(_savedPick); f6b.AddChild(loadB); f6b.AddChild(delB); savedPage.AddChild(f6b);
-        savedPage.AddChild(Section("Share codes"));
-        var f7 = new HBoxContainer();
-        var copyB = gs.Button(new Button { Text = "Copy code" }); copyB.Pressed += CopyCode;
-        _codeBox = new LineEdit { PlaceholderText = "paste a TQ1: code here…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(220, 0) };
-        var impB = gs.Button(new Button { Text = "Import" }); impB.Pressed += ImportCode;
-        f7.AddChild(copyB); f7.AddChild(_codeBox); f7.AddChild(impB); savedPage.AddChild(f7);
+        // Saved tab: the saved queues on the left, saving and sharing on the right (like the other tabs)
+        var sSplit = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; sSplit.AddThemeConstantOverride("separation", 12);
+        var sLeftScroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var sLeft = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; sLeft.AddThemeConstantOverride("separation", 8); sLeftScroll.AddChild(sLeft);
+        sLeft.AddChild(Section("Saved queues"));
+        sLeft.AddChild(Hint("Loading one replaces the queue you have now. Undo brings it back."));
+        _savedRows = new VBoxContainer(); _savedRows.AddThemeConstantOverride("separation", 4); sLeft.AddChild(_savedRows);
+        sSplit.AddChild(sLeftScroll);
+
+        var sPane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var sPaneStyle = StripStyle(); sPaneStyle.ContentMarginLeft = 14; sPaneStyle.ContentMarginRight = 10; sPaneStyle.ContentMarginTop = 12; sPaneStyle.ContentMarginBottom = 12;
+        sPane.AddThemeStyleboxOverride("panel", sPaneStyle);
+        var sPaneScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var sPaneBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; sPaneBox.AddThemeConstantOverride("separation", 10);
+        sPaneScroll.AddChild(sPaneBox); sPane.AddChild(sPaneScroll); sSplit.AddChild(sPane);
+
+        sPaneBox.AddChild(Section("Save the current queue"));
+        sPaneBox.AddChild(Cap("Name"));
+        _saveName = new LineEdit { PlaceholderText = "for example: Ore stock", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var saveB = gs.Button(new Button { Text = "Save current queue", CustomMinimumSize = new Vector2(0, 36) }); saveB.Pressed += SaveCurrent;
+        sPaneBox.AddChild(_saveName); sPaneBox.AddChild(saveB);
+        sPaneBox.AddChild(new HSeparator());
+        sPaneBox.AddChild(Section("Share a queue"));
+        sPaneBox.AddChild(Hint("A share code is a line of text that holds your whole queue. Copy yours to send it to someone, or paste one you got to add it to your saved queues."));
+        var copyB = gs.Button(new Button { Text = "Copy a code for my current queue", CustomMinimumSize = new Vector2(0, 36) }); copyB.Pressed += CopyCode;
+        _codeBox = new LineEdit { PlaceholderText = "paste a code here (starts with TQ1:)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
+        var impB = gs.Button(new Button { Text = "Import this code", CustomMinimumSize = new Vector2(0, 36) }); impB.Pressed += ImportCode;
+        sPaneBox.AddChild(copyB); sPaneBox.AddChild(_codeBox); sPaneBox.AddChild(impB);
+        sPaneBox.AddChild(Hint("An imported queue is saved under the name above, or under today's date if the name is empty."));
+        savedPage.AddChild(sSplit);
         FillSaved();
 
         // footer: safety rules as chips, shortcuts to the other tabs
@@ -1247,13 +1259,24 @@ internal sealed class QueueWindow
 
     private void FillSaved(string? select = null)
     {
-        _savedPick.Clear();
+        foreach (var c in _savedRows.GetChildren()) { _savedRows.RemoveChild(c); c.QueueFree(); }
         var names = Saved.Names.ToList();
-        foreach (var n in names) _savedPick.AddItem(n);
-        if (names.Count > 0) _savedPick.Select(Math.Max(0, select == null ? 0 : names.IndexOf(select)));
+        if (names.Count == 0) _savedRows.AddChild(new Label { Text = "  Nothing saved yet. Name your queue on the right and press Save." });
+        var bold = GameFont("Bold");
+        foreach (var n in names)
+        {
+            var name = n; var q = Saved.Items[name];
+            int steps = q.Entries.Count, kept = q.Entries.Count(e => e.IsKeep());
+            var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
+            var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; info.AddThemeConstantOverride("separation", 2);
+            var nl = new Label { Text = name, ClipText = true }; if (bold != null) nl.AddThemeFontOverride("font", bold); nl.AddThemeFontSizeOverride("font_size", 15);
+            var dl = new Label { Text = $"{steps} step{(steps == 1 ? "" : "s")}" + (kept > 0 ? $"  ·  {kept} kept stocked" : "") }; dl.AddThemeColorOverride("font_color", Muted); dl.AddThemeFontSizeOverride("font_size", 12);
+            info.AddChild(nl); info.AddChild(dl);
+            var load = _ctx.GameStyle.Button(new Button { Text = "Load", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Replace the queue with this one" }); load.Pressed += () => LoadSavedNamed(name);
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Delete this saved queue" }); del.Pressed += () => { Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'."; };
+            row.AddChild(info); row.AddChild(load); row.AddChild(del); _savedRows.AddChild(Card(row));
+        }
     }
-
-    private string? PickedSaved() => _savedPick.Selected >= 0 ? _savedPick.GetItemText(_savedPick.Selected) : null;
 
     private void SaveCurrent()
     {
@@ -1262,24 +1285,12 @@ internal sealed class QueueWindow
         Saved.Save(name); FillSaved(name); _msg.Text = $"Saved as '{name}'.";
     }
 
-    private void LoadSaved()
-    {
-        var name = PickedSaved(); if (name == null) { _msg.Text = "No saved queue picked."; return; }
-        LoadSavedNamed(name);
-    }
-
     private void LoadSavedNamed(string name)
     {
         var snap = _model.SnapshotFile();
         if (_runner.State == RunnerState.Running) _runner.Pause();
         if (Saved.Load(name)) { _selected.Clear(); ShowToast($"Loaded '{name}' (replaced the queue; press Start).", snap); }
         else _msg.Text = "That queue no longer exists.";
-    }
-
-    private void DeleteSaved()
-    {
-        var name = PickedSaved(); if (name == null) return;
-        Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'.";
     }
 
     /// <summary>Show or add the steps that make the picked item.</summary>
@@ -1399,7 +1410,7 @@ internal sealed class QueueWindow
         if (code == "") code = DisplayServer.ClipboardGet().Trim();
         var name = _saveName.Text.Trim(); if (name == "") name = "Imported " + DateTime.Now.ToString("MM-dd HH:mm");
         if (!Saved.Import(code, name, out var why)) { _msg.Text = why; return; }
-        FillSaved(name); _codeBox.Text = ""; _msg.Text = $"Imported as '{name}'. Pick it and press Load.";
+        FillSaved(name); _codeBox.Text = ""; _msg.Text = $"Imported as '{name}'. It is in the list on the left.";
     }
 
     private void AddGuard()
