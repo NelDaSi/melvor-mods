@@ -17,7 +17,7 @@ internal sealed class Runner
     private int _frames;
     private int _notRunningChecks;
     /// <summary>The queue has nothing in order left but keep-stocked groups are on: the idle action runs and the groups are watched.</summary>
-    private bool _idling;
+    private bool _idling, _waitForKeep;
     /// <summary>Nothing in order is left; only the keep-stocked groups are being watched.</summary>
     public bool Idling => _idling;
     private readonly Dictionary<QueueEntry, ulong> _cooldown = new();
@@ -50,10 +50,13 @@ internal sealed class Runner
     public void Start()
     {
         if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
-        _idling = false; State = RunnerState.Running; Status = "Starting…"; Advance();
+        _idling = false; _waitForKeep = false; State = RunnerState.Running; Status = "Starting…"; Advance();
     }
 
     public QueueEntry? Current => _current;
+
+    /// <summary>A keep-stocked group was switched on: if the queue stopped only because all of them were off, carry on.</summary>
+    public void WakeIfWaiting() { if (_waitForKeep && State == RunnerState.Idle) Start(); }
 
     /// <summary>Jump to an entry: what runs is stopped, the steps before it are skipped this round, it and the ones after start afresh.</summary>
     public void RunFrom(QueueEntry entry)
@@ -417,12 +420,13 @@ internal sealed class Runner
                 try { _target?.Stop(); } catch { }
                 _target = null; _current = null;
                 bool keeping = _model.Entries.Any(e => e.IsKeep() && !e.IsOff());
+                _waitForKeep = !keeping && _model.Entries.Any(e => e.IsKeep());   // keep-stocked groups exist but are all off: switching one on wakes the queue
                 if (!keeping && !_model.Entries.Any(e => e.IsOrdered()))
                 {   // nothing in the queue to run at all: that is not "the queue finished", so the idle action stays out of it
                     State = RunnerState.Idle; Status = "Nothing to run: the queue is empty."; Changed?.Invoke(); return;
                 }
                 if (keeping) { _idling = true; State = RunnerState.Running; } else State = RunnerState.Idle;
-                StartIdle(g, keeping ? "Keeping stocked" : "Queue finished");
+                StartIdle(g, keeping ? "Keeping stocked" : _waitForKeep ? "Nothing left to run (keep-stocked groups are off)" : "Queue finished");
                 Changed?.Invoke(); return;
             }
             if (t == null)

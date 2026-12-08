@@ -125,6 +125,13 @@ internal sealed class Dev
             case "pause": _runner.Pause(); return _runner.Status;
             case "state":
                 return $"runner={_runner.State} status='{_runner.Status}'\n" + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
+            case "plus": return _window.DevPlus(arg);
+            case "reflect":
+                {   // reflect Namespace.Type : list public members (to learn the game's API)
+                    var ty = typeof(Game).Assembly.GetTypes().FirstOrDefault(x => x.FullName == arg || x.Name == arg); if (ty == null) return "no such type";
+                    var fl = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+                    return ty.FullName + " : " + ty.BaseType?.Name + "\n" + string.Join("\n", ty.GetMembers(fl).Where(m => m is not System.Reflection.MethodInfo { IsSpecialName: true }).Select(m => m.MemberType + " " + m.ToString()));
+                }
             case "addstep":
                 {   // addstep Skill|Target|Rule|Value[|When|WhenValue]   (Rule/When are enum names)
                     var p = arg.Split('|'); var t = Skills.All(g!).First(x => x.Skill == p[0] && x.Name == p[1]);
@@ -136,6 +143,7 @@ internal sealed class Dev
                 {   // keep <group name> on|off|enable|disable
                     var a2 = arg.Split(' '); var gid = _model.Entries.FirstOrDefault(e => e.GroupName == a2[0])?.GroupId; if (gid == null) return "no such group";
                     if (a2[1] is "on" or "off") _model.SetGroupKeep(gid, a2[1] == "on"); else _model.SetGroupOff(gid, a2[1] == "disable");
+                    if (a2[1] is "on" or "enable") _runner.WakeIfWaiting();
                     return "ok";
                 }
             case "targets": return string.Join(", ", Skills.All(g!).Where(t => t.Unlocked && t.Skill == arg).Select(t => t.Name));

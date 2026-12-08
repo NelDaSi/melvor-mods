@@ -408,7 +408,7 @@ internal sealed class QueueWindow
         _editBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Visible = false }; _editBox.AddThemeConstantOverride("separation", 10);
         var editHead = new HBoxContainer(); editHead.AddThemeConstantOverride("separation", 6);
         _editTitle = Section("Edit step"); _editTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        var newStep = gs.Button(new Button { Text = "New step" }); newStep.Pressed += () => { _selected.Clear(); Rebuild(); };
+        var newStep = gs.Button(new Button { Text = "New step" }); newStep.Pressed += () => { _addGroup = null; _selected.Clear(); Rebuild(); };
         editHead.AddChild(_editTitle); editHead.AddChild(newStep);
         _editBox.AddChild(editHead);
         _editName = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) };
@@ -637,19 +637,28 @@ internal sealed class QueueWindow
         _previewLbl.Text = text;
     }
 
+    /// <summary>Set by the "+" on a group header: the next step added from the form goes into that group.</summary>
+    private string? _addGroup;
+    public string DevPlus(string group) { _addGroup = _model.Entries.FirstOrDefault(e => e.GroupName == group)?.GroupId; return _addGroup == null ? "no such group" : "next step goes into " + group; }
+
     private void AddEntry()
     {
         var steps = BuildSteps(out var note);
         if (steps.Count == 0) { _msg.Text = note == "" ? "Nothing to add." : note; return; }
         var t = PickedTarget()!;
-        if (steps.Count > 1)
+        var into = _addGroup == null ? null : _model.Entries.Where(x => x.GroupId == _addGroup).ToList();
+        if (into is { Count: > 0 })
+        {   // "+" on a group header: the new steps join that group
+            foreach (var st in steps) { st.GroupId = into[0].GroupId; st.GroupName = into[0].GroupName; st.GroupKeep = into[0].GroupKeep; st.GroupOff = into[0].GroupOff; }
+        }
+        else if (steps.Count > 1)
         {   // the steps of one plan stay together as a group
             var last = steps[^1]; var gid = Guid.NewGuid().ToString("N")[..8];
             var gname = $"{t.Product?.DisplayName.ToString() ?? last.TargetName}  ·  " + (last.Rule == RuleType.OwnAtLeast ? $"own {last.Value:N0}" : $"make {last.Value:N0}");
             foreach (var st in steps) { st.GroupId = gid; st.GroupName = gname; }
         }
         var snapAdd = _model.SnapshotFile();
-        _model.InsertAfter(null, steps); _pendingGoals.Clear(); ShowPending();
+        _model.InsertAfter(into is { Count: > 0 } ? into[^1] : null, steps); _pendingGoals.Clear(); ShowPending(); _addGroup = null;
         ShowToast($"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "  " + note : ""), snapAdd);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
         {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
@@ -1370,13 +1379,15 @@ internal sealed class QueueWindow
         info.AddThemeColorOverride("font_color", Muted); info.AddThemeFontSizeOverride("font_size", 12);
         l2.AddChild(bar); l2.AddChild(info); mid.AddChild(l2);
         row.AddChild(mid);
+        var plus = gs.Button(new Button { Text = "+", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(34, 0), TooltipText = "Add a step to this group: fill in the Add form, then press its button" });
+        plus.Pressed += () => { _addGroup = gid; _selected.Clear(); ShowTab(0); Rebuild(); _msg.Text = $"The next step you add goes into \"{m[0].GroupName}\"."; }; row.AddChild(plus);
         var mode = gs.Button(new Button { Text = "Keep stocked", ToggleMode = true, ButtonPressed = keep, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             TooltipText = "Off: the steps run once, in order.\nOn: the steps are not run in order. Whenever one of them is needed (you own less than its \"only if\" amount) the queue does it until its goal is met, then carries on." });
         if (keep) mode.Modulate = new Color(0.6f, 1f, 0.6f);
-        mode.Toggled += on => _model.SetGroupKeep(gid, on); row.AddChild(mode);
+        mode.Toggled += on => { _model.SetGroupKeep(gid, on); if (on) _runner.WakeIfWaiting(); }; row.AddChild(mode);
         var onb = gs.Button(new Button { Text = off ? "Off" : "On", ToggleMode = true, ButtonPressed = !off, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(46, 0),
             Modulate = off ? new Color(1f, 0.6f, 0.5f) : new Color(0.6f, 1f, 0.6f), TooltipText = off ? "This group is switched off. Click to switch it on." : "This group is on. Click to switch it off." });
-        onb.Toggled += on => _model.SetGroupOff(gid, !on); row.AddChild(onb);
+        onb.Toggled += on => { _model.SetGroupOff(gid, !on); if (on) _runner.WakeIfWaiting(); }; row.AddChild(onb);
         if (!keep && done < m.Count)
         {
             var first = m.First(x => x.State != EntryState.Done);
