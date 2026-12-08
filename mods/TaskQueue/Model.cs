@@ -59,12 +59,12 @@ public sealed class QueueEntry
 
     public string DescribeWhen(string? productName) => When switch
     {
-        WhenType.ProductBelow => $"only if you own < {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
-        WhenType.ProductAtLeast => $"only if you own ≥ {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
-        WhenType.ItemBelow => $"only if you own < {WhenValue:N0} {ItemName}",
-        WhenType.ItemAtLeast => $"only if you own ≥ {WhenValue:N0} {ItemName}",
-        WhenType.LevelBelow => $"only if {Skill} level < {WhenValue}",
-        WhenType.LevelAtLeast => $"only if {Skill} level ≥ {WhenValue}",
+        WhenType.ProductBelow => $"only if you own fewer than {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
+        WhenType.ProductAtLeast => $"only if you own at least {WhenValue:N0}{(productName == null ? "" : " " + productName)}",
+        WhenType.ItemBelow => $"only if you own fewer than {WhenValue:N0} {ItemName}",
+        WhenType.ItemAtLeast => $"only if you own at least {WhenValue:N0} {ItemName}",
+        WhenType.LevelBelow => $"only if {Skill} level is below {WhenValue}",
+        WhenType.LevelAtLeast => $"only if {Skill} level is at least {WhenValue}",
         _ => "",
     };
 
@@ -115,7 +115,7 @@ public sealed class Guard
     {
         GuardKind.HpBelow => $"HP below {Value}% (combat)",
         GuardKind.FoodBelow => $"selected combat food below {Value:N0} (combat)",
-        _ => $"you own < {Value:N0} {ItemName}",
+        _ => $"you own fewer than {Value:N0} {ItemName}",
     };
 }
 

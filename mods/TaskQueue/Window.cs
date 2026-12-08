@@ -57,21 +57,23 @@ internal sealed class QueueWindow
     private PanelContainer _ingrBox = null!, _previewBox = null!;
     private Button _ingr = null!;
     private Label _previewLbl = null!, _editTitle = null!, _editName = null!, _editGoal = null!, _editInfo = null!;
-    private Button _addStepBtn = null!, _editRun = null!;
+    private Button _addStepBtn = null!, _editRun = null!, _moreBtn = null!;
+    private Label _valueUnit = null!, _whenUnit = null!, _ruleHint = null!, _whenHint = null!;
+    private VBoxContainer _moreBox = null!;
     private SpinBox _editValue = null!;
     private QueueEntry? _editShown;
     private bool _editSync;
 
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
-        (RuleType.Gain, "gain N of its item"), (RuleType.OwnAtLeast, "until you own N of its item"),
-        (RuleType.ItemAtLeast, "until you own N of the picked item"), (RuleType.Kills, "kill N enemies"), (RuleType.LevelReach, "until skill level N"), (RuleType.KnowledgeGain, "gain N knowledge"), (RuleType.Knowledge, "until constellation knowledge N"), (RuleType.Nodes, "until N minor nodes available"), (RuleType.Minutes, "for N minutes"), (RuleType.Forever, "until stopped"),
+        (RuleType.Gain, "Gain more (from now on)"), (RuleType.OwnAtLeast, "Reach a total of"),
+        (RuleType.ItemAtLeast, "Reach a total of (another item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach skill level"), (RuleType.KnowledgeGain, "Gain more knowledge"), (RuleType.Knowledge, "Reach constellation knowledge"), (RuleType.Nodes, "Reach minor nodes available"), (RuleType.Minutes, "Run for"), (RuleType.Forever, "Keep going (until I stop it)"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
     {
-        (WhenType.Always, "always"), (WhenType.ProductBelow, "only if you own fewer than N of its item"), (WhenType.ProductAtLeast, "only if you own at least N of its item"),
-        (WhenType.ItemBelow, "only if you own fewer than N of the picked item"), (WhenType.ItemAtLeast, "only if you own at least N of the picked item"), (WhenType.LevelBelow, "only if skill level is below N"), (WhenType.LevelAtLeast, "only if skill level is at least N"),
+        (WhenType.Always, "Always run it"), (WhenType.ProductBelow, "Only if I own fewer than"), (WhenType.ProductAtLeast, "Only if I own at least"),
+        (WhenType.ItemBelow, "Only if I own fewer than (another item)"), (WhenType.ItemAtLeast, "Only if I own at least (another item)"), (WhenType.LevelBelow, "Only if my skill level is below"), (WhenType.LevelAtLeast, "Only if my skill level is at least"),
     };
 
     public QueueWindow(IModContext ctx, QueueModel model, Runner runner, SavedQueues saved)
@@ -308,6 +310,7 @@ internal sealed class QueueWindow
         paneScroll.AddChild(paneBox); pane.AddChild(paneScroll); split.AddChild(pane);
         queuePage.AddChild(split);
 
+        Label Hint(string text = "") { var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; l.AddThemeColorOverride("font_color", Muted); l.AddThemeFontSizeOverride("font_size", 12); return l; }
         Label Cap(string text) { var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; l.AddThemeColorOverride("font_color", Muted); l.AddThemeFontSizeOverride("font_size", 12); return l; }
         OptionButton Drop(OptionButton o) { o.ClipText = true; o.FitToLongestItem = false; o.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; o.CustomMinimumSize = new Vector2(60, 0); return gs.Button(o); }
         SpinBox Spin(double min, double val, float w = 110) => new SpinBox { MinValue = min, MaxValue = 100000000, Value = val, Step = 1, CustomMinimumSize = new Vector2(w, 0) };
@@ -327,7 +330,7 @@ internal sealed class QueueWindow
         _addBox.AddChild(modeBar);
 
         _whatBox = new VBoxContainer(); _whatBox.AddThemeConstantOverride("separation", 4);
-        _whatBox.AddChild(Cap("What to do"));
+        _whatBox.AddChild(Cap("1.  What should it do?"));
         _skill = Drop(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
         _skill.ItemSelected += _ => FillTargets();
         _target = Drop(new OptionButton());
@@ -352,29 +355,41 @@ internal sealed class QueueWindow
         // step form
         _stepForm = new VBoxContainer(); _stepForm.AddThemeConstantOverride("separation", 10);
         var untilBox = new VBoxContainer(); untilBox.AddThemeConstantOverride("separation", 4);
-        untilBox.AddChild(Cap("Until"));
+        untilBox.AddChild(Cap("2.  How much?"));
         _rule = Drop(new OptionButton()); _rule.ItemSelected += _ => RefreshForm();
         _value = Spin(0, 100); _value.ValueChanged += _ => RefreshForm();
-        var orBtn = gs.Button(new Button { Text = "+ or" }); orBtn.Pressed += AddOrGoal;
-        var orClr = gs.Button(new Button { Text = "Clear" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); RefreshForm(); };
-        var untilRow = new HBoxContainer(); untilRow.AddThemeConstantOverride("separation", 6); untilRow.AddChild(_rule); untilRow.AddChild(_value);
-        var orRow = new HBoxContainer(); orRow.AddThemeConstantOverride("separation", 6); orRow.AddChild(orBtn); orRow.AddChild(orClr);
-        _pendingLbl = new Label { Modulate = new Color(0.8f, 0.9f, 1f), AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, CustomMinimumSize = new Vector2(60, 0) };
-        untilBox.AddChild(untilRow); untilBox.AddChild(orRow); untilBox.AddChild(_pendingLbl);
+        _valueUnit = new Label { VerticalAlignment = VerticalAlignment.Center };
+        var valRow = new HBoxContainer(); valRow.AddThemeConstantOverride("separation", 8); valRow.AddChild(_value); valRow.AddChild(_valueUnit);
+        _ruleHint = Hint();
+        untilBox.AddChild(_rule); untilBox.AddChild(valRow); untilBox.AddChild(_ruleHint);
         _stepForm.AddChild(untilBox);
 
         var onlyBox = new VBoxContainer(); onlyBox.AddThemeConstantOverride("separation", 4);
-        onlyBox.AddChild(Cap("Only if"));
+        onlyBox.AddChild(Cap("3.  Only when…  (optional)"));
         _when = Drop(new OptionButton()); foreach (var w in Whens) _when.AddItem(w.Label);
         _when.ItemSelected += _ => RefreshForm();
         _whenValue = Spin(1, 100); _whenValue.ValueChanged += _ => RefreshForm();
-        var whenRow = new HBoxContainer(); whenRow.AddThemeConstantOverride("separation", 6); whenRow.AddChild(_when); whenRow.AddChild(_whenValue);
-        onlyBox.AddChild(whenRow); _stepForm.AddChild(onlyBox);
+        _whenUnit = new Label { VerticalAlignment = VerticalAlignment.Center };
+        var whenRow = new HBoxContainer(); whenRow.AddThemeConstantOverride("separation", 8); whenRow.AddChild(_whenValue); whenRow.AddChild(_whenUnit);
+        _whenHint = Hint();
+        onlyBox.AddChild(_when); onlyBox.AddChild(whenRow); onlyBox.AddChild(_whenHint); _stepForm.AddChild(onlyBox);
+
+        // more options: a second way for the step to end
+        var orBtn = gs.Button(new Button { Text = "Save this goal, then pick another" }); orBtn.Pressed += AddOrGoal;
+        var orClr = gs.Button(new Button { Text = "Clear saved goals" }); orClr.Pressed += () => { _pendingGoals.Clear(); ShowPending(); RefreshForm(); };
+        _moreBox = new VBoxContainer(); _moreBox.AddThemeConstantOverride("separation", 4); _moreBox.Visible = false;
+        _moreBox.AddChild(Hint("The step ends at whichever goal is reached first. Set a goal in step 2, press the first button, pick the next goal in step 2, then press Add."));
+        _moreBox.AddChild(orBtn); _moreBox.AddChild(orClr);
+        _pendingLbl = new Label { Modulate = new Color(0.8f, 0.9f, 1f), AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, CustomMinimumSize = new Vector2(60, 0) };
+        _moreBox.AddChild(_pendingLbl);
+        _moreBtn = gs.Button(new Button { Text = "More options ▸", Flat = true, Alignment = HorizontalAlignment.Left });
+        _moreBtn.Pressed += () => { _moreBox.Visible = !_moreBox.Visible; _moreBtn.Text = _moreBox.Visible ? "More options ▾" : "More options ▸"; };
+        _stepForm.AddChild(_moreBtn); _stepForm.AddChild(_moreBox);
 
         _ingrBox = new PanelContainer(); _ingrBox.AddThemeStyleboxOverride("panel", Round(new Color(0.09f, 0.08f, 0.06f), new Color(0.30f, 0.27f, 0.20f), 6, 8));
         var ingrRow = new HBoxContainer(); ingrRow.AddThemeConstantOverride("separation", 10);
         _ingr = gs.Button(new Button { ToggleMode = true, ButtonPressed = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) });
-        void ShowIngr() { _ingr.Text = _ingr.ButtonPressed ? "Also make the ingredients: on" : "Also make the ingredients: off"; _ingr.Modulate = _ingr.ButtonPressed ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
+        void ShowIngr() { _ingr.Text = _ingr.ButtonPressed ? "Make the ingredients first: yes" : "Make the ingredients first: no (I have them)"; _ingr.Modulate = _ingr.ButtonPressed ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
         ShowIngr();
         _ingr.Toggled += _ => { ShowIngr(); RefreshForm(); };
         ingrRow.AddChild(_ingr); _ingrBox.AddChild(ingrRow);
@@ -382,7 +397,7 @@ internal sealed class QueueWindow
 
         _previewBox = new PanelContainer(); _previewBox.AddThemeStyleboxOverride("panel", Round(new Color(0.09f, 0.08f, 0.06f), new Color(0.36f, 0.32f, 0.25f), 6, 8));
         var pv = new VBoxContainer(); pv.AddThemeConstantOverride("separation", 5);
-        pv.AddChild(Cap("PREVIEW"));
+        pv.AddChild(Cap("WHAT WILL HAPPEN"));
         _previewLbl = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) };
         pv.AddChild(_previewLbl); _previewBox.AddChild(pv);
         _stepForm.AddChild(_previewBox);
@@ -555,7 +570,40 @@ internal sealed class QueueWindow
         _whenValue.Visible = when != WhenType.Always;
         _ingrBox.Visible = _mode == 0 && IngredientsApply(t, rule);
         _previewBox.Visible = _mode == 0;
-        if (_mode == 0) RefreshPreview();
+        if (_mode == 0) { RefreshHints(t, rule, when); RefreshPreview(); }
+    }
+
+    /// <summary>Plain words next to the number fields, and one line saying what the chosen option does.</summary>
+    private void RefreshHints(SkillTarget? t, RuleType rule, WhenType when)
+    {
+        string prod = t?.Product?.DisplayName.ToString() ?? "items", item = PickedItem()?.Name ?? "the item you pick above", skill = t?.Skill ?? "the skill";
+        string n = ((int)_value.Value).ToString("N0"), w = ((int)_whenValue.Value).ToString("N0");
+        (_valueUnit.Text, _ruleHint.Text) = rule switch
+        {
+            RuleType.Gain => (prod, $"Stops after it has gained {n} {prod} (on top of what you have now)."),
+            RuleType.OwnAtLeast => (prod, $"Stops once you own {n} {prod} in total, counting what you already have."),
+            RuleType.ItemAtLeast => (item, $"Stops once you own {n} {item} in total."),
+            RuleType.Kills => ("enemies", $"Stops after {n} kills."),
+            RuleType.LevelReach => ("", $"Stops when {skill} reaches level {n}."),
+            RuleType.KnowledgeGain => ("knowledge", $"Stops after gaining {n} more knowledge."),
+            RuleType.Knowledge => ("knowledge", $"Stops when the constellation has {n} knowledge in total."),
+            RuleType.Nodes => ("nodes", $"Stops when {n} minor nodes are available."),
+            RuleType.Minutes => ("minutes", $"Stops after {n} minutes."),
+            RuleType.Forever => ("", "Never stops by itself, so the steps after it won't run until you move on."),
+            _ => ("", "Does it once, then moves on."),
+        };
+        (_whenUnit.Text, _whenHint.Text) = when switch
+        {
+            WhenType.ProductBelow => (prod, $"Skipped when you already own {w} {prod} or more."),
+            WhenType.ProductAtLeast => (prod, $"Skipped when you own fewer than {w} {prod}."),
+            WhenType.ItemBelow => (item, $"Skipped when you already own {w} {item} or more."),
+            WhenType.ItemAtLeast => (item, $"Skipped when you own fewer than {w} {item}."),
+            WhenType.LevelBelow => ("", $"Skipped when {skill} level is {w} or higher."),
+            WhenType.LevelAtLeast => ("", $"Skipped when {skill} level is below {w}."),
+            _ => ("", ""),
+        };
+        _ruleHint.Visible = _ruleHint.Text != ""; _whenHint.Visible = _whenHint.Text != "";
+        _valueUnit.Visible = _valueUnit.Text != ""; _whenUnit.Visible = _whenUnit.Text != "";
     }
 
     private static bool IngredientsApply(SkillTarget? t, RuleType rule) => t?.Product != null && t.Ingredients != null && rule is RuleType.Gain or RuleType.OwnAtLeast;
@@ -629,7 +677,8 @@ internal sealed class QueueWindow
             var e = steps[i]; var tg = _targets.FirstOrDefault(x => x.Skill == e.Skill && x.Id == e.TargetId);
             var est = _runner.Estimate(e, tg);
             if (est is double ms) total += ms; else if (e.Rule is not (RuleType.Once or RuleType.Forever)) unknown = true;
-            lines.Add($"{i + 1}. {e.Skill}: {e.TargetName} — {e.Describe(tg?.Product?.DisplayName.ToString())}{(est is double m2 && m2 > 0 ? "  (~" + Pace.Format(m2) + ")" : "")}");
+            var wh = e.DescribeWhen(tg?.Product?.DisplayName.ToString());
+            lines.Add($"{(steps.Count > 1 ? i + 1 + ". " : "")}{e.Skill}: {e.TargetName} — {e.Describe(tg?.Product?.DisplayName.ToString())}{(est is double m2 && m2 > 0 ? "  (about " + Pace.Format(m2) + ")" : "")}{(wh != "" ? "\n    " + wh : "")}");
         }
         var text = string.Join("\n", lines);
         if (steps.Count > 1 && total > 0) text += $"\nTotal: about {Pace.Format(total)}{(unknown ? " + more" : "")}";
