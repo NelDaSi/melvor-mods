@@ -11,10 +11,12 @@ internal sealed class ModsMenu
     private bool _dirty = true;
 
     private readonly Action _reload;
+    private readonly Func<List<(string Id, string Name, bool On)>> _mods;
+    private readonly Action<string, bool> _setEnabled;
 
-    public ModsMenu(WindowRegistry reg, Action reload)
+    public ModsMenu(WindowRegistry reg, Action reload, Func<List<(string Id, string Name, bool On)>> mods, Action<string, bool> setEnabled)
     {
-        _reg = reg; _reload = reload;
+        _reg = reg; _reload = reload; _mods = mods; _setEnabled = setEnabled;
         reg.Changed += () => _dirty = true;
     }
 
@@ -68,6 +70,17 @@ internal sealed class ModsMenu
     {
         _dirty = false;
         foreach (var c in _rows!.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
+        _rows.AddChild(new Label { Text = "Installed mods" });
+        foreach (var m in _mods())
+        {
+            var mrow = new HBoxContainer(); var mm = m;
+            mrow.AddChild(new Label { Text = m.Name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+            var sw = GameStyle.Style(new Button { Text = m.On ? "On" : "Off", CustomMinimumSize = new Vector2(70, 0) });
+            sw.Pressed += () => { _setEnabled(mm.Id, !mm.On); _dirty = true; };
+            mrow.AddChild(sw); _rows.AddChild(mrow);
+        }
+        _rows.AddChild(new HSeparator());
+        _rows.AddChild(new Label { Text = "Windows" });
         if (_reg.Windows.Count == 0) _rows.AddChild(new Label { Text = "No mod windows installed." });
         foreach (var w in _reg.Windows.Where(x => x.Id != "host/Mods"))
         {

@@ -203,8 +203,8 @@ internal static class Skills
         var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return null;
         var me = cb.Player.Health; var food = cb.Food.SelectedFood;
         object? enemy = null;
-        try { var e = cb.Enemy; if (cb.Action.IsStarted && e.Enemy != null) enemy = new { name = e.Enemy.DisplayName.ToString(), hp = e.Health.Current, hpMax = e.Health.Max }; } catch { }
-        return new { name = cb.CharacterName, hp = me.Current, hpMax = me.Max, enemy, food = food == null ? null : new { name = food.Item.DisplayName.ToString(), count = cb.Food.Inventory.GetQuantity(food.Item) } };
+        try { var e = cb.Enemy; if (cb.Action.IsStarted && e.Enemy != null) enemy = new { icon = "e:" + (cb.Areas.CurrentArea?.Area?.LocalId ?? "") + "/" + e.Enemy.LocalId, name = e.Enemy.DisplayName.ToString(), hp = e.Health.Current, hpMax = e.Health.Max }; } catch { }
+        return new { name = cb.CharacterName, hp = me.Current, hpMax = me.Max, enemy, food = food == null ? null : new { icon = "i:" + food.Item.Id, name = food.Item.DisplayName.ToString(), count = cb.Food.Inventory.GetQuantity(food.Item) } };
     }
     public static void EatOnce(Game g) { var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); cb?.Food.ManualEat(); }
 

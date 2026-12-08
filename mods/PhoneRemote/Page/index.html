@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#12100d">
 <title>Melvor Remote</title>
 <style>
-:root{--bg:#12100d;--s1:#1c1914;--s2:#26211a;--s3:#322b21;--inset:#0e0c09;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
+:root{--bg:#110f0d;--s1:#1a1713;--s2:#25201a;--s3:#322b21;--inset:#0c0a08;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
 body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
@@ -59,16 +59,74 @@ select,input{width:100%;background:var(--inset);color:var(--text);border:1px sol
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:#000d;color:#fff;padding:10px 18px;border-radius:22px;font-size:14px;max-width:90%;z-index:30}
 .center{text-align:center;padding:44px 12px;color:var(--dim)}
 .dim{color:var(--dim)}.small{font-size:13.5px}
+.ic{width:36px;height:36px;object-fit:contain;image-rendering:pixelated;flex:none;background:var(--inset);border-radius:9px;padding:3px}.ic.big{width:56px;height:56px;border-radius:14px;padding:5px}.ic.sm{width:28px;height:28px;border-radius:7px;padding:2px}
+.ic.ph{display:inline-block}
+.ph{background:var(--inset)}
+.pbar{height:14px;background:var(--inset);border-radius:8px;overflow:hidden;border:1px solid var(--line);margin-top:12px}.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9942e,#ebc15a);border-radius:8px}
+.pbar.red i{background:linear-gradient(90deg,#a63a2d,#e0604f)}
+.hero{display:flex;gap:14px;align-items:center}
+
+header{padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
+.bell{width:44px;height:44px;border-radius:12px;background:var(--s1);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--dim);position:relative;flex:none}
+.bell b{position:absolute;top:-4px;right:-4px;background:var(--amber);color:#1a1200;font-size:11px;border-radius:9px;padding:1px 6px}
+.dot.ok{background:#4cc24c;box-shadow:none}
+.card{border-radius:14px;background:var(--s1)}
+.card.warn{display:flex;align-items:center;gap:10px;background:#2b2210;border:1px solid #6a5326;color:#f2c66d}
+.card.good{display:flex;align-items:center;gap:10px;background:#122515;border:1px solid #2b5530;color:#8fd18a}
+.btn.green{background:linear-gradient(#3aa83f,#2a8a2e);border-color:#3d9d41;color:#fff;font-weight:700}
+.btn.out{background:#241c0e;border:1.5px solid #8a6a24;color:var(--gold);font-weight:700}
+.btn.dark{background:#252018;border-color:#3a3328;color:var(--text)}
+.btn.sm{padding:9px 16px;border-radius:10px}
+.btn.wide{width:100%;padding:15px;font-size:17px;margin-top:12px}
+.cap{font-size:12.5px;letter-spacing:.12em;color:var(--faint);margin:20px 4px 10px;font-weight:600;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sk{background:var(--s1);border:1px solid var(--hair);border-radius:14px;padding:12px;display:flex;gap:10px;align-items:center;cursor:pointer}
+.sk b{display:block;font-size:15.5px}.sk small{color:var(--dim);font-size:13.5px}
+.sk .xp{height:4px;background:var(--inset);border-radius:3px;margin-top:6px;overflow:hidden}.sk .xp i{display:block;height:100%;background:var(--gold)}
+.ic.skl{width:44px;height:44px;padding:4px;background:#0f0d0a}
+.search{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:12px}
+.row2{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--hair)}.row2:first-child{border-top:0}
+.row2 .t{flex:1}.row2 .t b{display:block;font-weight:600}.row2 .t small{color:var(--dim);font-size:13px}
+.toggle2{display:flex;background:var(--s1);border:1px solid var(--hair);border-radius:12px;padding:4px;margin-bottom:12px}
+.toggle2 button{flex:1;background:none;border:1px solid transparent;border-radius:9px;padding:10px;color:var(--dim);font-weight:600}
+.toggle2 button.on{background:#2b2418;border-color:#6d5626;color:var(--gold)}
+.gold-card{padding-left:18px}.gold-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--gold)}
+.big-n{font-size:30px;font-weight:700;color:var(--gold);line-height:1.1}
+.bar.g i{background:#3fa045}.bar.big{height:10px}
+.back{background:none;border:0;color:var(--gold);font-weight:600;padding:6px 0 10px;font-size:15px}
+nav button i{font-size:22px}
+nav button.on:before{left:30%;right:30%;height:2px}
+nav button .nd{position:absolute;top:6px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--red)}
 </style></head><body>
-<header><span class="dot" id="dot"></span><div class="who"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span></header>
+<header><span class="dot" id="dot"></span><div class="who"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
 <main id="main"><div class="center">Connecting…</div></main>
 <nav id="nav"></nav>
 <div id="toast" class="toast" style="display:none"></div>
 <script>
 "use strict";
 var token=localStorage.getItem("pr_token")||"",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
-var skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
-var TABS=[["now","⚡","Now"],["queue","☰","Queue"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"]];
+var farm=null,plantFor=null,skillList=null,openSkill=null,fightAll=false,query="",gear=null,csub=localStorage.getItem("pr_csub")||"fight",skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
+if(["now","skills","combat","bank","more","queue"].indexOf(tab)<0)tab="now";
+var TABS=[["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["more","⋯","More"]];
+var icons={},iconWant={},iconBusy=false;
+function IC(key,cls){
+  if(!key)return '<span class="ic ph '+(cls||"")+'"></span>';
+  if(icons[key])return '<img class="ic '+(cls||"")+'" src="data:image/png;base64,'+icons[key]+'">';
+  iconWant[key]=1;return '<span class="ic ph '+(cls||"")+'"></span>';
+}
+function fetchIcons(){
+  if(iconBusy||!token)return;var keys=Object.keys(iconWant).filter(function(k){return icons[k]===undefined}).slice(0,40);if(!keys.length)return;
+  iconBusy=true;keys.forEach(function(k){delete iconWant[k]});
+  api("/api/cmd",{cmd:"icons",keys:keys}).then(function(r){iconBusy=false;if(r&&r.ok){var got=0;keys.forEach(function(k){if(r.data[k]){icons[k]=r.data[k];got++}else icons[k]=""});if(got){try{localStorage.setItem("pr_icons",JSON.stringify(icons))}catch(e){}render()}}}).catch(function(){iconBusy=false});
+}
+try{icons=JSON.parse(localStorage.getItem("pr_icons")||"{}")}catch(e){icons={}}
+var cyc=null;
+function liveBar(id,red){return '<div class="pbar'+(red?" red":"")+'"><i id="'+id+'"></i></div>'}
+function tickBars(){
+  var el=document.getElementById("cyc");
+  if(el&&cyc){var f=cyc.f+(Date.now()-cyc.t)/1000/Math.max(.1,cyc.d);f=f%1;if(f<0)f=0;el.style.width=(f*100)+"%"}
+  requestAnimationFrame(tickBars)
+}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function pct(a,b){return b>0?Math.max(0,Math.min(100,100*a/b)):0}
 function num(n){return Number(n).toLocaleString()}
@@ -99,37 +157,50 @@ function pair(code){
 }
 function poll(){
   if(!token)return render();
-  return api("/api/state").then(function(s){S=s;offline=false;controls=!!s.controls;render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
+  return api("/api/state").then(function(s){S=s;cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
 }
-function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;render();if((t=="skills"||t=="combat"||t=="queue")&&!catalog)loadCatalog();if(t=="bank")loadBank();window.scrollTo(0,0)}
+function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="combat"&&csub!="fight")loadGear();window.scrollTo(0,0)}
+function ensureCatalog(){if(!catalog)loadCatalog()}
+function loadFarm(){api("/api/cmd",{cmd:"farm"}).then(function(r){if(r.ok){farm=r.data;render()}})}
+function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();window.scrollTo(0,0)}
+function farmDo(a,plot,recipe){cmd("farmdo",{action:a,plot:plot||"",recipe:recipe||""}).then(function(){plantFor=null;loadFarm()})}
+function dur(ms){var m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m+"m"}
+function plantPick(id){plantFor=plantFor==id?null:id;render()}
+function loadSkills(){api("/api/cmd",{cmd:"skills"}).then(function(r){if(r.ok){skillList=r.data;render()}})}
+function goTab(t){setTab(t)}
+function openSk(v){if(v=="Farming")return openFarm();openSkill=v;render();window.scrollTo(0,0)}
+function closeSk(){openSkill=null;render()}
+function setQ(v){query=v;render()}
+function setFight(v){fightAll=v=="1";render()}
 function loadCatalog(){api("/api/cmd",{cmd:"catalog"}).then(function(r){if(r.ok){catalog=r.data;render()}})}
+function loadGear(){api("/api/cmd",{cmd:"gear"}).then(function(r){if(r.ok){gear=r.data;render()}})}
+function pickC(v){csub=v;localStorage.setItem("pr_csub",v);if(v!="fight")loadGear();render()}
 function loadBank(){api("/api/cmd",{cmd:"bank",q:bankQ}).then(function(r){if(r.ok){bankData=r.data;render()}})}
 function bar(p,c){return '<div class="bar '+(c||"")+'"><i style="width:'+p+'%"></i></div>'}
 
 /* ---------- Now ---------- */
 function nowView(){
   var s=S,r=s.runner,p=s.player,c=s.combat,h="";
-  s.warnings.forEach(function(w){h+='<div class="card warn"><div>'+esc(w.text)+'</div>'+(w.fix?'<div style="margin-top:10px">'+B(esc(w.fix.label),"gold sm",w.fix.cmd)+'</div>':'')+'</div>'});
+  s.warnings.forEach(function(w){h+='<div class="card warn"><div class="sp">'+esc(w.text)+'</div>'+(w.fix?B(esc(w.fix.label),"dark sm",w.fix.cmd):'<button class="btn dark sm" data-t="skills">Choose</button>')+'</div>'});
+  if(s.farmReady>0)h+='<div class="card good"><div class="sp">Farming: '+s.farmReady+' ready to harvest.</div>'+B("Harvest all","green sm","farmdo",{action:"harvest",plot:"all"})+'</div>';
   if(s.running&&s.running.combat&&c){
-    h+='<div class="card acc red"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div><div class="sub">'+esc(s.runner.current&&s.runner.state=="Running"?"From the queue":"Fight in progress")+'</div>';
+    h+='<div class="card acc red"><div class="hero">'+IC(c.enemy&&c.enemy.icon,"big")+'<div class="sp"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div><div class="sub">'+esc(r.current&&r.state=="Running"?"From the queue":"Fight in progress")+'</div></div></div>'+(cyc?liveBar("cyc",true):"");
     h+='<div class="k"><span>Your HP</span><b>'+num(c.hp)+' / '+num(c.hpMax)+'</b></div>'+bar(pct(c.hp,c.hpMax));
     if(c.enemy)h+='<div class="k"><span>'+esc(c.enemy.name)+'</span><b>'+num(c.enemy.hp)+' / '+num(c.enemy.hpMax)+'</b></div>'+bar(pct(c.enemy.hp,c.enemy.hpMax));
-    h+='<div class="k"><span>Food</span><b>'+(c.food?num(c.food.count)+' '+esc(c.food.name):'none picked')+'</b></div>';
-    h+='<div class="btns">'+B("Eat once","go","eat")+B("Stop combat","stop","stop",null,"Stop the fight?")+'</div></div>';
+    h+='<div class="k"><span class="row">'+(c.food?IC(c.food.icon,"sm"):"")+' Food</span><b>'+(c.food?num(c.food.count)+' '+esc(c.food.name):'none picked')+'</b></div>';
+    h+='<div class="btns">'+B("Eat once","green","eat")+B("Stop combat","stop","stop",null,"Stop the fight?")+'</div></div>';
   }else if(s.running){
-    h+='<div class="card acc"><div class="h">'+esc(s.running.skill)+'</div><div class="sub">'+esc(s.running.name!=s.running.skill?s.running.name:"Running")+'</div>';
-    if(s.level)h+='<div class="k"><span>Level</span><b>'+s.level+'</b></div>';
-    if(r.state=="Running"&&r.fraction>0)h+='<div class="k"><span>Queue step</span><b>'+esc(r.progress||"")+'</b></div>'+bar(Math.round(r.fraction*100),"y");
-    h+='<div class="btns">'+'<button class="btn gold" data-t="skills">Change</button>'+B("Stop","","stop")+'</div></div>';
+    h+='<div class="card acc"><div class="hero">'+IC(s.running.icon,"big")+'<div class="sp"><div class="h">'+esc(s.running.skill)+'</div><div class="sub">'+esc(s.running.name!=s.running.skill?s.running.name:"Running")+(s.level?' · Level '+s.level:'')+'</div></div></div>'+(cyc?liveBar("cyc"):"")+
+      (r.state=="Running"&&r.fraction>0?'<div class="k"><span>Queue step</span><b>'+esc(r.progress||"")+'</b></div>'+bar(Math.round(r.fraction*100),"y"):"")+
+      '<div class="btns"><button class="btn out" data-t="skills">Change</button>'+B("Stop","dark","stop")+'</div></div>';
   }else{
-    h+='<div class="card"><div class="h">Nothing running</div><div class="sub">'+esc(r.status)+'</div></div>';
+    h+='<div class="card acc"><div class="h" style="font-size:19px">Your character is idle</div><div class="sub">'+esc(r.status||"Nothing is running in the game.")+'</div><button class="btn green wide" data-t="skills">Choose an activity</button></div>';
   }
   var pend=s.entries.filter(function(e){return !e.keep&&!e.off&&(e.state=="Pending"||e.state=="Running")}).length;
   var keeps={};s.entries.forEach(function(e){if(e.keep&&!e.off)keeps[e.group]=1});var nk=Object.keys(keeps).length;
   h+='<div class="card tap" data-t="queue"><div class="row"><div class="sp"><div style="font-weight:700;font-size:17px">Queue: '+(r.state=="Running"?"running":r.state=="Paused"?"paused":"stopped")+' · '+pend+' step'+(pend==1?"":"s")+'</div><div class="sub">'+(nk?nk+' keep-stocked group'+(nk==1?"":"s")+' watching · ':'')+esc(r.status)+'</div></div>'+
-    (r.state=="Running"?'<span data-c="pause" class="btn gold sm">Pause</span>':'<span data-c="start" class="btn go sm">'+(r.state=="Paused"?"Resume":"Start")+'</span>')+'</div></div>';
-  h+='<div class="card tap" data-t="bank"><div style="font-weight:700;font-size:17px">'+num(p.gold)+' gold</div><div class="sub">'+num(p.bankFree)+' bank slots free</div></div>';
-  if(s.guards.length){h+='<h2>Safety rules</h2>';s.guards.forEach(function(g){h+='<div class="card row"><div class="sp small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'})}
+    (r.state=="Running"?'<span data-c="pause" class="btn out sm">Pause</span>':'<span data-c="start" class="btn green sm">'+(r.state=="Paused"?"Resume":"Start")+'</span>')+'</div></div>';
+  h+='<div class="card tap" data-t="bank"><div style="font-weight:700;font-size:18px">'+num(p.gold)+' gold</div><div class="sub">'+(p.bankUsed!=null?num(p.bankUsed)+' / '+num(p.bankUsed+p.bankFree)+' bank slots':num(p.bankFree)+' bank slots free')+'</div></div>';
   return h;
 }
 /* ---------- Queue ---------- */
@@ -160,48 +231,124 @@ function addForm(){
 }
 function doAdd(){cmd("add",{skill:addSkill,id:document.getElementById("aTarget").value,rule:document.getElementById("aRule").value,value:parseInt(document.getElementById("aVal").value)||1}).then(function(r){if(r&&r.ok){addOpen=false;render()}})}
 /* ---------- Skills ---------- */
-function pickS(v){skillSel=v;localStorage.setItem("pr_skill",v);render()}
-function skillsView(){
-  if(!catalog)return '<div class="center">Loading…</div>';
-  var skills=catalog.filter(function(c){return c.skill!="Combat"});
-  if(!skills.some(function(c){return c.skill==skillSel}))skillSel=skills[0].skill;
-  var sk=skills.filter(function(c){return c.skill==skillSel})[0];
-  var h='<div class="seg">'+skills.map(function(c){return '<button class="'+(c.skill==skillSel?"on":"")+'" data-fn="pickS" data-v="'+esc(c.skill)+'">'+esc(c.skill)+'</button>'}).join("")+'</div><div class="list">';
-  sk.targets.forEach(function(t){h+='<div class="it" style="'+(t.unlocked?"":"opacity:.45")+'"><div class="sp">'+esc(t.name)+(t.unlocked?"":' <span class="badge">locked</span>')+'</div>'+(t.unlocked?B("Play","go sm","play",{skill:sk.skill,id:t.id},"Pause the queue and start "+t.name+" now?")+B("+ Queue","sm","add",{skill:sk.skill,id:t.id,rule:"forever",value:1}):'')+'</div>'});
-  return h+'</div>';
-}
-/* ---------- Combat ---------- */
-function combatView(){
-  var s=S,c=s.combat,h="";
-  if(s.running&&s.running.combat&&c){
-    h+='<div class="card acc red"><div class="row"><div class="sp"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div></div>'+B("Stop","stop sm","stop",null,"Stop the fight?")+'</div>';
-    h+='<div class="k"><span>You</span><b>'+num(c.hp)+' / '+num(c.hpMax)+'</b></div>'+bar(pct(c.hp,c.hpMax));
-    h+='<div class="btns">'+B("Eat · "+(c.food?num(c.food.count)+" left":"no food"),"go","eat")+'<div class="btn" style="cursor:default">'+(c.food?esc(c.food.name):"No food")+'</div></div></div>';
-  }
-  if(!catalog)return h+'<div class="center">Loading…</div>';
-  var cm=catalog.filter(function(x){return x.skill=="Combat"})[0];if(!cm)return h;
-  var groups={},order=[];
-  cm.targets.forEach(function(t){var g=t.group||"Other";if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(t)});
-  order.forEach(function(g){
-    var open=!!openAreas[g],ts=groups[g],can=ts.filter(function(t){return t.unlocked}).length;
-    h+='<div class="list"><div class="hd" data-o="'+esc(g)+'"><span class="sp">'+esc(g)+'</span><span class="badge'+(can?" ok":"")+'">'+ts.length+' monster'+(ts.length==1?"":"s")+'</span><span class="chev'+(open?" o":"")+'">›</span></div>';
-    if(open)ts.forEach(function(t){h+='<div class="it" style="'+(t.unlocked?"":"opacity:.45")+'"><div class="sp"><b>'+esc(t.shortName||t.name)+'</b> <span class="dim small">'+esc(t.detail)+'</span></div>'+(t.unlocked?B("Fight","go sm","play",{skill:"Combat",id:t.id},"Pause the queue and fight "+(t.shortName||t.name)+" now?")+B("+ Queue","sm","add",{skill:"Combat",id:t.id,rule:"forever",value:1}):'<span class="badge">locked</span>')+'</div>'});
+var GROUPS=[["Gathering",["Woodcutting","Mining","Fishing","Hunting","Farming","Astrology"]],["Making",["Firemaking","Smithing","Cooking","Crafting","Runecrafting","Fletching","Herblore"]],["Other",null]];
+function farmView(){
+  var h='<button class="back" data-fn="closeSk">‹ Skills</button>';
+  if(!farm)return h+'<div class="center">Loading…</div>';
+  var ready=farm.plots.filter(function(p){return p.canHarvest}).length;
+  h+='<div class="row" style="margin-bottom:10px"><div class="h sp">Farming</div>'+(ready?B("Harvest all ("+ready+")","green sm","farmdo",{action:"harvest",plot:"all"}):"")+'</div>';
+  var cats=[];farm.plots.forEach(function(p){if(p.bought&&cats.indexOf(p.category)<0)cats.push(p.category)});
+  if(!cats.length)h+='<div class="center">No plots yet.</div>';
+  cats.forEach(function(c){
+    h+='<div class="cap">'+esc(c)+'</div><div class="list">';
+    farm.plots.filter(function(p){return p.bought&&p.category==c}).forEach(function(p){
+      var st=p.ready?'Ready: '+num(p.ready.qty)+' '+esc(p.ready.name):p.growing?'Growing '+esc(p.growing.name)+' · '+Math.round(p.growing.progress*100)+'% · '+dur(p.growing.ms*(1-p.growing.progress))+' left':'Empty';
+      h+='<div class="row2">'+IC(p.ready?p.ready.icon:p.growing?p.growing.icon:null)+'<div class="t"><b>'+esc(p.name)+'</b><small>'+st+(p.watered&&p.growing?' · watered':'')+(p.compost?' · '+esc(p.compost):'')+'</small>'+(p.growing?'<div class="bar y" style="margin-top:6px;height:5px"><i style="width:'+Math.round(p.growing.progress*100)+'%"></i></div>':'')+'</div>';
+      if(p.canHarvest)h+=B("Harvest","green sm","farmdo",{action:"harvest",plot:p.id});
+      else if(p.canPlant)h+='<button class="btn out sm" data-fn="plantPick" data-v="'+esc(p.id)+'">Plant</button>';
+      else if(p.canWater)h+=B("Water","dark sm","farmdo",{action:"water",plot:p.id});
+      h+='</div>';
+      if(plantFor==p.id){h+='<div class="row2" style="flex-wrap:wrap;gap:8px">'+farm.recipes.filter(function(r){return r.category==p.category}).map(function(r){return '<button class="btn dark sm" data-c="farmdo" data-a="'+esc(JSON.stringify({action:"plant",plot:p.id,recipe:r.id}))+'" style="display:flex;gap:6px;align-items:center">'+IC(r.icon,"sm")+esc(r.name)+'</button>'}).join("")+'</div>'}
+    });
     h+='</div>';
   });
   return h;
 }
+function skillsView(){
+  if(!catalog||!skillList)return '<div class="center">Loading…</div>';
+  var ql=query.trim().toLowerCase(),h='<input class="search" id="sq" placeholder="Find a skill, tree, recipe or monster" value="'+esc(query)+'" oninput="setQ(this.value)" style="margin-bottom:12px">';
+  if(ql){
+    var n=0,out='<div class="list">';
+    catalog.forEach(function(c){c.targets.forEach(function(t){if(n<40&&t.unlocked&&t.name.toLowerCase().indexOf(ql)>=0){n++;out+='<div class="row2">'+IC(t.icon)+'<div class="t"><b>'+esc(t.shortName||t.name)+'</b><small>'+esc(c.skill)+'</small></div>'+B(c.skill=="Combat"?"Fight":"Play","out sm","play",{skill:c.skill,id:t.id},"Pause the queue and start "+t.name+" now?")+'</div>'}})});
+    return h+(n?out+'</div>':'<div class="center">Nothing found.</div>');
+  }
+  if(openSkill=="Farming")return farmView();
+  if(openSkill){
+    var sk=catalog.filter(function(c){return c.skill==openSkill})[0];if(!sk){openSkill=null;return render()}
+    var info=skillList.filter(function(x){return x.name==openSkill})[0];
+    h='<button class="back" data-fn="closeSk">‹ Skills</button><div class="card"><div class="hero">'+IC(info&&info.icon,"big")+'<div class="sp"><div class="h">'+esc(openSkill)+'</div><div class="sub">'+(info?'Level '+info.level:'')+'</div></div></div></div><div class="list">';
+    sk.targets.forEach(function(t){h+='<div class="row2" style="'+(t.unlocked?"":"opacity:.45")+'">'+IC(t.icon)+'<div class="t"><b>'+esc(t.name)+'</b>'+(t.unlocked?'':'<small>locked</small>')+'</div>'+(t.unlocked?B(t.running?"Running":"Play",t.running?"dark sm":"out sm","play",{skill:sk.skill,id:t.id},"Pause the queue and start "+t.name+" now?")+B("+","dark sm","add",{skill:sk.skill,id:t.id,rule:"forever",value:1}):'')+'</div>'});
+    return h+'</div>';
+  }
+  if(S.farmReady>=0)h+='<div class="card good tap" data-fn="openFarm" style="cursor:pointer"><div class="hero">'+IC(skillList.filter(function(x){return x.name=="Farming"}).map(function(x){return x.icon})[0],"skl")+'<div class="sp"><b style="font-size:17px;color:var(--text)">Farming</b><div class="small">'+(S.farmReady>0?S.farmReady+' ready to harvest':'Nothing ready')+'</div></div><span class="chev">›</span></div></div>';
+  var used={};
+  GROUPS.forEach(function(g){
+    var list=skillList.filter(function(x){if(x.name=="Combat"||x.name=="Hitpoints")return false;if(g[1])return g[1].indexOf(x.name)>=0;return !used[x.name]&&!GROUPS[0][1].concat(GROUPS[1][1]).some(function(n){return n==x.name})});
+    list.forEach(function(x){used[x.name]=1});
+    if(!list.length)return;
+    h+='<div class="cap">'+g[0]+'</div><div class="grid">'+list.map(function(x){return '<div class="sk" data-fn="openSk" data-v="'+esc(x.name)+'">'+IC(x.icon,"skl")+'<div class="sp"><b>'+esc(x.name)+'</b><small>Level '+x.level+'</small><div class="xp"><i style="width:'+Math.round(x.frac*100)+'%"></i></div></div></div>'}).join("")+'</div>';
+  });
+  return h;
+}
+/* ---------- Combat ---------- */
+function fightView(){
+  var s=S,c=s.combat,h="";
+  if(s.running&&s.running.combat&&c){
+    h+='<div class="card acc red"><div class="row"><div class="sp"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div></div>'+B("Stop","stop sm","stop",null,"Stop the fight?")+'</div>';
+    h+='<div class="k"><span>You</span><b>'+num(c.hp)+' / '+num(c.hpMax)+'</b></div>'+bar(pct(c.hp,c.hpMax));
+    h+='<div class="btns">'+B("Eat · "+(c.food?num(c.food.count)+" left":"no food"),"green","eat")+'<div class="btn dark" style="cursor:default">'+(c.food?esc(c.food.name):"No food")+'</div></div></div>';
+  }
+  h+='<div class="toggle2"><button class="'+(fightAll?"":"on")+'" data-fn="setFight" data-v="0">Can fight</button><button class="'+(fightAll?"on":"")+'" data-fn="setFight" data-v="1">All</button></div>';
+  if(!catalog)return h+'<div class="center">Loading…</div>';
+  var cm=catalog.filter(function(x){return x.skill=="Combat"})[0];if(!cm)return h;
+  var groups={},order=[];
+  cm.targets.forEach(function(t){if(!fightAll&&!t.unlocked)return;var g=t.group||"Other";if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(t)});
+  order.forEach(function(g){
+    var open=!!openAreas[g],ts=groups[g];
+    h+='<div class="list"><div class="hd" data-o="'+esc(g)+'"><span class="sp">'+esc(g)+'</span><span class="badge">'+ts.length+' monster'+(ts.length==1?"":"s")+'</span><span class="chev'+(open?" o":"")+'">›</span></div>';
+    if(open)ts.forEach(function(t){h+='<div class="row2" style="'+(t.unlocked?"":"opacity:.45")+'">'+IC(t.icon)+'<div class="t"><b>'+esc(t.shortName||t.name)+'</b> <span class="dim">· '+esc(t.detail)+'</span></div>'+(t.unlocked?B("Fight","out","play",{skill:"Combat",id:t.id},"Pause the queue and fight "+(t.shortName||t.name)+" now?"):'<span class="badge">locked</span>')+'</div>'});
+    h+='</div>';
+  });
+  if(!order.length)h+='<div class="center">Nothing you can fight yet.</div>';
+  return h;
+}
+function combatView(){
+  var h='<div class="seg">'+[["fight","Fight"],["gear","Gear"],["buffs","Buffs"]].map(function(x){return '<button class="'+(csub==x[0]?"on":"")+'" data-fn="pickC" data-v="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>';
+  return h+(csub=="gear"?gearView():csub=="buffs"?buffsView():fightView());
+}
+function gearView(){
+  if(!gear)return '<div class="center">Loading…</div>';
+  var h='<h2>Loadouts</h2><div class="seg" style="flex-wrap:wrap">'+gear.loadouts.map(function(l){return '<button class="'+(l.current?"on":"")+'"'+(l.unlocked?'':' disabled style="opacity:.4"')+' data-c="loadout" data-a="'+esc(JSON.stringify({id:l.id}))+'"'+(l.current?'':' data-ask="Swap to '+esc(l.name)+'?"')+'>'+esc(l.name)+'</button>'}).join("")+'</div>';
+  h+='<h2>Worn</h2><div class="list">';
+  gear.slots.forEach(function(s){h+='<div class="it">'+IC(s.icon)+'<div class="sp dim">'+esc(s.slot)+'</div><div>'+(s.item?'<b>'+esc(s.item)+'</b>'+(s.qty>1?' <span class="dim">×'+num(s.qty)+'</span>':''):'<span class="faint dim">empty</span>')+'</div></div>'});
+  return h+'</div>';
+}
+function buffsView(){
+  if(!gear)return '<div class="center">Loading…</div>';
+  var h='<div class="card"><div class="k" style="margin:0"><span>Prayer points</span><b>'+num(gear.prayerPoints)+'</b></div></div>';
+  var pr=gear.prayers.filter(function(p){return p.unlocked});
+  h+='<h2>Prayers</h2><div class="list">';
+  pr.forEach(function(p){h+='<div class="it">'+IC(p.icon)+'<div class="sp">'+esc(p.name)+' <span class="dim small">'+num(p.cost)+' pt</span></div>'+SW(p.on,"prayer",{id:p.id})+'</div>'});
+  if(!pr.length)h+='<div class="it dim">No prayers unlocked yet.</div>';
+  h+='</div><h2>Spells'+(gear.spellBook?' · '+esc(gear.spellBook):'')+'</h2>';
+  if(!gear.canSpells)h+='<div class="card dim small">Spells only work with a magic weapon equipped.</div>';
+  var sp=gear.spells.filter(function(x){return x.ok||x.on});
+  h+='<div class="list">';
+  sp.forEach(function(x){h+='<div class="it">'+IC(x.icon)+'<div class="sp">'+esc(x.name)+'</div>'+(x.on?'<span class="badge ok">selected</span>':B("Select","sm gold","spell",{id:x.id}))+'</div>'});
+  if(!sp.length)h+='<div class="it dim">No spells available.</div>';
+  return h+'</div>';
+}
 /* ---------- Bank ---------- */
 function bankView(){
-  var h='<input id="bq" placeholder="Search the bank…" value="'+esc(bankQ)+'" oninput="bankQ=this.value;clearTimeout(bankTimer);bankTimer=setTimeout(loadBank,350)">';
+  var p=S.player,h='';
+  if(bankData)h+='<div class="card gold-card"><div class="sub">Gold</div><div class="big-n">'+num(bankData.gold)+'</div><div class="k"><span>Bank space</span><b>'+bankData.slotsUsed+' / '+bankData.slotsMax+' · '+(bankData.slotsMax-bankData.slotsUsed)+' free</b></div>'+bar(pct(bankData.slotsUsed,bankData.slotsMax),"g big")+'</div>';
+  h+='<input class="search" id="bq" placeholder="Search the bank" value="'+esc(bankQ)+'" oninput="bankQ=this.value;clearTimeout(bankTimer);bankTimer=setTimeout(loadBank,350)" style="width:100%">';
   if(!bankData)return h+'<div class="center">Loading…</div>';
-  h+='<div class="small dim" style="margin:0 2px 10px">'+bankData.slotsUsed+" / "+bankData.slotsMax+" slots · "+num(bankData.gold)+" gold</div><div class=\"list\">";
-  bankData.items.forEach(function(i){h+='<div class="it"><div class="sp">'+esc(i.name)+'</div><b>'+num(i.qty)+'</b></div>'});
-  if(!bankData.items.length)h+='<div class="it dim">Nothing found.</div>';
+  h+='<div class="list">';
+  bankData.items.forEach(function(i){h+='<div class="row2">'+IC(i.icon)+'<div class="t"><b>'+esc(i.name)+'</b><small>'+num(i.qty)+' · '+num(i.each)+' gold each</small></div>'+B("Sell","dark sm","sell",{id:i.id},"Sell all "+num(i.qty)+" "+i.name+" for "+num(i.value)+" gold?")+'</div>'});
+  if(!bankData.items.length)h+='<div class="row2 dim">Nothing found.</div>';
   return h+'</div>';
+}
+/* ---------- More ---------- */
+function moreView(){
+  var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
+  if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
+  h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar</small></div></div></div>';
+  return h;
 }
 function render(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
-  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+(t[0]==tab?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
+  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||(tab=="queue"&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
   dot.className="dot"+(token&&S&&!offline?" ok":"");
   document.getElementById("ctl").textContent=token&&S&&S.ready?(controls?"":"watch only"):"";
   document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
@@ -210,16 +357,17 @@ function render(){
   if(!token){m.innerHTML='<div class="center"><div class="h">Not paired</div><p>Scan the QR code shown in the game (Phone window) with your phone camera.</p></div>';return}
   if(!S){m.innerHTML='<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
-  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq")keep=document.activeElement.selectionStart;
+  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
   var top=window.scrollY;
-  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?queueView():tab=="skills"?skillsView():tab=="combat"?combatView():bankView());
-  if(focus=="bq"){var el=document.getElementById("bq");el.focus();el.setSelectionRange(keep,keep)}
-  window.scrollTo(0,top);
+  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+queueView()):tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
+  if(focus=="bq"||focus=="sq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
+  window.scrollTo(0,top);fetchIcons();
 }
 (function(){
   var q=new URLSearchParams(location.search).get("c");
   if(q)pair(q);else poll();
+  requestAnimationFrame(tickBars);
   setInterval(function(){if(token&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
-  if(tab=="skills"||tab=="combat"||tab=="queue")loadCatalog();if(tab=="bank")loadBank();
+  if(tab=="skills"||tab=="combat"||tab=="queue")loadCatalog();if(tab=="skills")loadSkills();if(tab=="bank")loadBank();if(tab=="combat"&&csub!="fight")loadGear();
 })();
 </script></body></html>

@@ -1,29 +1,97 @@
 # melvor-mods
 
-A mod loader plus mods for Melvor Idle 2 (Godot / .NET, no built-in mod support). Single-player only. macOS arm64.
-Nothing is written into the Steam install: a native shim is injected with `DYLD_INSERT_LIBRARIES` at launch.
+A mod loader and a set of mods for **Melvor Idle 2** (the Godot / .NET version, which has no built-in mod support).
+Single-player only. Developed on macOS arm64 with the Steam version (v0.11.8-alpha.1).
 
-| Path | What it is |
+Nothing is written into the Steam install and no game files are modified or redistributed: a small native shim is
+injected into the game process at launch (`DYLD_INSERT_LIBRARIES`), starts a .NET loader inside it, and the loader
+loads mods from a separate folder.
+
+## What is in here
+
+| Part | What it does |
 |---|---|
-| `native/shim.c` | The injection shim (starts the .NET loader inside the running game). |
-| `src/MelvorMods.Core` | Tiny stub the shim calls. Creates the load context and starts the host. |
-| `src/MelvorMods.Host` | The loader proper: mod discovery/reload, F1 Mods menu, hotkeys, frame hook, dev control channel. |
-| `src/MelvorMods.Abstractions` | `IMod`, `IModContext`, `IModWindow`, manifest: the API mods compile against. |
-| `mods/TaskQueue` | The Task Queue mod (see `docs/task-queue.md`). |
-| `mods/PhoneRemote` | Phone Remote: a small web server in the game plus a phone page (status, Task Queue, skills, bank). Pair by scanning a QR code; works on the home Wi-Fi or through Tailscale. Talks to the Task Queue through `IPhoneBridge` (`src/MelvorMods.Abstractions/Services.cs`). |
-| `scripts/` | `launch.sh`, `deploy.sh`, `ctl.sh`, `tq.sh`. |
-| `tools/` | `Patcher` (unused dead end, kept for reference) and `LoaderSmoke`. |
+| **Mod loader** (`native/`, `src/`) | Injects into the running game, finds mods, loads each in its own collectible load context so it can be **reloaded while the game runs**, and gives mods a game-styled window API, hotkeys, a top-bar button and a per-frame hook. |
+| **Task Queue** (`mods/TaskQueue`) | Queue up what your character should do, step by step, and let it run on its own. See below and `docs/task-queue.md`. |
+| **Phone Remote** (`mods/PhoneRemote`) | A small web server inside the game plus a phone page: watch and control the game from your phone's browser. See below. |
+| `scripts/` | `launch.sh`, `deploy.sh`, `ctl.sh`, `tq.sh` (launch, build and install, talk to the running game, drive the queue from a terminal). |
+| `tools/` | `LoaderSmoke` (loader smoke test) and `Patcher` (an unused dead end, kept for reference). |
 | `docs/` | `injection.md`, `dev-workflow.md`, `task-queue.md`, `game-api-notes.md`. |
 
-Runtime home: `~/melvor-mods-runtime/` (`core/`, `host/`, `mods/<id>/`, `data/<id>/`, `hotkeys.json`, `loader.log`, `control/`).
+## How it works
+
+1. `scripts/launch.sh` starts the game with `libmelvormods.dylib` injected.
+2. The shim (`native/shim.c`) starts the .NET runtime hosting `MelvorMods.Core`, which creates the load context and starts the host.
+3. The host (`src/MelvorMods.Host`) scans `~/melvor-mods-runtime/mods/<id>/mod.json`, orders mods by their dependencies and loads each one. An unloaded mod has its windows and scene nodes removed, so mods can be rebuilt and **hot-reloaded without restarting the game**.
+4. Mods compile against `MelvorMods.Abstractions` (the API), `GodotSharp` and the game's own assembly (compile-time only).
+5. Mods can offer services to each other through `ModServices` (`src/MelvorMods.Abstractions/Services.cs`). That is how Phone Remote talks to the Task Queue without referencing it.
+
+Runtime home: `~/melvor-mods-runtime/` (`core/`, `host/`, `mods/<id>/`, `data/<id>/`, `hotkeys.json`, `disabled.json`, `loader.log`, `control/`).
+
+## Task Queue
+
+Add steps (a skill, a target, and a rule for when the step is done) and press Start. The queue works through them and
+carries on after a restart. Highlights:
+
+- **Every skill**, including combat and dungeons, astrology, and instant steps (sell items, equip gear, switch loadout).
+- **Rules per step:** gain N of an item, own N, until a level, for N minutes, kill N, once, or forever. A step can have several goals.
+- **Keep-stocked groups:** "keep 500 logs in the bank" style groups that top themselves up whenever you drop below the amount.
+- **Safety rules:** pause or skip a step when HP or food runs low, the bank or bag is full, or gold, prayer points, ammo or runes run out. Combat pauses at once if the character dies.
+- **Plan an item:** pick an item and it adds the steps needed to make it.
+- **Also:** interrupt rules, saved queues and share codes, per-monster loadouts, drag to reorder, copy and paste, undo, "run from here".
+
+Open it with **F7** (rebindable) or the **Task Queue** button in the top bar. Everything is described in `docs/task-queue.md`.
+
+## Phone Remote
+
+Play and manage the game from your phone's browser while the game keeps running on the computer.
+
+- Open the **Phone** window in the game, pick a network address, press **Start**, and scan the QR code with your phone's camera.
+- **Pairing:** the QR contains a one-time code (valid 10 minutes). The phone gets its own token; the computer stores only a hash. Five wrong codes lock pairing for a minute. "Sign out all phones" revokes every phone.
+- **Controls can be switched off** ("Allow phone controls"): the phone then only watches.
+- **Anywhere:** install [Tailscale](https://tailscale.com) on the computer and the phone, pick the Tailscale address in the network list, and it works away from home. The server only listens on the address you chose.
+- **Auto-start** turns the server on when the game starts. Paired phones stay paired.
+
+| Tab | Contents |
+|---|---|
+| **Now** | What is running with a live progress bar; in a fight, your HP, the enemy's HP, food, **Eat once** and **Stop**; warnings; the queue summary; gold and bank slots; a Farming "ready to harvest" banner. |
+| **Skills** | Every skill with level and XP bar; tap one for its targets with **Play** or add to the queue; search across skills, items and monsters; **Farming** (harvest, water, plant). |
+| **Combat** | **Fight** (areas and monsters, "Can fight / All"), **Gear** (loadouts and what you wear) and **Buffs** (prayers and spells). |
+| **Bank** | Gold, bank space, search, and **Sell** (asks first). |
+| **More** | The Task Queue (steps, groups, start/pause, add a step) and the safety rules. |
+
+Icons are read from the game's own art at runtime; none are bundled.
 
 ## Launching
+
 Double-click `~/Applications/Melvor Mods.app` (a wrapper around `scripts/launch.sh`). Steam must be running.
 The Steam Play button starts the game **without** mods. Quit the game normally (never kill it) and wait about 10 s before relaunching, otherwise macOS shows a hidden "reopen windows?" dialog.
 
 ## In the game
-- **F1** opens the Mods menu: every mod window with its hotkey (click the key to rebind, "Off" to unbind), "Reset all keys", "Reload mods".
-- **F7** opens the Task Queue (rebindable). On a Mac keyboard F-keys may need `fn`.
 
-## Building a mod
-Add `mods/<Name>/` with a `mod.json` (`id`, `name`, `version`, `assembly`, optional `dependencies`) and a class implementing `IMod`. Compile against `MelvorMods.Abstractions`, `GodotSharp` and `GamesByMalcs.Melvor2` (compile-time only, see `Directory.Build.props`). Register a window with `context.AddWindow(title, toggle, defaultKey)`; do per-frame work in `context.Frame`; remove your scene nodes in `Shutdown()`. See `docs/dev-workflow.md` for the edit-deploy-reload loop.
+- **F1** opens the **Mods** window: every installed mod with an **On/Off** switch (remembered in `disabled.json`), then every mod window with its hotkey (click the key to rebind, "Off" to unbind), "Reset all keys" and "Reload mods".
+- **F7** opens the Task Queue. On a Mac keyboard F-keys may need `fn`.
+
+## Building
+
+Needs the .NET 10 SDK and a Melvor Idle 2 install (the game's assemblies are used only as compile-time references; see `Directory.Build.props`).
+
+```
+scripts/deploy.sh            # build everything and install into ~/melvor-mods-runtime
+scripts/deploy.sh --reload   # same, then hot-reload the mods in the running game
+scripts/launch.sh            # start the game with the loader
+```
+
+Changes to `src/`, `native/` or the Abstractions need a game restart; mod-only changes hot-reload. See `docs/dev-workflow.md`.
+
+## Writing a mod
+
+Add `mods/<Name>/` with a `mod.json` (`id`, `name`, `version`, `assembly`, optional `dependencies`) and a class implementing `IMod`. Register a window with `context.AddWindow(title, toggle, defaultKey)`, do per-frame work in `context.Frame`, and remove your scene nodes in `Shutdown()`. Mods that ship NuGet packages need `<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>`.
+
+## Porting to another platform
+
+Only a few parts are platform-specific: the injection shim (`native/shim.c`, which uses `DYLD_INSERT_LIBRARIES`), the launch and deploy scripts, and the architecture folder name in `Directory.Build.props` and `scripts/launch.sh`. The loader, Task Queue and Phone Remote are plain .NET. On Linux the equivalent of the shim would be an `LD_PRELOAD` library. See `docs/injection.md`.
+
+## Notes
+
+A personal project, not affiliated with the game's makers. Mods are for single-player use only.

@@ -23,10 +23,33 @@ internal sealed class ModHost
     {
         _modsDir = modsDir; _log = log; _parent = parent;
         _windows = new WindowRegistry(Paths.Home, log);
-        _menu = new ModsMenu(_windows, () => Reload((string?)null));
+        _menu = new ModsMenu(_windows, () => Reload((string?)null), () => AllMods(), SetEnabled);
         _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
         _topBar = new TopBar(_windows);
         _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows);
+    }
+
+    private readonly HashSet<string> _off = new();
+    private string DisabledFile => Path.Combine(Paths.Home, "disabled.json");
+    private void LoadDisabled()
+    {
+        _off.Clear();
+        try { if (File.Exists(DisabledFile)) foreach (var id in JsonSerializer.Deserialize<List<string>>(File.ReadAllText(DisabledFile)) ?? new()) _off.Add(id); }
+        catch (Exception ex) { _log.Error("Could not read disabled.json", ex); }
+    }
+
+    /// <summary>Every mod found on disk with its name and whether it is switched on (for the Mods window).</summary>
+    public List<(string Id, string Name, bool On)> AllMods() =>
+        Discover().Values.OrderBy(v => v.M.Name, StringComparer.OrdinalIgnoreCase).Select(v => (v.M.Id, string.IsNullOrWhiteSpace(v.M.Name) ? v.M.Id : v.M.Name, !_off.Contains(v.M.Id))).ToList();
+
+    /// <summary>Switch a mod off (unload it now and keep it off after restarts) or back on (load it now).</summary>
+    public void SetEnabled(string id, bool on)
+    {
+        if (on) _off.Remove(id); else _off.Add(id);
+        try { File.WriteAllText(DisabledFile, JsonSerializer.Serialize(_off.OrderBy(x => x).ToList())); } catch (Exception ex) { _log.Error("Could not save disabled.json", ex); }
+        if (on) Reload(new[] { id });
+        else { var l = _loaded.FirstOrDefault(x => x.Manifest.Id == id); if (l != null) Unload(l); }
+        _log.Info($"Mod {id} switched {(on ? "on" : "off")}");
     }
 
     public IReadOnlyList<string> LoadedIds => _loaded.Select(l => l.Manifest.Id).ToList();
@@ -53,8 +76,9 @@ internal sealed class ModHost
     public void DiscoverAndLoad()
     {
         _game = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "GamesByMalcs.Melvor2");
+        LoadDisabled();
         var found = Discover();
-        foreach (var id in Order(found)) LoadOne(found[id].M, found[id].Dir);
+        foreach (var id in Order(found)) if (!_off.Contains(id)) LoadOne(found[id].M, found[id].Dir);
         _log.Info($"Loaded {_loaded.Count}/{found.Count} mod(s).");
     }
 
@@ -65,7 +89,7 @@ internal sealed class ModHost
         var targets = _loaded.Where(l => only == null || only.Count == 0 || only.Contains(l.Manifest.Id)).ToList();
         foreach (var l in targets.AsEnumerable().Reverse()) Unload(l);
         var found = Discover();
-        var want = found.Where(kv => only == null || only.Count == 0 || only.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var want = found.Where(kv => !_off.Contains(kv.Key) && (only == null || only.Count == 0 || only.Contains(kv.Key))).ToDictionary(kv => kv.Key, kv => kv.Value);
         foreach (var id in Order(want)) LoadOne(found[id].M, found[id].Dir);
         var msg = $"reloaded {want.Count} mod(s) in {sw.ElapsedMilliseconds} ms; loaded now: {string.Join(", ", LoadedIds)}";
         _log.Info(msg);

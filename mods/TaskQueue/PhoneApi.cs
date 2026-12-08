@@ -64,9 +64,11 @@ internal sealed class PhoneApi : IPhoneBridge
                 state = _runner.State.ToString(), status = _runner.Status, progress = _runner.Progress, fraction = _runner.Fraction, idling = _runner.Idling,
                 current = cur == null ? null : $"{cur.Skill}: {cur.TargetName}",
             },
-            running = running == null ? null : new { skill = running.Skill, name = guessed ? running.Skill : running.Name, combat = running.IsCombat },
+            running = running == null ? null : new { skill = running.Skill, name = guessed ? running.Skill : running.Name, combat = running.IsCombat, icon = running.IsCombat ? null : running.Product != null ? "i:" + running.Product.Id : null },
             player = new { hp, food, gold, bankFree = free, fighting },
             combat = Skills.CombatInfo(g),
+            cycle = Gear.Cycle(g),
+            farmReady = Farm.Ready(g),
             level = running != null && !running.IsCombat ? running.Level() : (int?)null,
             warnings,
             entries,
@@ -101,6 +103,23 @@ internal sealed class PhoneApi : IPhoneBridge
                 case "clearfinished": _model.ClearFinished(); return Reply(true, "Finished steps cleared");
                 case "resetall": _model.ResetAll(); return Reply(true, "All steps reset");
                 case "guard": { int i = Int("i"); if (i < 0 || i >= _model.Guards.Count) return Reply(false, "No such rule."); _model.Guards[i].Enabled = Bool("on"); _model.Touch(); return Reply(true, "Updated"); }
+                case "loadout": { var (ok, m) = Gear.Loadout(g, Str("id")); return Reply(ok, m); }
+                case "prayer": { var (ok, m) = Gear.Prayer(g, Str("id")); return Reply(ok, m); }
+                case "spell": { var (ok, m) = Gear.Spell(g, Str("id")); return Reply(ok, m); }
+                case "gear": return Reply(true, "", Gear.Info(g));
+                case "icons": { var o = new Dictionary<string, string>(); if (a.TryGetProperty("keys", out var ks)) foreach (var k in ks.EnumerateArray().Take(60)) { var key = k.GetString() ?? ""; var png = Gear.Icon(g, key); if (png != null) o[key] = png; } return Reply(true, "", o); }
+                case "skills": return Reply(true, "", Gear.SkillList(g));
+                case "sell":
+                {
+                    var bank = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+                    if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(Str("id"), out var item) || item == null) return Reply(false, "Unknown item.");
+                    int have = bank.Inventory.GetQuantity(item); if (have <= 0) return Reply(false, "None left.");
+                    int n = a.TryGetProperty("qty", out var qv) && qv.TryGetInt32(out var q) && q > 0 ? Math.Min(q, have) : have;
+                    bank.ItemSales.SellItem(item, bank.ItemSales.GetItemStats(item), n);
+                    return Reply(true, $"Sold {n:N0} {item.DisplayName}");
+                }
+                case "farm": return Reply(true, "", Farm.Info(g));
+                case "farmdo": { var (ok, m) = Farm.Do(g, Str("action"), Str("plot"), Str("recipe")); return Reply(ok, m); }
                 case "eat": Skills.EatOnce(g); return Reply(true, "Ate once");
                 case "catalog": return Reply(true, "", Catalog(g));
                 case "bank": return Reply(true, "", Bank(g, Str("q")));
@@ -142,14 +161,14 @@ internal sealed class PhoneApi : IPhoneBridge
             .GroupBy(t => t.Skill).Select(sk => new
             {
                 skill = sk.Key,
-                targets = sk.Select(t => new { id = t.Id, name = t.Name, unlocked = t.Unlocked, product = t.Product != null, combat = t.IsCombat, group = t.Group, shortName = t.Short, detail = t.Detail, running = SafeRunning(t) }).ToList(),
+                targets = sk.Select(t => new { id = t.Id, name = t.Name, unlocked = t.Unlocked, product = t.Product != null, combat = t.IsCombat, icon = t.IsCombat ? "e:" + t.Id : t.Product != null ? "i:" + t.Product.Id : null, group = t.Group, shortName = t.Short, detail = t.Detail, running = SafeRunning(t) }).ToList(),
             }).ToList();
 
     private object Bank(Game g, string q)
     {
         var inv = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First().Inventory;
         var items = inv.Stacks.Where(s => !s.IsPlaceholder && s.Quantity > 0)
-            .Select(s => new { name = s.Item.DisplayName.ToString(), qty = s.Quantity, value = s.StackValue });
+            .Select(s => new { id = s.Item.Id, each = s.Quantity > 0 ? s.StackValue / s.Quantity : 0, icon = "i:" + s.Item.Id, name = s.Item.DisplayName.ToString(), qty = s.Quantity, value = s.StackValue });
         if (!string.IsNullOrWhiteSpace(q)) items = items.Where(i => i.name.Contains(q, StringComparison.OrdinalIgnoreCase));
         var list = items.OrderByDescending(i => i.qty).Take(80).ToList();
         return new { slotsUsed = inv.StackCount, slotsMax = inv.MaxStacks, gold = Skills.Gold(g), items = list };
