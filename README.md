@@ -10,6 +10,7 @@ Nothing is written into the Steam install: a native shim is injected with `DYLD_
 | `src/MelvorMods.Host` | The loader proper: mod discovery/reload, F1 Mods menu, hotkeys, frame hook, dev control channel. |
 | `src/MelvorMods.Abstractions` | `IMod`, `IModContext`, `IModWindow`, manifest: the API mods compile against. |
 | `mods/TaskQueue` | The Task Queue mod (see `docs/task-queue.md`). |
+| `mods/PhoneRemote` | Phone Remote: a small web server in the game plus a phone page (status, Task Queue, skills, bank). Pair by scanning a QR code; works on the home Wi-Fi or through Tailscale. Talks to the Task Queue through `IPhoneBridge` (`src/MelvorMods.Abstractions/Services.cs`). |
 | `scripts/` | `launch.sh`, `deploy.sh`, `ctl.sh`, `tq.sh`. |
 | `tools/` | `Patcher` (unused dead end, kept for reference) and `LoaderSmoke`. |
 | `docs/` | `injection.md`, `dev-workflow.md`, `task-queue.md`, `game-api-notes.md`. |

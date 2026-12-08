@@ -1,0 +1,144 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace PhoneRemote;
+
+/// <summary>A tiny HTTP server for the phone page. One connection, one request, then closed. Pairing by one-time code, then a bearer token.</summary>
+internal sealed class WebServer
+{
+    private readonly Settings _s;
+    private readonly Func<string> _state;
+    private readonly Func<string, Task<string>> _command;
+    private readonly string _page;
+    private TcpListener? _listener; private CancellationTokenSource? _cts;
+    private readonly ConcurrentDictionary<string, long> _seen = new();   // token hash -> last request (ticks ms)
+    private int _badTries; private long _lockUntil;
+
+    public string Code { get; private set; } = "";
+    private long _codeExpires;
+    public bool Running => _listener != null;
+    public int Port { get; private set; }
+    public Action? Changed;
+
+    public WebServer(Settings s, string page, Func<string> state, Func<string, Task<string>> command) { _s = s; _page = page; _state = state; _command = command; NewCode(); }
+
+    public void NewCode()
+    {
+        Code = Convert.ToBase64String(RandomNumberGenerator.GetBytes(9)).Replace('+', 'a').Replace('/', 'b').TrimEnd('=');
+        _codeExpires = Environment.TickCount64 + 10 * 60 * 1000; Changed?.Invoke();
+    }
+    public bool CodeValid => Environment.TickCount64 < _codeExpires;
+    public int Connected => _seen.Count(kv => Environment.TickCount64 - kv.Value < 15000);
+
+    /// <summary>Start listening on the address. Tries the next ports when one is taken. Returns an error text or null.</summary>
+    public string? Start(IPAddress ip, int port)
+    {
+        Stop();
+        for (int p = port; p < port + 20; p++)
+        {
+            try { var l = new TcpListener(ip, p); l.Start(); _listener = l; Port = p; break; }
+            catch (SocketException) { }
+        }
+        if (_listener == null) return "Could not open a port on " + ip;
+        _cts = new CancellationTokenSource(); var tok = _cts.Token; var lis = _listener;
+        _ = Task.Run(async () =>
+        {
+            while (!tok.IsCancellationRequested)
+            {
+                try { var c = await lis.AcceptTcpClientAsync(tok); _ = Task.Run(() => Handle(c, tok)); }
+                catch { if (tok.IsCancellationRequested) break; await Task.Delay(100); }
+            }
+        });
+        Changed?.Invoke(); return null;
+    }
+
+    public void Stop() { try { _cts?.Cancel(); _listener?.Stop(); } catch { } _listener = null; _cts = null; Changed?.Invoke(); }
+
+    private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+
+    private async Task Handle(TcpClient c, CancellationToken ct)
+    {
+        using var _ = c;
+        try
+        {
+            c.ReceiveTimeout = c.SendTimeout = 8000;
+            var stream = c.GetStream();
+            var buf = new byte[65536]; int len = 0, headEnd = -1;
+            while (headEnd < 0 && len < buf.Length)
+            {
+                int n = await stream.ReadAsync(buf.AsMemory(len, buf.Length - len), ct); if (n <= 0) return; len += n;
+                headEnd = Encoding.ASCII.GetString(buf, 0, len).IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            }
+            if (headEnd < 0) return;
+            var head = Encoding.ASCII.GetString(buf, 0, headEnd).Split("\r\n");
+            var first = head[0].Split(' '); if (first.Length < 2) return;
+            string method = first[0], path = first[1].Split('?')[0];
+            var headers = head.Skip(1).Select(h => h.Split(':', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0].Trim().ToLowerInvariant(), p => p[1].Trim());
+            int contentLen = headers.TryGetValue("content-length", out var cl) && int.TryParse(cl, out var n2) ? Math.Min(n2, 60000) : 0;
+            int have = len - (headEnd + 4);
+            while (have < contentLen) { int n = await stream.ReadAsync(buf.AsMemory(len, Math.Min(buf.Length - len, contentLen - have)), ct); if (n <= 0) break; len += n; have += n; }
+            string body = Encoding.UTF8.GetString(buf, headEnd + 4, Math.Min(have, contentLen));
+
+            (int status, string type, string text) res;
+            if (method == "GET" && (path == "/" || path == "/index.html")) res = (200, "text/html; charset=utf-8", _page);
+            else if (method == "POST" && path == "/api/pair") res = Pair(body);
+            else if (path.StartsWith("/api/"))
+            {
+                string? tok = null;
+                if (headers.TryGetValue("authorization", out var auth) && auth.StartsWith("Bearer ")) tok = auth[7..];
+                string h = tok == null ? "" : Hash(tok);
+                if (h == "" || !_s.Sessions.Contains(h)) res = (401, "application/json", "{\"ok\":false,\"msg\":\"Not paired. Scan the code on the PC again.\"}");
+                else
+                {
+                    _seen[h] = Environment.TickCount64;
+                    if (method == "GET" && path == "/api/state") res = (200, "application/json", WithFlags(_state()));
+                    else if (method == "POST" && path == "/api/cmd")
+                    {
+                        if (!_s.Controls) res = (200, "application/json", "{\"ok\":false,\"msg\":\"Controls are off. On the PC, tick 'Allow phone controls'.\"}");
+                        else
+                        {
+                            var task = _command(body);
+                            res = await Task.WhenAny(task, Task.Delay(6000, ct)) == task ? (200, "application/json", await task) : (200, "application/json", "{\"ok\":false,\"msg\":\"The game did not answer in time.\"}");
+                        }
+                    }
+                    else res = (404, "text/plain", "not found");
+                }
+            }
+            else res = (404, "text/plain", "not found");
+
+            var bytes = Encoding.UTF8.GetBytes(res.text);
+            var hdr = $"HTTP/1.1 {res.status} {(res.status == 200 ? "OK" : res.status == 401 ? "Unauthorized" : res.status == 403 ? "Forbidden" : "Not Found")}\r\nContent-Type: {res.type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(hdr), ct); await stream.WriteAsync(bytes, ct);
+        }
+        catch { }
+    }
+
+    /// <summary>Adds the pairing facts the page needs (controls on or off) to the game's state text.</summary>
+    private string WithFlags(string json)
+    {
+        int i = json.LastIndexOf('}'); if (i < 0) return json;
+        return json[..i] + $",\"controls\":{(_s.Controls ? "true" : "false")}" + json[i..];
+    }
+
+    private (int, string, string) Pair(string body)
+    {
+        long now = Environment.TickCount64;
+        if (now < _lockUntil) return (403, "application/json", "{\"ok\":false,\"msg\":\"Too many wrong codes. Wait a minute.\"}");
+        string code = "";
+        try { using var d = System.Text.Json.JsonDocument.Parse(body); code = d.RootElement.GetProperty("code").GetString() ?? ""; } catch { }
+        if (code == "" || !CodeValid || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(code), Encoding.UTF8.GetBytes(Code)))
+        {
+            if (++_badTries >= 5) { _lockUntil = now + 60000; _badTries = 0; }
+            return (403, "application/json", "{\"ok\":false,\"msg\":\"That code is wrong or has expired. Use the new code on the PC.\"}");
+        }
+        _badTries = 0;
+        string token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)).Replace('+', 'a').Replace('/', 'b').TrimEnd('=');
+        _s.Sessions.Add(Hash(token)); _s.Save(); NewCode();
+        return (200, "application/json", "{\"ok\":true,\"token\":\"" + token + "\"}");
+    }
+
+    public void SignOutAll() { _s.Sessions.Clear(); _s.Save(); _seen.Clear(); NewCode(); }
+}

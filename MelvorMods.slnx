@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/mods/">
     <Project Path="mods/TaskQueue/TaskQueue.csproj" />
+    <Project Path="mods/PhoneRemote/PhoneRemote.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MelvorMods.Abstractions/MelvorMods.Abstractions.csproj" />

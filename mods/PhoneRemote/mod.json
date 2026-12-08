@@ -1,0 +1,7 @@
+{
+  "id": "phone-remote",
+  "name": "Phone Remote",
+  "version": "0.1.0",
+  "assembly": "PhoneRemote.dll",
+  "dependencies": []
+}
