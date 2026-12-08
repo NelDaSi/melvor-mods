@@ -27,9 +27,8 @@ internal sealed class SavedQueues
     /// <summary>A copy of the live queue without run state, so it can be stored or shared.</summary>
     private QueueFile Snapshot()
     {
-        var copy = JsonSerializer.Deserialize<QueueFile>(JsonSerializer.Serialize(new QueueFile { Entries = _model.Entries, Loop = _model.Loop, Interrupts = _model.Interrupts }))!;
-        foreach (var e in copy.Entries) { e.State = EntryState.Pending; e.Note = ""; e.RunBase = 0; e.RunKills = 0; e.RunElapsedMs = 0; }
-        foreach (var i in copy.Interrupts) i.Note = "";
+        var copy = JsonSerializer.Deserialize<QueueFile>(JsonSerializer.Serialize(new QueueFile { Entries = _model.Entries }))!;
+        foreach (var e in copy.Entries) { e.State = EntryState.Pending; e.Note = ""; e.RunBase = 0; e.RunKills = 0; e.RunElapsedMs = 0; e.Resume = false; }
         return copy;
     }
 

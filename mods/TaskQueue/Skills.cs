@@ -79,6 +79,44 @@ internal static class Skills
         return f == null ? -1 : cb!.Food.Inventory.GetQuantity(f.Item);
     }
 
+    private static GamesByMalcs.Melvor2.Entities.Bank.BankEntity Bank(Game g) => g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+
+    /// <summary>Free slots left in the bank (every kind of item takes one slot).</summary>
+    public static int BankFreeSlots(Game g) { var inv = Bank(g).Inventory; return inv.MaxStacks - inv.StackCount; }
+
+    /// <summary>Gold pieces the player has; -1 when the currency cannot be found.</summary>
+    public static long Gold(Game g)
+    {
+        var cur = g.Data.GetDataRegistryOutput<GamesByMalcs.Melvor2.Data.Currencies.Currency>().GetAllObjects().OrderBy(c => c.DisplayPriority).FirstOrDefault(c => c.DisplayName.ToString().Contains("Gold", StringComparison.OrdinalIgnoreCase))
+                  ?? g.Data.GetDataRegistryOutput<GamesByMalcs.Melvor2.Data.Currencies.Currency>().GetAllObjects().OrderBy(c => c.DisplayPriority).FirstOrDefault();
+        return cur == null ? -1 : Bank(g).Wallet.GetQuantity(cur);
+    }
+
+    /// <summary>Prayer points the player has; -1 when there is no combat entity.</summary>
+    public static long PrayerPoints(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return -1;
+        return cb.Prayer.Wallet.Stacks.Values.Sum(s => s.Quantity);
+    }
+
+    /// <summary>How many shots or spell casts the player has left with the weapon in hand; -1 when the weapon needs neither.</summary>
+    public static int AmmoLeft(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return -1;
+        var weapon = cb.Equipment.CurrentWeapon.Weapon;
+        if (cb.Player.GetSelectedStance(weapon.Type).CombatStyle.UsesSpells)
+        {
+            var spell = cb.MagicSpells.SelectedSpell; if (spell == null) return -1;
+            var costs = spell.RuneStats.RuneCosts.Values.Where(v => v.Value.Quantity > 0).Select(v => cb.MagicSpells.Inventory.GetQuantity(v.Value.Item) / v.Value.Quantity).ToList();
+            return costs.Count == 0 ? -1 : costs.Min();
+        }
+        var ammo = weapon.RequiredAmmoType; if (ammo == null) return -1;
+        int n = 0;
+        foreach (var it in cb.Equipment.EquippedItems)
+            if (it.Capabilities.TryGet<GamesByMalcs.Melvor2.Components.Equipment.EquipmentCapability>(out var cap) && cap.AmmoType == ammo) n += cb.Equipment.GetEquippedQuantity(it);
+        return n;
+    }
+
     private static List<(string Id, string Name)>? _items;
     /// <summary>All items in the game (id, display name), sorted by name. Cached per Game load.</summary>
     public static List<(string Id, string Name)> AllItems(Game g) =>
