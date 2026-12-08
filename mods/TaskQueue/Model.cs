@@ -229,14 +229,66 @@ internal sealed class QueueModel
         Entries.InsertRange(at, moving); Touch();
     }
     /// <summary>Move the entries (kept in order) so they sit at index `at` of the list that is left once they are taken out.</summary>
-    public void MoveToIndex(IEnumerable<QueueEntry> es, int at)
+    public void MoveToIndex(IEnumerable<QueueEntry> es, int at, string? joinGroup = null)
     {
         var set = es.ToHashSet(); var moving = Entries.Where(set.Contains).ToList(); if (moving.Count == 0) return;
         var before = Entries.ToList();
         Entries.RemoveAll(set.Contains);
-        Entries.InsertRange(Math.Clamp(at, 0, Entries.Count), moving);
-        if (!Entries.SequenceEqual(before)) Touch();
+        int pos = Math.Clamp(at, 0, Entries.Count);
+        Entries.InsertRange(pos, moving);
+        var groupsBefore = before.ToDictionary(e => e, e => e.GroupId);
+        FixGroupsAfterMove(set, pos, moving.Count, joinGroup);
+        if (!Entries.SequenceEqual(before) || Entries.Any(e => e.GroupId != groupsBefore[e])) Touch();
     }
+
+    /// <summary>After a drop: a step dropped between two members of a group joins it; one left alone outside its group leaves it; a group cut in two gets a fresh id for the second part.</summary>
+    private void FixGroupsAfterMove(HashSet<QueueEntry> set, int pos, int n, string? joinGroup)
+    {
+        // where the user meant it to land: onto a member of a group = in that group; onto a plain card or a group header = outside.
+        // Without that hint (a plain move) it joins a group only when dropped between two of its steps.
+        string above = pos > 0 ? Entries[pos - 1].GroupId : "", below = pos + n < Entries.Count ? Entries[pos + n].GroupId : "";
+        string target = joinGroup ?? (above != "" && above == below ? above : "");
+        var anchor = target == "" ? null : Entries.FirstOrDefault(x => x.GroupId == target && !set.Contains(x));
+        if (anchor == null) target = "";
+        string tName = anchor?.GroupName ?? "";
+        foreach (var e in set)
+        {
+            bool whole = e.GroupId != "" && Entries.Where(x => x.GroupId == e.GroupId).All(set.Contains);
+            if (whole) continue;   // a whole group being moved keeps its identity
+            e.GroupId = target; e.GroupName = tName;
+        }
+        // a group that is no longer one unbroken run: later runs become groups of their own
+        var seen = new HashSet<string>(); string prev = "";
+        for (int i = 0; i < Entries.Count; i++)
+        {
+            string g = Entries[i].GroupId;
+            if (g != "" && g != prev && !seen.Add(g))
+            {
+                string fresh = Guid.NewGuid().ToString("N")[..8];
+                for (int j = i; j < Entries.Count && Entries[j].GroupId == g; j++) Entries[j].GroupId = fresh;
+                seen.Add(fresh); g = fresh;
+            }
+            prev = g;
+        }
+    }
+
+    /// <summary>Put the entries together into one group at the place of the first of them. If any already belong to a group, that group is extended (all of its steps come along).</summary>
+    public string Group(IEnumerable<QueueEntry> es)
+    {
+        var set = es.ToHashSet(); var sel = Entries.Where(set.Contains).ToList(); if (sel.Count == 0) return "";
+        string gid = sel.Select(e => e.GroupId).FirstOrDefault(g => g != "") ?? Guid.NewGuid().ToString("N")[..8];
+        string name = sel.FirstOrDefault(e => e.GroupId == gid && e.GroupName != "")?.GroupName ?? "Group";
+        var all = Entries.Where(e => set.Contains(e) || e.GroupId == gid).ToList();
+        int at = Entries.IndexOf(all[0]);
+        Entries.RemoveAll(all.Contains); Entries.InsertRange(Math.Min(at, Entries.Count), all);
+        foreach (var e in all) { e.GroupId = gid; e.GroupName = name; }
+        Touch(); return gid;
+    }
+
+    /// <summary>Take the entries out of their group; the steps stay where they are.</summary>
+    public void Ungroup(IEnumerable<QueueEntry> es) { foreach (var e in es) { e.GroupId = ""; e.GroupName = ""; } Touch(); }
+
+    public void RenameGroup(string gid, string name) { foreach (var e in Entries.Where(e => e.GroupId == gid)) e.GroupName = name; Touch(); }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
 }

@@ -77,7 +77,13 @@ internal sealed class Dev
             case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
             case "plan": { var p = arg.Split('|'); var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[0], StringComparison.OrdinalIgnoreCase)); return _window.RunPlan(g!, it.Id, int.Parse(p[1]), p.Length > 2 && p[2] == "add"); }
             case "ingr": return string.Join("\n", Skills.All(g!).Where(t => t.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)).Select(t => $"{t.Skill}/{t.Name} prod={t.Product?.DisplayName} qty={t.ProductQty} provides={string.Join("/", (t.Provides?.Invoke() ?? Enumerable.Empty<GamesByMalcs.Melvor2.Data.Items.Item>()).Select(i => i.DisplayName))} unlocked={t.Unlocked} ing=[{string.Join(", ", (t.Ingredients?.Invoke() ?? new()).Select(x => x.Qty + " " + x.Item.DisplayName))}]"));
-            case "drag": { var ix = arg.Split(' '); return _window.DevDrag(int.Parse(ix[0]), int.Parse(ix[1])); }
+            case "drag": { var ix = arg.Split(' '); return _window.DevDrag(int.Parse(ix[0]), int.Parse(ix[1]), ix.Length > 2 && ix[2] == "hold"); }
+            case "peek": return _window.DevPeek(int.Parse(arg));
+            case "peekend2": return _window.DevPeekAtEnd();
+            case "ghost": return _window.DevGhost(arg == "up");
+            case "peekcommit": { _window.DevPeekCommit(); return "committed"; }
+            case "peekend": { _window.DevPeekEnd(); return "ok"; }
+            case "dragend": { _window.DevDragEnd(); return "released"; }
             case "mv": { var ix = arg.Split(' '); var src = ix[0].Split(',').Select(x => _model.Entries[int.Parse(x) - 1]).ToList(); _model.MoveTo(src, _model.Entries[int.Parse(ix[1]) - 1]); return "moved"; }
             case "copy": _window.CopySteps(); return "copied";
             case "paste": _window.PasteSteps(); return "pasted";
@@ -100,6 +106,16 @@ internal sealed class Dev
             case "dmove": { var x = arg.Split(' '); return _window.DevMove(x[0], x[1], x.Length < 3 || x[2] != "after"); }
             case "undo": return _window.DevUndo();
             case "metrics": return _window.DevMetrics();
+            case "mem": {   // memory: .NET heap, Godot static/texture/buffer usage, node and object counts
+                var gi = GC.GetGCMemoryInfo(); double mb = 1048576.0;
+                string P(Godot.Performance.Monitor m) => (Godot.Performance.GetMonitor(m) / mb).ToString("0") + " MB";
+                return $"managed live={GC.GetTotalMemory(false) / mb:0} MB heap={gi.HeapSizeBytes / mb:0} MB committed={gi.TotalCommittedBytes / mb:0} MB gen2={GC.CollectionCount(2)}\n"
+                     + $"godot static={Godot.OS.GetStaticMemoryUsage() / mb:0} MB (peak {Godot.OS.GetStaticMemoryPeakUsage() / mb:0}) texture={P(Godot.Performance.Monitor.RenderTextureMemUsed)} buffer={P(Godot.Performance.Monitor.RenderBufferMemUsed)} video={P(Godot.Performance.Monitor.RenderVideoMemUsed)}\n"
+                     + $"nodes={Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectNodeCount)} objects={Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectCount)} resources={Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectResourceCount)} orphans={Godot.Performance.GetMonitor(Godot.Performance.Monitor.ObjectOrphanNodeCount)}";
+            }
+            case "group": { _window.DevGroup(); return "grouped"; }
+            case "ungroup": { _window.DevUngroup(); return "ungrouped"; }
+            case "rename": { _window.DevRename(arg); return "renamed"; }
             case "fold": return _window.DevFold();
             case "form": return _window.DevForm(arg, false);
             case "addform": return _window.DevForm(arg, true);

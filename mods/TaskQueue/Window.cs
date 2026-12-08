@@ -291,6 +291,7 @@ internal sealed class QueueWindow
         SelBtn("All", () => { _selected.Clear(); foreach (var e in _model.Entries) _selected.Add(e); Rebuild(); });
         SelBtn("▲", () => { _model.MoveMany(_selected, -1); });
         SelBtn("▼", () => { _model.MoveMany(_selected, 1); });
+        SelBtn("Group", () => { if (_selected.Count > 0) { var snap = _model.SnapshotFile(); _model.Group(_selected); ShowToast("Grouped. Rename it on its header.", snap); } }).TooltipText = "Put the selected steps together in a group you can fold";
         SelBtn("Duplicate", () => { var snap = _model.SnapshotFile(); var c = _model.Duplicate(_selected); _selected.Clear(); foreach (var e in c) _selected.Add(e); Rebuild(); if (c.Count > 0) ShowToast($"Duplicated {c.Count} step{(c.Count == 1 ? "" : "s")}.", snap); });
         SelBtn("Copy", CopySteps);
         SelBtn("Paste", PasteSteps);
@@ -301,7 +302,7 @@ internal sealed class QueueWindow
         left.AddChild(sel);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _rows.AddThemeConstantOverride("separation", 5);
-        scroll.AddChild(_rows); left.AddChild(scroll);
+        _scroll = scroll; scroll.AddChild(_rows); left.AddChild(scroll);
         split.AddChild(left);
 
         var pane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
@@ -959,6 +960,8 @@ internal sealed class QueueWindow
         return g;
     }
 
+    private ScrollContainer _scroll = null!;
+    private string? _dropGroup;   // the group the hovered spot belongs to ("" = outside any group); null = no hint
     private bool _dragActive;
     private List<QueueEntry> _dragSet = new();
     private PanelContainer? _ghost;
@@ -971,7 +974,7 @@ internal sealed class QueueWindow
     private Variant StartDrag(QueueEntry entry, PanelContainer card)
     {
         if (!_selected.Contains(entry)) { _selected.Clear(); _selected.Add(entry); _anchor = entry; }
-        _dragSet = _model.Entries.Where(_selected.Contains).ToList();
+        _dragSet = _model.Entries.Where(_selected.Contains).ToList(); _dropGroup = null;
         int n = _dragSet.Count;
         // no cursor tag: the gap in the list already shows what is being moved (Godot needs a preview control to hide its default one)
         card.SetDragPreview(new Control { MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -979,25 +982,30 @@ internal sealed class QueueWindow
         // the dragged cards leave the list; a gap of the same size takes their place and follows the cursor
         var cards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToList();
         float h = cards.Sum(c => c.Size.Y) + 5 * Math.Max(0, cards.Count - 1);
-        var gap = new StyleBoxFlat { BgColor = new Color(1f, 0.82f, 0.3f, 0.10f), BorderColor = new Color(1f, 0.82f, 0.3f, 0.8f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5 };
+        var gap = new StyleBoxFlat { BgColor = new Color(1f, 0.82f, 0.3f, 0.10f), BorderColor = new Color(1f, 0.82f, 0.3f, 0.8f), CornerRadiusTopLeft = 3, CornerRadiusTopRight = 3, CornerRadiusBottomLeft = 3, CornerRadiusBottomRight = 3, ContentMarginLeft = 3, ContentMarginRight = 3, ContentMarginTop = 3, ContentMarginBottom = 3 };
         gap.SetBorderWidthAll(2);
         _ghost = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, h) };
         _ghost.AddThemeStyleboxOverride("panel", gap);
-        // the gap shows what is being moved, in labels of the window itself (so the font is right)
-        var gv = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gv.AddThemeConstantOverride("separation", 5);
-        foreach (var de in _dragSet)
+        // the gap shows what is being moved as copies of the cards themselves (a whole group shows its header too)
+        var gv = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = new Color(1, 1, 1, 0.92f) }; gv.AddThemeConstantOverride("separation", 5);
+        void AddCopy(Control src)
         {
-            var gr = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; gr.AddThemeConstantOverride("separation", 12);
-            gr.AddChild(Grip());
-            gr.AddChild(new Label { Text = _rowText.TryGetValue(de, out var rt) ? rt : de.TargetName, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0), Modulate = new Color(1f, 0.95f, 0.75f, 0.9f), MouseFilter = Control.MouseFilterEnum.Ignore });
-            gv.AddChild(gr);
+            if (src.Size.Y < 1) return;
+            var copy = (Control)src.Duplicate(0);
+            copy.Visible = true; copy.CustomMinimumSize = new Vector2(0, src.Size.Y); copy.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            void Quiet(Node n) { if (n is Control c) c.MouseFilter = Control.MouseFilterEnum.Ignore; foreach (var k in n.GetChildren()) Quiet(k); }
+            Quiet(copy); gv.AddChild(copy);
         }
+        foreach (var (head, members) in _heads) if (members.All(_dragSet.Contains) && head.Visible) AddCopy(head);
+        foreach (var c in cards) AddCopy(c);
         _ghost.AddChild(gv);
-        _ghost.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        _ghost.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; GhostIntent(p.Y < (_ghost?.Size.Y ?? 0) / 2); return true; }), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _rows.AddChild(_ghost); _rows.MoveChild(_ghost, cards.Count > 0 ? cards[0].GetIndex() : 0);
         foreach (var c in cards) c.Visible = false;
         foreach (var (head, members) in _heads) if (members.All(_dragSet.Contains)) head.Visible = false;
-        _rows.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => _dragActive && d.VariantType == Variant.Type.Int), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        var edgeCan = Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; EdgeDrop(); return true; });
+        _rows.SetDragForwarding(default, edgeCan, Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        _scroll.SetDragForwarding(default, edgeCan, Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _dragActive = true;
         _ = EndDragWatch();
         return Variant.From(0);
@@ -1007,6 +1015,7 @@ internal sealed class QueueWindow
     private async void PlaceGhost(Control over, bool before)
     {
         if (_ghost == null || over == _ghost || !over.Visible) return;
+        _dropGroup = _cardOf.FirstOrDefault(kv => kv.Value == over).Key?.GroupId ?? "";
         int ci = over.GetIndex(), gi = _ghost.GetIndex();
         int to = (before ? ci : ci + 1); if (gi < ci) to--;
         if (to == gi) return;
@@ -1030,16 +1039,62 @@ internal sealed class QueueWindow
         var entryCards = _cardOf.Values.ToHashSet(); var dragCards = _dragSet.Where(_cardOf.ContainsKey).Select(e => _cardOf[e]).ToHashSet();
         int at = _rows.GetChildren().OfType<Control>().TakeWhile(c => c != _ghost).Count(c => entryCards.Contains(c) && !dragCards.Contains(c));
         var set = _dragSet; _dragActive = false; _ghost = null;
-        _model.MoveToIndex(set, at);
+        _model.MoveToIndex(set, at, _dropGroup);
         Rebuild();
     }
 
+
+
+    /// <summary>Hovering the gap itself: its upper half belongs to what is above it, its lower half to what is below it (so the bottom of an expanded last group can be left).</summary>
+    private void GhostIntent(bool upper)
+    {
+        if (_ghost == null) return;
+        var cs = _rows.GetChildren().OfType<Control>().Where(c => c.Visible && c.Name != "tqPad").ToList(); int gi = cs.IndexOf(_ghost); if (gi < 0) return;
+        string GroupOf(Control? c, bool below)
+        {
+            if (c == null) return "";
+            var e = _cardOf.FirstOrDefault(kv => kv.Value == c).Key; if (e != null) return e.GroupId;
+            var h = _heads.FirstOrDefault(x => x.Head == c);
+            if (h.Members != null && !below && !_collapsed.Contains(h.Members[0].GroupId)) return h.Members[0].GroupId;   // right under an open group's header = inside it
+            return "";
+        }
+        _dropGroup = upper ? GroupOf(gi > 0 ? cs[gi - 1] : null, false) : GroupOf(gi + 1 < cs.Count ? cs[gi + 1] : null, true);
+    }
+
+    /// <summary>While dragging: above the first card / below the last card puts the gap at the very top / bottom.</summary>
+    private void EdgeDrop(bool forceEnd = false)
+    {
+        if (_ghost == null) return;
+        var cs = _rows.GetChildren().OfType<Control>().Where(c => c.Visible && c != _ghost && c.Name != "tqPad").ToList(); if (cs.Count == 0) return;
+        float my = _rows.GetGlobalMousePosition().Y;
+        var first = cs[0]; var last = cs[^1];
+        if (forceEnd) { PlaceGhost(last, false); _dropGroup = ""; }
+        else if (my < first.GetGlobalRect().GetCenter().Y) { PlaceGhost(first, true); _dropGroup = ""; }
+        else if (my > last.GetGlobalRect().GetCenter().Y) { PlaceGhost(last, false); _dropGroup = ""; }
+    }
+
+    /// <summary>While dragging: near the top or bottom edge of the list it scrolls, so every place can be reached.</summary>
+    private void DragAutoScroll()
+    {
+        if (_scroll == null || !GodotObject.IsInstanceValid(_scroll)) return;
+        var r = _scroll.GetGlobalRect(); var m = _scroll.GetGlobalMousePosition();
+        if (m.X < r.Position.X || m.X > r.End.X) return;
+        const float zone = 60f; int step = 0;
+        if (m.Y < r.Position.Y + zone) step = -(int)Math.Clamp((r.Position.Y + zone - m.Y) / 4f + 4, 4, 28);
+        else if (m.Y > r.End.Y - zone) step = (int)Math.Clamp((m.Y - (r.End.Y - zone)) / 4f + 4, 4, 28);
+        if (step == 0) return;
+        _scroll.ScrollVertical += step;
+        EdgeDrop();
+    }
+
     /// <summary>When the drag ends without a drop (or after one) redraw the list so nothing stays hidden.</summary>
+    private bool _peek;
     private async System.Threading.Tasks.Task EndDragWatch()
     {
+        if (_peek) return;
         var tree = (SceneTree)Engine.GetMainLoop();
         await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        for (int i = 0; i < 7200 && GodotObject.IsInstanceValid(_rows) && _rows.GetViewport().GuiIsDragging(); i++) await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        for (int i = 0; i < 7200 && GodotObject.IsInstanceValid(_rows) && _rows.GetViewport().GuiIsDragging(); i++) { await _rows.ToSignal(tree, SceneTree.SignalName.ProcessFrame); if (_dragActive) DragAutoScroll(); }
         _dragActive = false; _ghost = null;
         if (GodotObject.IsInstanceValid(_rows)) Rebuild();
     }
@@ -1121,6 +1176,9 @@ internal sealed class QueueWindow
 
     public string DevMetrics() => _panel == null ? "none" : $"panel size={_panel.Size} min={_panel.GetCombinedMinimumSize()} want={_size} footer={_footer.GetCombinedMinimumSize()} toast={_toast.GetCombinedMinimumSize()} rows={_rows.GetCombinedMinimumSize()} pane={_addBox.GetCombinedMinimumSize()} edit={_editBox.GetCombinedMinimumSize()}";
     public string DevUndo() { if (_undoSnap == null) return "nothing to undo"; UndoLast(); return "undone"; }
+    public void DevGroup() { _model.Group(_selected); }
+    public void DevUngroup() { var g = _selected.FirstOrDefault()?.GroupId ?? ""; if (g != "") _model.Ungroup(_model.Entries.Where(e => e.GroupId == g).ToList()); }
+    public void DevRename(string name) { var g = _selected.FirstOrDefault()?.GroupId ?? ""; if (g != "") _model.RenameGroup(g, name); }
     public string DevFold() { var g = _model.Entries.FirstOrDefault(e => e.GroupId != "")?.GroupId; if (g == null) return "no group"; if (!_collapsed.Remove(g)) _collapsed.Add(g); Rebuild(); return _collapsed.Contains(g) ? "folded" : "unfolded"; }
 
     /// <summary>Dev: fill the add form. Args: skill|target|rule|value|when|whenValue|ingredients(on/off). Returns the preview.</summary>
@@ -1159,15 +1217,22 @@ internal sealed class QueueWindow
     }
 
     /// <summary>Dev: perform a real mouse drag from row a to row b (1-based) with synthetic events.</summary>
-    public string DevDrag(int a, int b)
+    public string DevDrag(int a, int b, bool hold = false)
     {
         var cards = _rows.GetChildren().OfType<Control>().ToList();
         if (a < 1 || b < 1 || a > cards.Count || b > cards.Count) return "no such row";
-        if (!_rows.IsVisibleInTree()) return "window not showing";
-        _ = DragAsync(cards[a - 1], cards[b - 1]); return "dragging";
+        if (!Visible || !_rows.IsVisibleInTree()) return "window not showing";
+        _ = DragAsync(cards[a - 1], cards[b - 1], hold); return "dragging";
     }
 
-    private async System.Threading.Tasks.Task DragAsync(Control from, Control to)
+    public string DevPeek(int a) { if (!Visible) return "window not showing"; var e = _model.Entries[a - 1]; if (!_cardOf.TryGetValue(e, out var card)) return "no card"; _peek = true; StartDrag(e, (PanelContainer)card); if (_ghost != null && _cardOf.TryGetValue(_model.Entries[3], out var last)) PlaceGhost(last, false); return "peeking"; }
+    public string DevPeekAtEnd() { if (_ghost == null) return "no drag"; var last = _rows.GetChildren().OfType<Control>().Last(c => c.Visible && c != _ghost && c.Name != "tqPad"); PlaceGhost(last, false); _scroll.CallDeferred("set_v_scroll", 99999); return "ghost at end"; }
+    public string DevGhost(bool upper) { GhostIntent(upper); return "intent=" + (_dropGroup ?? "null"); }
+    public void DevPeekCommit() { _peek = false; CommitDrag(); }
+    public void DevPeekEnd() { _peek = false; _dragActive = false; _ghost = null; Rebuild(); }
+    private Vector2 _lastDragPos;
+    public void DevDragEnd() { var vp = _rows.GetViewport(); vp.PushInput(new InputEventMouseButton { Position = _lastDragPos, GlobalPosition = _lastDragPos, ButtonIndex = MouseButton.Left, Pressed = false }, false); }
+    private async System.Threading.Tasks.Task DragAsync(Control from, Control to, bool hold = false)
     {
         var tree = (SceneTree)Engine.GetMainLoop(); var vp = _rows.GetViewport();
         Vector2 C(Control c) => c.GetGlobalTransformWithCanvas() * new Vector2(60, c.Size.Y / 2);
@@ -1177,6 +1242,7 @@ internal sealed class QueueWindow
         vp.PushInput(new InputEventMouseMotion { Position = f, GlobalPosition = f }, false); await Frame();
         vp.PushInput(new InputEventMouseButton { Position = f, GlobalPosition = f, ButtonIndex = MouseButton.Left, Pressed = true, ButtonMask = MouseButtonMask.Left }, false); await Frame();
         for (int i = 1; i <= 10; i++) await Move(f.Lerp(t, i / 10f));
+        _lastDragPos = t; if (hold) return;
         vp.PushInput(new InputEventMouseButton { Position = t, GlobalPosition = t, ButtonIndex = MouseButton.Left, Pressed = false }, false);
     }
 
@@ -1241,6 +1307,7 @@ internal sealed class QueueWindow
     private void Rebuild()
     {
         if (_dragActive) { _dirty = true; return; }
+        if (_rows.GetViewport()?.GuiGetFocusOwner() is LineEdit fe && _rows.IsAncestorOf(fe)) { _dirty = true; return; }   // renaming a group: leave the field alone until it loses focus
         _dirty = false; _cardOf.Clear();
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
         if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add form on the right to put something in it." });
@@ -1281,7 +1348,7 @@ internal sealed class QueueWindow
             // a run of two or more steps from one plan gets a header card above it and can be folded away
             int gs0 = idx, ge0 = idx;
             if (e.GroupId != "") { while (gs0 > 0 && list[gs0 - 1].GroupId == e.GroupId) gs0--; while (ge0 + 1 < list.Count && list[ge0 + 1].GroupId == e.GroupId) ge0++; }
-            bool inGroup = e.GroupId != "" && ge0 > gs0;
+            bool inGroup = e.GroupId != "";
             bool folded = inGroup && _collapsed.Contains(e.GroupId);
             if (inGroup && idx == gs0)
             {
@@ -1305,6 +1372,10 @@ internal sealed class QueueWindow
                 Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
             _rows.AddChild(card);
         }
+        // empty room under the last step: a drop here puts the dragged step at the very end, outside any group
+        var pad = new Control { Name = "tqPad", CustomMinimumSize = new Vector2(0, 90), MouseFilter = Control.MouseFilterEnum.Pass };
+        pad.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; EdgeDrop(true); return true; }), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
+        _rows.AddChild(pad);
     }
 
     private SkillTarget? TargetOf(QueueEntry e) => _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
@@ -1321,12 +1392,15 @@ internal sealed class QueueWindow
 
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
         var tog = gs.Button(new Button { Text = folded ? "▶" : "▼", CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = folded ? "Show the steps" : "Hide the steps" });
-        tog.Pressed += () => { if (!_collapsed.Remove(gid)) _collapsed.Add(gid); Rebuild(); };
+        tog.ButtonDown += () => { if (!_collapsed.Remove(gid)) _collapsed.Add(gid); _dirty = true; };   // on press, not release: the list can redraw in between and swallow the click
         row.AddChild(tog);
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 4);
         var l1 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l1.AddThemeConstantOverride("separation", 8);
-        var name = new Label { Text = m[0].GroupName == "" ? "Plan" : m[0].GroupName, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true, CustomMinimumSize = new Vector2(60, 0) };
+        var name = new LineEdit { Text = m[0].GroupName == "" ? "Plan" : m[0].GroupName, Flat = true, SelectAllOnFocus = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0), TooltipText = "Click to rename the group" };
         var bold = GameFont("Bold"); if (bold != null) name.AddThemeFontOverride("font", bold); name.AddThemeFontSizeOverride("font_size", 15); name.AddThemeColorOverride("font_color", Gold);
+        string gname0 = name.Text;
+        void CommitName() { var t = name.Text.Trim(); if (t == "" || t == gname0) { name.Text = gname0; return; } gname0 = t; _model.RenameGroup(gid, t); }
+        name.TextSubmitted += _ => { CommitName(); name.ReleaseFocus(); }; name.FocusExited += CommitName;
         var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore }; st.AddThemeColorOverride("font_color", col); st.AddThemeFontSizeOverride("font_size", 12); if (bold != null) st.AddThemeFontOverride("font", bold);
         l1.AddChild(name); l1.AddChild(st); mid.AddChild(l1);
         var l2 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l2.AddThemeConstantOverride("separation", 10);
@@ -1341,6 +1415,8 @@ internal sealed class QueueWindow
             var go = gs.Button(new Button { Text = "Run", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Run the plan from its first unfinished step" });
             go.Pressed += () => { PrepareRestart(); _runner.RunFrom(first); }; row.AddChild(go);
         }
+        var ung = gs.Button(new Button { Text = "Ungroup", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Keep the steps, drop the group" });
+        ung.Pressed += () => { var snap = _model.SnapshotFile(); _model.Ungroup(m); ShowToast("Ungrouped.", snap); }; row.AddChild(ung);
         var del = gs.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove the whole plan" });
         del.Pressed += () => { var snap = _model.SnapshotFile(); if (_runner.Current != null && m.Contains(_runner.Current)) _runner.Pause(); foreach (var x in m) _selected.Remove(x); _model.RemoveMany(m); ShowToast($"Removed the plan ({m.Count} steps).", snap); };
         row.AddChild(del);
