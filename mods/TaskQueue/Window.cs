@@ -62,6 +62,7 @@ internal sealed class QueueWindow
     private SpinBox _editWhenVal = null!;
     private Label _guardUnit = null!;
     private VBoxContainer _guardItemBox = null!;
+    private OptionButton _idleSkill = null!, _idleTarget = null!; private List<SkillTarget> _idleShown = new();
     private LineEdit _gItemSearch = null!; private OptionButton _gItemPick = null!; private List<(string Id, string Name)> _gItemMatches = new();
     private SpinBox _editValue = null!;
     private QueueEntry? _editShown;
@@ -125,7 +126,7 @@ internal sealed class QueueWindow
         foreach (var t in _shownTargets) _target.AddItem(t.Name);
         int again = keep == null ? -1 : _shownTargets.FindIndex(t => t.Id == keep);
         if (again >= 0) _target.Select(again);
-        FillRules();
+        FillRules(); FillIdleTargets();
     }
 
     /// <summary>Item-count rules only make sense for targets that yield one item (not fishing spots).</summary>
@@ -439,10 +440,29 @@ internal sealed class QueueWindow
         paneBox.AddChild(_editBox);
         queuePage.AddThemeConstantOverride("separation", 6);
 
-        // Rules tab: the safety rules you have
-        rulesPage.AddChild(Section("Safety rules"));
-        rulesPage.AddChild(Hint("When one of these happens, the queue pauses and stops what your character is doing, so nothing goes wrong while you're away. Add one below."));
-        _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rulesPage.AddChild(_guardRows);
+        // Rules tab: the rules you have on the left, the forms to add them on the right (like the Queue tab)
+        var rSplit = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; rSplit.AddThemeConstantOverride("separation", 12);
+        var rLeftScroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var rLeft = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; rLeft.AddThemeConstantOverride("separation", 8); rLeftScroll.AddChild(rLeft);
+        rLeft.AddChild(Section("Safety rules"));
+        rLeft.AddChild(Hint("When one of these happens, the queue pauses and stops what your character is doing, so nothing goes wrong while you're away."));
+        _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rLeft.AddChild(_guardRows);
+        rLeft.AddChild(Section("When the queue finishes"));
+        rLeft.AddChild(Hint("After the last step is done, your character does this instead of standing still. It doesn't apply when the queue is empty."));
+        _idleLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var idleClear = gs.Button(new Button { Text = "Do nothing instead" }); idleClear.Pressed += () => { _model.Idle = null; _model.Touch(); };
+        var idleRow = new HBoxContainer(); idleRow.AddThemeConstantOverride("separation", 8); idleRow.AddChild(_idleLabel); idleRow.AddChild(idleClear);
+        rLeft.AddChild(Card(idleRow));
+        rSplit.AddChild(rLeftScroll);
+
+        var rPane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var rPaneStyle = StripStyle(); rPaneStyle.ContentMarginLeft = 14; rPaneStyle.ContentMarginRight = 10; rPaneStyle.ContentMarginTop = 12; rPaneStyle.ContentMarginBottom = 12;
+        rPane.AddThemeStyleboxOverride("panel", rPaneStyle);
+        var rPaneScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var rPaneBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; rPaneBox.AddThemeConstantOverride("separation", 10);
+        rPaneScroll.AddChild(rPaneBox); rPane.AddChild(rPaneScroll); rSplit.AddChild(rPane);
+
+        rPaneBox.AddChild(Section("Add a safety rule"));
         _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
         _guardForm.AddChild(Cap("Pause the queue when…"));
         _guardKind = Drop(new OptionButton()); _guardKind.AddItem("my HP drops below (fights only)"); _guardKind.AddItem("my combat food drops below (fights only)"); _guardKind.AddItem("I own fewer than (an item)");
@@ -464,16 +484,17 @@ internal sealed class QueueWindow
         _guardForm.AddChild(_guardKind); _guardForm.AddChild(_guardItemBox); _guardForm.AddChild(f5);
         var addG = gs.Button(new Button { Text = "Add safety rule", CustomMinimumSize = new Vector2(0, 36) }); addG.Pressed += AddGuard; _guardForm.AddChild(addG);
         RefreshGuardForm();
-        rulesPage.AddChild(Card(_guardForm));
+        rPaneBox.AddChild(_guardForm);
 
-        rulesPage.AddChild(Section("When the queue finishes"));
-        rulesPage.AddChild(Hint("After the last step is done, your character does this instead of standing still. It doesn't apply when the queue is empty."));
-        _idleLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(400, 0) };
-        rulesPage.AddChild(Card(_idleLabel));
-        var idleRow = new HBoxContainer(); idleRow.AddThemeConstantOverride("separation", 6);
-        var idleSet = gs.Button(new Button { Text = "Use what is picked in the Add form" }); idleSet.Pressed += SetIdle;
-        var idleClear = gs.Button(new Button { Text = "Do nothing" }); idleClear.Pressed += () => { _model.Idle = null; _model.Touch(); };
-        idleRow.AddChild(idleSet); idleRow.AddChild(idleClear); rulesPage.AddChild(idleRow);
+        rPaneBox.AddChild(new HSeparator());
+        rPaneBox.AddChild(Section("When the queue finishes"));
+        rPaneBox.AddChild(Cap("What should your character do?"));
+        _idleSkill = Drop(new OptionButton()); foreach (var n in Skills.Names.Where(n => n is not ("Sell" or "Equip"))) _idleSkill.AddItem(n);
+        _idleSkill.ItemSelected += _ => FillIdleTargets();
+        _idleTarget = Drop(new OptionButton());
+        var idleSet = gs.Button(new Button { Text = "Do this when the queue finishes", CustomMinimumSize = new Vector2(0, 36) }); idleSet.Pressed += SetIdle;
+        rPaneBox.AddChild(_idleSkill); rPaneBox.AddChild(_idleTarget); rPaneBox.AddChild(idleSet);
+        rulesPage.AddChild(rSplit);
 
         // Saved tab
         savedPage.AddChild(Section("Save the current queue"));
@@ -725,6 +746,14 @@ internal sealed class QueueWindow
         if (a.Length > 2) { _gItemSearch.Text = a[2]; _gItemSearch.EmitSignal(LineEdit.SignalName.TextChanged, a[2]); if (_gItemPick.ItemCount > 0) _gItemPick.Select(0); }
         RefreshGuardForm(); AddGuard(); return _msg.Text == "" ? "added" : _msg.Text;
     }
+    public string DevIdleForm(string spec)
+    {   Ensure(); if (_targets.Count == 0 && _ctx.CurrentGame is Game g0) _targets = Skills.All(g0);
+        var a = spec.Split('|');
+        for (int i = 0; i < _idleSkill.ItemCount; i++) if (_idleSkill.GetItemText(i) == a[0]) _idleSkill.Select(i);
+        FillIdleTargets();
+        int ti = _idleShown.FindIndex(t => t.Name == a[1]); if (ti < 0) return "no target; have " + string.Join(", ", _idleShown.Select(t => t.Name));
+        _idleTarget.Select(ti); SetIdle(); return _msg.Text == "" ? _idleLabel.Text : _msg.Text;
+    }
     public string DevPlus(string group) { _addGroup = _model.Entries.FirstOrDefault(e => e.GroupName == group)?.GroupId; return _addGroup == null ? "no such group" : "next step goes into " + group; }
 
     private void AddEntry()
@@ -930,11 +959,21 @@ internal sealed class QueueWindow
         return $"   (about {Pace.Format(total)} left{(unknown ? " + more" : "")})";
     }
 
+    private void FillIdleTargets()
+    {
+        if (_idleSkill == null) return;
+        var keep = _idleShown.Count > 0 && _idleTarget.Selected >= 0 && _idleTarget.Selected < _idleShown.Count ? _idleShown[_idleTarget.Selected].Id : null;
+        _idleTarget.Clear();
+        string sk = _idleSkill.Selected >= 0 ? _idleSkill.GetItemText(_idleSkill.Selected) : "";
+        _idleShown = _targets.Where(t => t.Unlocked && t.Skill == sk && t.Instant == null).ToList();
+        foreach (var t in _idleShown) _idleTarget.AddItem(t.Name);
+        int again = keep == null ? -1 : _idleShown.FindIndex(t => t.Id == keep); if (again >= 0) _idleTarget.Select(again);
+    }
+
     private void SetIdle()
     {
-        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target in the Add form first (select nothing in the queue so the form shows)."; return; }
-        var t = _shownTargets[_target.Selected];
-        if (t.Instant != null) { _msg.Text = "Pick something that keeps running (a skill action or a fight)."; return; }
+        if (_idleTarget.Selected < 0 || _idleTarget.Selected >= _idleShown.Count) { _msg.Text = "Pick a skill and a target for your character to do."; return; }
+        var t = _idleShown[_idleTarget.Selected];
         _msg.Text = ""; _model.Idle = new IdleAction { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name }; _model.Touch();
     }
 
@@ -1396,7 +1435,7 @@ internal sealed class QueueWindow
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
             grow.AddChild(del); _guardRows.AddChild(Card(grow));
         }
-        _idleLabel.Text = _model.Idle == null ? "Nothing: the character stands still once the queue finishes." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
+        _idleLabel.Text = _model.Idle == null ? "Nothing: your character stands still once the queue finishes." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
         UpdatePane(); RefreshFooter();
         _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
