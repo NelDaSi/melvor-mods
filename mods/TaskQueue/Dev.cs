@@ -125,6 +125,7 @@ internal sealed class Dev
             case "pause": _runner.Pause(); return _runner.Status;
             case "state":
                 return $"runner={_runner.State} status='{_runner.Status}'\n" + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
+            case "mode": _window.DevMode(int.Parse(arg)); return "mode " + arg;
             case "plus": return _window.DevPlus(arg);
             case "reflect":
                 {   // reflect Namespace.Type : list public members (to learn the game's API)

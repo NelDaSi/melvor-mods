@@ -111,11 +111,12 @@ public sealed class Guard
     public int Value { get; set; } = 30;
     public string ItemId { get; set; } = "";
     public string ItemName { get; set; } = "";
+    /// <summary>The trigger in plain words, to follow "Pause the queue if ".</summary>
     public string Describe() => Kind switch
     {
-        GuardKind.HpBelow => $"HP below {Value}% (combat)",
-        GuardKind.FoodBelow => $"selected combat food below {Value:N0} (combat)",
-        _ => $"you own fewer than {Value:N0} {ItemName}",
+        GuardKind.HpBelow => $"my HP drops below {Value}% (fights only)",
+        GuardKind.FoodBelow => $"my selected combat food drops below {Value:N0} (fights only)",
+        _ => $"I own fewer than {Value:N0} {ItemName}",
     };
 }
 
