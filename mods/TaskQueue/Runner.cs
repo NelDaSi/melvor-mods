@@ -235,6 +235,8 @@ internal sealed class Runner
     // ---- what to run: keep-stocked steps first (when one is needed), then the steps in order, then the idle action
 
     /// <summary>The targets of the game, cached for a while (building the list is not free and this is asked every second).</summary>
+    /// <summary>The targets of the open character (cached for a few seconds).</summary>
+    public List<SkillTarget> TargetsFor(Game g) => Targets(g);
     private List<SkillTarget> Targets(Game g)
     {
         ulong now = Godot.Time.GetTicksMsec();
