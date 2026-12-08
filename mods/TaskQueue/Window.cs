@@ -28,7 +28,6 @@ internal sealed class QueueWindow
     private string _undoText = "", _lastToast = "";
     private ulong _toastAt;
     private HBoxContainer _footer = null!;
-    private readonly List<Button> _modeBtns = new();
     private MenuButton _queuesMenu = null!;
     public SavedQueues Saved { get; }
     private LineEdit _saveName = null!, _codeBox = null!;
@@ -51,7 +50,6 @@ internal sealed class QueueWindow
     private int _frames;
     // editor pane
     private const float PaneW = 380;
-    private int _mode; // 0 step, 1 interrupt, 2 safety rule
     private bool _formReady;
     private VBoxContainer _addBox = null!, _editBox = null!, _whatBox = null!, _itemBox = null!, _loadoutBox = null!, _stepForm = null!, _guardForm = null!, _editValueRow = null!;
     private PanelContainer _ingrBox = null!, _previewBox = null!;
@@ -63,6 +61,8 @@ internal sealed class QueueWindow
     private Label _editRuleCap = null!, _editUnit = null!, _editHint = null!, _editWhenCap = null!, _editWhenUnit = null!, _editWhenHint = null!;
     private SpinBox _editWhenVal = null!;
     private Label _guardUnit = null!;
+    private VBoxContainer _guardItemBox = null!;
+    private LineEdit _gItemSearch = null!; private OptionButton _gItemPick = null!; private List<(string Id, string Name)> _gItemMatches = new();
     private SpinBox _editValue = null!;
     private QueueEntry? _editShown;
     private bool _editSync;
@@ -320,18 +320,7 @@ internal sealed class QueueWindow
 
         // ---- add mode
         _addBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _addBox.AddThemeConstantOverride("separation", 10);
-        _addBox.AddChild(Section("Add"));
-        var modeBar = new HBoxContainer(); modeBar.AddThemeConstantOverride("separation", 4);
-        var modeGroup = new ButtonGroup();
-        foreach (var (title, idx) in new[] { ("Step", 0), ("Safety rule", 2) })
-        {
-            int mi = idx;
-            var mb = gs.Button(new Button { Text = title, ToggleMode = true, ButtonGroup = modeGroup, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ButtonPressed = idx == 0 });
-            mb.Pressed += () => { _mode = mi; RefreshForm(); };
-            modeBar.AddChild(mb); _modeBtns.Add(mb);
-        }
-        _addBox.AddChild(modeBar);
-
+        _addBox.AddChild(Section("Add a step"));
         _whatBox = new VBoxContainer(); _whatBox.AddThemeConstantOverride("separation", 4);
         _whatBox.AddChild(Cap("1.  What should it do?"));
         _skill = Drop(new OptionButton()); foreach (var n in Skills.Names) _skill.AddItem(n);
@@ -410,18 +399,6 @@ internal sealed class QueueWindow
         _stepForm.AddChild(_addStepBtn);
         _addBox.AddChild(_stepForm);
 
-        // safety rule form
-        _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
-        _guardForm.AddChild(Hint("A safety rule pauses the queue and stops what your character is doing when something goes wrong."));
-        _guardForm.AddChild(Cap("Pause the queue when…"));
-        _guardKind = Drop(new OptionButton()); _guardKind.AddItem("my HP drops below (fights only)"); _guardKind.AddItem("my combat food drops below (fights only)"); _guardKind.AddItem("I own fewer than (an item)");
-        _guardKind.ItemSelected += _ => RefreshForm();
-        _guardValue = Spin(1, 30); _guardValue.ValueChanged += _ => RefreshForm();
-        _guardUnit = new Label { VerticalAlignment = VerticalAlignment.Center };
-        var f5 = new HBoxContainer(); f5.AddThemeConstantOverride("separation", 8); f5.AddChild(_guardValue); f5.AddChild(_guardUnit);
-        _guardForm.AddChild(_guardKind); _guardForm.AddChild(f5);
-        var addG = gs.Button(new Button { Text = "Add safety rule", CustomMinimumSize = new Vector2(0, 36) }); addG.Pressed += AddGuard; _guardForm.AddChild(addG);
-        _addBox.AddChild(_guardForm);
         paneBox.AddChild(_addBox);
 
         // ---- edit mode: one step selected
@@ -464,8 +441,30 @@ internal sealed class QueueWindow
 
         // Rules tab: the safety rules you have
         rulesPage.AddChild(Section("Safety rules"));
-        rulesPage.AddChild(Hint("When one of these happens, the queue pauses and stops what your character is doing, so nothing goes wrong while you're away. Add them with the Safety rule tab of the Add form."));
+        rulesPage.AddChild(Hint("When one of these happens, the queue pauses and stops what your character is doing, so nothing goes wrong while you're away. Add one below."));
         _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rulesPage.AddChild(_guardRows);
+        _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
+        _guardForm.AddChild(Cap("Pause the queue when…"));
+        _guardKind = Drop(new OptionButton()); _guardKind.AddItem("my HP drops below (fights only)"); _guardKind.AddItem("my combat food drops below (fights only)"); _guardKind.AddItem("I own fewer than (an item)");
+        _guardKind.ItemSelected += _ => RefreshGuardForm();
+        _guardValue = Spin(1, 30); _guardValue.ValueChanged += _ => RefreshGuardForm();
+        _guardUnit = new Label { VerticalAlignment = VerticalAlignment.Center };
+        var f5 = new HBoxContainer(); f5.AddThemeConstantOverride("separation", 8); f5.AddChild(_guardValue); f5.AddChild(_guardUnit);
+        _guardItemBox = new VBoxContainer(); _guardItemBox.AddThemeConstantOverride("separation", 4);
+        _guardItemBox.AddChild(Cap("Which item? (search any item)"));
+        _gItemSearch = new LineEdit { PlaceholderText = "type at least 2 letters…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
+        _gItemPick = Drop(new OptionButton()); _gItemPick.ItemSelected += _ => RefreshGuardForm();
+        _gItemSearch.TextChanged += t =>
+        {
+            _gItemPick.Clear(); _gItemMatches.Clear();
+            if (_ctx.CurrentGame is Game gg && t.Trim().Length >= 2) { _gItemMatches = Skills.AllItems(gg).Where(i => i.Name.Contains(t.Trim(), StringComparison.OrdinalIgnoreCase)).Take(40).ToList(); foreach (var m in _gItemMatches) _gItemPick.AddItem(m.Name); }
+            RefreshGuardForm();
+        };
+        _guardItemBox.AddChild(_gItemSearch); _guardItemBox.AddChild(_gItemPick);
+        _guardForm.AddChild(_guardKind); _guardForm.AddChild(_guardItemBox); _guardForm.AddChild(f5);
+        var addG = gs.Button(new Button { Text = "Add safety rule", CustomMinimumSize = new Vector2(0, 36) }); addG.Pressed += AddGuard; _guardForm.AddChild(addG);
+        RefreshGuardForm();
+        rulesPage.AddChild(Card(_guardForm));
 
         rulesPage.AddChild(Section("When the queue finishes"));
         rulesPage.AddChild(Hint("After the last step is done, your character does this instead of standing still. It doesn't apply when the queue is empty."));
@@ -580,16 +579,14 @@ internal sealed class QueueWindow
     {
         if (!_formReady) return;
         var t = PickedTarget(); var rule = PickedRule(); var when = Whens[Math.Max(0, _when.Selected)].When;
-        _whatBox.Visible = _mode != 2;
-        _stepForm.Visible = _mode == 0; _guardForm.Visible = _mode == 2;
-        _itemBox.Visible = (_mode == 0 && (t?.NeedsItem == true || rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast)) || (_mode == 2 && _guardKind.Selected == 2);
-        _loadoutBox.Visible = _mode == 0 && t?.IsCombat == true;
+        _whatBox.Visible = true; _stepForm.Visible = true;
+        _itemBox.Visible = t?.NeedsItem == true || rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast;
+        _loadoutBox.Visible = t?.IsCombat == true;
         _value.Visible = rule != RuleType.Forever;
         _whenValue.Visible = when != WhenType.Always;
-        _ingrBox.Visible = _mode == 0 && IngredientsApply(t, rule);
-        _previewBox.Visible = _mode == 0;
-        if (_mode == 0) { RefreshHints(t, rule, when); RefreshPreview(); }
-        if (_mode == 2) _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", _ => PickedItem()?.Name ?? "(pick the item above)" };
+        _ingrBox.Visible = IngredientsApply(t, rule);
+        _previewBox.Visible = true;
+        RefreshHints(t, rule, when); RefreshPreview();
     }
 
     /// <summary>Plain words next to the number fields, and one line saying what the chosen option does.</summary>
@@ -629,6 +626,14 @@ internal sealed class QueueWindow
             _ => ("", ""),
         };
         return (ru, rh, wu, wh);
+    }
+
+    /// <summary>The safety-rule form (Rules tab): the item picker only for item rules, and the unit next to the number.</summary>
+    private void RefreshGuardForm()
+    {
+        if (_guardKind == null) return;
+        _guardItemBox.Visible = _guardKind.Selected == 2;
+        _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", _ => _gItemPick.Selected >= 0 && _gItemPick.Selected < _gItemMatches.Count ? _gItemMatches[_gItemPick.Selected].Name : "(pick the item above)" };
     }
 
     private static bool IngredientsApply(SkillTarget? t, RuleType rule) => t?.Product != null && t.Ingredients != null && rule is RuleType.Gain or RuleType.OwnAtLeast;
@@ -713,7 +718,13 @@ internal sealed class QueueWindow
 
     /// <summary>Set by the "+" on a group header: the next step added from the form goes into that group.</summary>
     private string? _addGroup;
-    public void DevMode(int m) { _mode = m; for (int i = 0; i < _modeBtns.Count; i++) _modeBtns[i].SetPressedNoSignal(i == (m == 2 ? 1 : 0)); _selected.Clear(); ShowTab(0); Rebuild(); RefreshForm(); }
+    public void DevMode(int m) { _selected.Clear(); ShowTab(m == 2 ? 1 : 0); Rebuild(); }
+    public string DevGuardForm(string spec)
+    {   Ensure(); // kind|value[|item search]
+        var a = spec.Split('|'); _guardKind.Select(int.Parse(a[0])); _guardValue.Value = double.Parse(a[1]);
+        if (a.Length > 2) { _gItemSearch.Text = a[2]; _gItemSearch.EmitSignal(LineEdit.SignalName.TextChanged, a[2]); if (_gItemPick.ItemCount > 0) _gItemPick.Select(0); }
+        RefreshGuardForm(); AddGuard(); return _msg.Text == "" ? "added" : _msg.Text;
+    }
     public string DevPlus(string group) { _addGroup = _model.Entries.FirstOrDefault(e => e.GroupName == group)?.GroupId; return _addGroup == null ? "no such group" : "next step goes into " + group; }
 
     private void AddEntry()
@@ -882,7 +893,7 @@ internal sealed class QueueWindow
         if (guards.Count > 3) Chip($"+{guards.Count - 3} more", () => ShowTab(1), "See all rules");
         Chip($"Saved queues: {Saved.Names.Count()}", () => ShowTab(2), "Open the Saved tab");
         _footer.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        Chip("+ Add rule", () => { _mode = 2; for (int i = 0; i < _modeBtns.Count; i++) _modeBtns[i].SetPressedNoSignal(i == 2); _selected.Clear(); ShowTab(0); Rebuild(); }, "Add a safety rule");
+        Chip("+ Add rule", () => ShowTab(1), "Open the Rules tab to add a safety rule");
     }
 
     /// <summary>A heading inside a tab, in the cream of the game's ribbons.</summary>
@@ -1257,7 +1268,7 @@ internal sealed class QueueWindow
     public string DevForm(string spec, bool press)
     {
         Ensure(); if (_targets.Count == 0 && _ctx.CurrentGame is Game g0) _targets = Skills.All(g0);
-        _selected.Clear(); _mode = 0; Rebuild();
+        _selected.Clear(); Rebuild();
         var a = spec.Split('|');
         int si = Array.IndexOf(Skills.Names.ToArray(), a[0]); if (si < 0) return "no skill " + a[0];
         _skill.Select(si); FillTargets();
@@ -1359,8 +1370,8 @@ internal sealed class QueueWindow
         (string Id, string Name)? item = null;
         if (kind == GuardKind.ItemBelow)
         {
-            if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item to watch (the Item row)."; return; }
-            item = _itemMatches[_itemPick.Selected];
+            if (_gItemPick.Selected < 0 || _gItemPick.Selected >= _gItemMatches.Count) { _msg.Text = "Search and pick the item to watch first."; return; }
+            item = _gItemMatches[_gItemPick.Selected];
         }
         _msg.Text = "";
         _model.AddGuard(new Guard { Kind = kind, Value = v, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
