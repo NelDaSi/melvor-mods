@@ -33,10 +33,9 @@ internal sealed class QueueWindow
     public SavedQueues Saved { get; }
     private LineEdit _saveName = null!, _codeBox = null!;
     private OptionButton _savedPick = null!;
-    private VBoxContainer _intrRows = null!, _guardRows = null!;
+    private VBoxContainer _guardRows = null!;
     private OptionButton _guardKind = null!;
     private SpinBox _guardValue = null!;
-    private SpinBox _intrBelow = null!, _intrRefill = null!;
     private SpinBox _value = null!;
     private readonly List<Goal> _pendingGoals = new();
     private Label _pendingLbl = null!;
@@ -54,7 +53,7 @@ internal sealed class QueueWindow
     private const float PaneW = 380;
     private int _mode; // 0 step, 1 interrupt, 2 safety rule
     private bool _formReady;
-    private VBoxContainer _addBox = null!, _editBox = null!, _whatBox = null!, _itemBox = null!, _loadoutBox = null!, _stepForm = null!, _intrForm = null!, _guardForm = null!, _editValueRow = null!;
+    private VBoxContainer _addBox = null!, _editBox = null!, _whatBox = null!, _itemBox = null!, _loadoutBox = null!, _stepForm = null!, _guardForm = null!, _editValueRow = null!;
     private PanelContainer _ingrBox = null!, _previewBox = null!;
     private Button _ingr = null!;
     private Label _previewLbl = null!, _editTitle = null!, _editName = null!, _editGoal = null!, _editInfo = null!;
@@ -238,10 +237,6 @@ internal sealed class QueueWindow
         _totalLine = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) }; _totalLine.AddThemeColorOverride("font_color", Muted); _totalLine.AddThemeFontSizeOverride("font_size", 13);
         nowBox.AddChild(nowTop); nowBox.AddChild(_nowBar); nowBox.AddChild(_totalLine);
         strip.AddChild(nowBox);
-        var loop = gs.Button(new Button { ToggleMode = true, ButtonPressed = _model.Loop, CustomMinimumSize = new Vector2(0, 40) });
-        void ShowLoop() { loop.Text = _model.Loop ? "Repeat: on" : "Repeat: off"; loop.Modulate = _model.Loop ? new Color(0.6f, 1f, 0.6f) : Colors.White; }
-        ShowLoop();
-        loop.Toggled += on => { _model.Loop = on; ShowLoop(); _model.Touch(); };
         var more = gs.Button(new MenuButton { Text = "⋯", CustomMinimumSize = new Vector2(40, 40), TooltipText = "More actions" });
         var pop = more.GetPopup(); pop.AddItem("Reset all steps", 0); pop.AddItem("Clear finished steps", 1);
         pop.IdPressed += id => { var snap = _model.SnapshotFile(); if (id == 0) { _model.ResetAll(); ShowToast("All steps reset to waiting.", snap); } else { _model.ClearFinished(); ShowToast("Finished steps cleared.", snap); } };
@@ -260,7 +255,7 @@ internal sealed class QueueWindow
             else { ShowTab(2); if (id == 1) _saveName.GrabFocus(); }
         };
         var right = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; right.AddThemeConstantOverride("separation", 6);
-        var rightRow = new HBoxContainer(); rightRow.AddThemeConstantOverride("separation", 6); rightRow.AddChild(_queuesMenu); rightRow.AddChild(loop); rightRow.AddChild(more);
+        var rightRow = new HBoxContainer(); rightRow.AddThemeConstantOverride("separation", 6); rightRow.AddChild(_queuesMenu); rightRow.AddChild(more);
         right.AddChild(rightRow); strip.AddChild(right);
         var stripCard = Card(strip); stripCard.AddThemeStyleboxOverride("panel", StripStyle()); box.AddChild(stripCard);
 
@@ -322,7 +317,7 @@ internal sealed class QueueWindow
         _addBox.AddChild(Section("Add"));
         var modeBar = new HBoxContainer(); modeBar.AddThemeConstantOverride("separation", 4);
         var modeGroup = new ButtonGroup();
-        foreach (var (title, idx) in new[] { ("Step", 0), ("Interrupt", 1), ("Safety rule", 2) })
+        foreach (var (title, idx) in new[] { ("Step", 0), ("Safety rule", 2) })
         {
             int mi = idx;
             var mb = gs.Button(new Button { Text = title, ToggleMode = true, ButtonGroup = modeGroup, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ButtonPressed = idx == 0 });
@@ -397,16 +392,6 @@ internal sealed class QueueWindow
         _stepForm.AddChild(_addStepBtn);
         _addBox.AddChild(_stepForm);
 
-        // interrupt form
-        _intrForm = new VBoxContainer(); _intrForm.AddThemeConstantOverride("separation", 8);
-        _intrForm.AddChild(new Label { Text = "While the queue runs, if the picked item runs low, do the target above until it is refilled, then carry on.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) });
-        _intrBelow = Spin(1, 100); _intrRefill = Spin(1, 300);
-        var f4 = new HBoxContainer(); f4.AddThemeConstantOverride("separation", 6);
-        f4.AddChild(new Label { Text = "If below" }); f4.AddChild(_intrBelow); f4.AddChild(new Label { Text = "refill to" }); f4.AddChild(_intrRefill);
-        _intrForm.AddChild(f4);
-        var addI = gs.Button(new Button { Text = "Add interrupt", CustomMinimumSize = new Vector2(0, 36) }); addI.Pressed += AddInterrupt; _intrForm.AddChild(addI);
-        _addBox.AddChild(_intrForm);
-
         // safety rule form
         _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
         _guardForm.AddChild(new Label { Text = "Pauses the queue and stops the running action when tripped.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) });
@@ -446,9 +431,7 @@ internal sealed class QueueWindow
         paneBox.AddChild(_editBox);
         queuePage.AddThemeConstantOverride("separation", 6);
 
-        // Rules tab: the interrupts and safety rules you have
-        rulesPage.AddChild(Section("Interrupts"));
-        _intrRows = new VBoxContainer(); _intrRows.AddThemeConstantOverride("separation", 4); rulesPage.AddChild(_intrRows);
+        // Rules tab: the safety rules you have
         rulesPage.AddChild(Section("Safety rules"));
         _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rulesPage.AddChild(_guardRows);
 
@@ -565,8 +548,8 @@ internal sealed class QueueWindow
         if (!_formReady) return;
         var t = PickedTarget(); var rule = PickedRule(); var when = Whens[Math.Max(0, _when.Selected)].When;
         _whatBox.Visible = _mode != 2;
-        _stepForm.Visible = _mode == 0; _intrForm.Visible = _mode == 1; _guardForm.Visible = _mode == 2;
-        _itemBox.Visible = _mode == 1 || (_mode == 0 && (t?.NeedsItem == true || rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast)) || (_mode == 2 && _guardKind.Selected == 2);
+        _stepForm.Visible = _mode == 0; _guardForm.Visible = _mode == 2;
+        _itemBox.Visible = (_mode == 0 && (t?.NeedsItem == true || rule == RuleType.ItemAtLeast || when is WhenType.ItemBelow or WhenType.ItemAtLeast)) || (_mode == 2 && _guardKind.Selected == 2);
         _loadoutBox.Visible = _mode == 0 && t?.IsCombat == true;
         _value.Visible = rule != RuleType.Forever;
         _whenValue.Visible = when != WhenType.Always;
@@ -756,7 +739,7 @@ internal sealed class QueueWindow
 
     private string TotalLeftLine()
     {
-        int open = _model.Entries.Count(e => e.State is EntryState.Pending or EntryState.Running);
+        int open = _model.Entries.Count(e => e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running);
         var left = TotalLeft().Trim().TrimStart('(').TrimEnd(')');
         return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
     }
@@ -807,10 +790,9 @@ internal sealed class QueueWindow
             Chip("Stop if " + g2.Describe(), () => { g2.Enabled = !g2.Enabled; _model.Touch(); }, g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on.", g2.Enabled ? new Color(0.7f, 1f, 0.7f) : new Color(0.6f, 0.6f, 0.6f));
         }
         if (guards.Count > 3) Chip($"+{guards.Count - 3} more", () => ShowTab(1), "See all rules");
-        Chip($"Interrupts: {(_model.Interrupts.Count == 0 ? "none" : _model.Interrupts.Count.ToString())}", () => ShowTab(1), "Open the Rules tab");
         Chip($"Saved queues: {Saved.Names.Count()}", () => ShowTab(2), "Open the Saved tab");
         _footer.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        Chip("+ Add rule", () => { _mode = 2; for (int i = 0; i < _modeBtns.Count; i++) _modeBtns[i].SetPressedNoSignal(i == 2); _selected.Clear(); ShowTab(0); Rebuild(); }, "Add a safety rule or an interrupt");
+        Chip("+ Add rule", () => { _mode = 2; for (int i = 0; i < _modeBtns.Count; i++) _modeBtns[i].SetPressedNoSignal(i == 2); _selected.Clear(); ShowTab(0); Rebuild(); }, "Add a safety rule");
     }
 
     /// <summary>A heading inside a tab, in the cream of the game's ribbons.</summary>
@@ -839,7 +821,7 @@ internal sealed class QueueWindow
         double total = 0; bool unknown = false; int open = 0;
         foreach (var e in _model.Entries)
         {
-            if (e.State is not (EntryState.Pending or EntryState.Running)) continue;
+            if (!e.IsOrdered() || e.State is not (EntryState.Pending or EntryState.Running)) continue;
             open++; var ms = _runner.Estimate(e, _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId));
             if (ms is double m) total += m; else unknown = true;
         }
@@ -929,7 +911,7 @@ internal sealed class QueueWindow
             retry.Pressed += () => { entry.State = EntryState.Pending; entry.Note = ""; _model.Touch(); if (_runner.State != RunnerState.Running) { PrepareRestart(); _runner.Start(); } };
             row.AddChild(retry);
         }
-        else if (entry.State == EntryState.Pending)
+        else if (entry.State == EntryState.Pending && !entry.IsKeep())
         {
             var go = gs.Button(new Button { Text = "Run", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Run from here: skip the steps before, start this one and carry on" });
             go.Pressed += () => _runner.RunFrom(entry); row.AddChild(go);
@@ -1294,16 +1276,6 @@ internal sealed class QueueWindow
         _model.AddGuard(new Guard { Kind = kind, Value = v, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 
-    private void AddInterrupt()
-    {
-        if (_target.Selected < 0 || _target.Selected >= _shownTargets.Count) { _msg.Text = "Pick a skill and target above first."; return; }
-        if (_itemPick.Selected < 0 || _itemPick.Selected >= _itemMatches.Count) { _msg.Text = "Search and pick the item to watch (the Item row)."; return; }
-        if (_intrRefill.Value <= _intrBelow.Value) { _msg.Text = "The refill amount must be higher than the trigger amount."; return; }
-        var t = _shownTargets[_target.Selected]; var item = _itemMatches[_itemPick.Selected];
-        _msg.Text = "";
-        _model.AddInterrupt(new Interrupt { ItemId = item.Id, ItemName = item.Name, Below = (int)_intrBelow.Value, RefillTo = (int)_intrRefill.Value, Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
-    }
-
     private void Rebuild()
     {
         if (_dragActive) { _dirty = true; return; }
@@ -1311,18 +1283,6 @@ internal sealed class QueueWindow
         _dirty = false; _cardOf.Clear();
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
         if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add form on the right to put something in it." });
-        foreach (var c in _intrRows.GetChildren()) { _intrRows.RemoveChild(c); c.QueueFree(); }
-        if (_model.Interrupts.Count == 0) _intrRows.AddChild(new Label { Text = "  none" });
-        foreach (var i in _model.Interrupts.ToList())
-        {
-            var ir = i; var irow = new HBoxContainer();
-            var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = ir.Enabled, Text = ir.Enabled ? "On" : "Off", Modulate = ir.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) });
-            on.Toggled += v => { ir.Enabled = v; _model.Touch(); };
-            irow.AddChild(on);
-            irow.AddChild(new Label { Text = ir.Describe() + (ir.Note != "" ? $"  [{ir.Note}]" : ""), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
-            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveInterrupt(ir);
-            irow.AddChild(del); _intrRows.AddChild(Card(irow));
-        }
         foreach (var c in _guardRows.GetChildren()) { _guardRows.RemoveChild(c); c.QueueFree(); }
         if (_model.Guards.Count == 0) _guardRows.AddChild(new Label { Text = "  none" });
         foreach (var gd in _model.Guards.ToList())
@@ -1360,7 +1320,7 @@ internal sealed class QueueWindow
             var tgt = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, tgt);
-            var left = est is double ms && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
+            var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
             _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
             var card = StepCard(entry, n, product, when, left, tgt, inGroup);
             if (folded) card.Visible = false;
@@ -1388,7 +1348,8 @@ internal sealed class QueueWindow
         double frac = m.Sum(x => _runner.FractionFor(x, TargetOf(x))) / m.Count;
         double total = 0; bool unknown = false;
         foreach (var x in m.Where(x => x.State is EntryState.Pending or EntryState.Running)) { if (_runner.Estimate(x, TargetOf(x)) is double ms) total += ms; else unknown = true; }
-        var (word, col) = m.Any(x => x.State == EntryState.Running) ? ("Running", Gold) : m.Any(x => x.State == EntryState.Failed) ? ("Failed", Salmon) : done == m.Count ? ("Done", Green) : done > 0 ? ("Started", Gold) : ("Waiting", Muted);
+        bool keep = m[0].GroupKeep, off = m[0].GroupOff;
+        var (word, col) = off ? ("Off", Muted) : keep ? (m.Any(x => x.State == EntryState.Running) ? ("Topping up", Gold) : ("Keeping stocked", Green)) : m.Any(x => x.State == EntryState.Running) ? ("Running", Gold) : m.Any(x => x.State == EntryState.Failed) ? ("Failed", Salmon) : done == m.Count ? ("Done", Green) : done > 0 ? ("Started", Gold) : ("Waiting", Muted);
 
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
         var tog = gs.Button(new Button { Text = folded ? "▶" : "▼", CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = folded ? "Show the steps" : "Hide the steps" });
@@ -1404,12 +1365,19 @@ internal sealed class QueueWindow
         var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore }; st.AddThemeColorOverride("font_color", col); st.AddThemeFontSizeOverride("font_size", 12); if (bold != null) st.AddThemeFontOverride("font", bold);
         l1.AddChild(name); l1.AddChild(st); mid.AddChild(l1);
         var l2 = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; l2.AddThemeConstantOverride("separation", 10);
-        var bar = Bar(7); bar.Value = frac; BarColor(bar, done == m.Count ? new Color(0.37f, 0.68f, 0.35f) : Gold);
-        var info = new Label { Text = $"{done} of {m.Count} steps done" + (total > 0 ? $"  ·  {Pace.Format(total)}{(unknown ? "+" : "")} left" : ""), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(190, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var bar = Bar(7); bar.Visible = !keep; bar.Value = frac; BarColor(bar, done == m.Count ? new Color(0.37f, 0.68f, 0.35f) : Gold);
+        var info = new Label { Text = keep ? $"{m.Count} step{(m.Count == 1 ? "" : "s")} kept stocked" : $"{done} of {m.Count} steps done" + (total > 0 ? $"  ·  {Pace.Format(total)}{(unknown ? "+" : "")} left" : ""), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(190, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         info.AddThemeColorOverride("font_color", Muted); info.AddThemeFontSizeOverride("font_size", 12);
         l2.AddChild(bar); l2.AddChild(info); mid.AddChild(l2);
         row.AddChild(mid);
-        if (done < m.Count)
+        var mode = gs.Button(new Button { Text = "Keep stocked", ToggleMode = true, ButtonPressed = keep, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            TooltipText = "Off: the steps run once, in order.\nOn: the steps are not run in order. Whenever one of them is needed (you own less than its \"only if\" amount) the queue does it until its goal is met, then carries on." });
+        if (keep) mode.Modulate = new Color(0.6f, 1f, 0.6f);
+        mode.Toggled += on => _model.SetGroupKeep(gid, on); row.AddChild(mode);
+        var onb = gs.Button(new Button { Text = off ? "Off" : "On", ToggleMode = true, ButtonPressed = !off, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(46, 0),
+            Modulate = off ? new Color(1f, 0.6f, 0.5f) : new Color(0.6f, 1f, 0.6f), TooltipText = off ? "This group is switched off. Click to switch it on." : "This group is on. Click to switch it off." });
+        onb.Toggled += on => _model.SetGroupOff(gid, !on); row.AddChild(onb);
+        if (!keep && done < m.Count)
         {
             var first = m.First(x => x.State != EntryState.Done);
             var go = gs.Button(new Button { Text = "Run", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Run the plan from its first unfinished step" });

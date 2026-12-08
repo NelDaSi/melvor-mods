@@ -26,6 +26,12 @@ public sealed class QueueEntry
     /// <summary>Steps that came from one plan share a group (shown as one card that opens up). Empty = a plain step.</summary>
     public string GroupId { get; set; } = "";
     public string GroupName { get; set; } = "";
+    /// <summary>Group setting (kept on every member): "keep stocked" groups are not run in order; their steps run whenever their condition says they are needed.</summary>
+    public bool GroupKeep { get; set; }
+    /// <summary>Group setting: the group is switched off and is ignored by the runner.</summary>
+    public bool GroupOff { get; set; }
+    /// <summary>Set while the step was parked so a keep-stocked step could run; the saved progress is picked up again when it restarts.</summary>
+    public bool Resume { get; set; }
     public string Skill { get; set; } = "";
     public string TargetId { get; set; } = "";
     public string TargetName { get; set; } = "";
@@ -45,6 +51,11 @@ public sealed class QueueEntry
     public int RunBase { get; set; }
     public int RunKills { get; set; }
     public double RunElapsedMs { get; set; }
+
+    public bool IsKeep() => GroupId != "" && GroupKeep;
+    public bool IsOff() => GroupId != "" && GroupOff;
+    /// <summary>A step the runner works through in order (not in a keep-stocked group, not switched off).</summary>
+    public bool IsOrdered() => !IsKeep() && !IsOff();
 
     public string DescribeWhen(string? productName) => When switch
     {
@@ -76,7 +87,7 @@ public sealed class QueueEntry
         string.Join(" or ", new[] { DescribeRule(Rule, Value, Skill, productName, ItemName) }.Concat(Extra.Select(g => g.Describe(Skill, productName))));
 }
 
-/// <summary>"When you own fewer than Below of the watched item, do Target until you own RefillTo of it, then carry on with the queue."</summary>
+/// <summary>Old interrupt rule. Only read from old files: it becomes a step in a "Keep stocked" group (see QueueFile.Migrate).</summary>
 public sealed class Interrupt
 {
     public bool Enabled { get; set; } = true;
@@ -88,7 +99,6 @@ public sealed class Interrupt
     public string TargetId { get; set; } = "";
     public string TargetName { get; set; } = "";
     public string Note { get; set; } = "";
-    public string Describe() => $"if you own < {Below:N0} {ItemName}: {Skill} {TargetName} until {RefillTo:N0}";
 }
 
 public enum GuardKind { HpBelow, FoodBelow, ItemBelow }
@@ -123,17 +133,36 @@ public sealed class QueueFile
     public List<Guard> Guards { get; set; } = new();
     public bool WasRunning { get; set; }
     public DateTime SavedUtc { get; set; }
+    /// <summary>Legacy: read from old files only, then turned into a keep-stocked group and emptied.</summary>
     public List<Interrupt> Interrupts { get; set; } = new();
     public List<QueueEntry> Entries { get; set; } = new();
+    /// <summary>Legacy: the old "repeat the whole queue" switch. Ignored; keep-stocked groups replace it.</summary>
     public bool Loop { get; set; }
+
+    /// <summary>Turn old interrupts into one "Keep stocked" group at the end and drop the old switches.</summary>
+    public void Migrate()
+    {
+        var on = Interrupts.Where(i => i.Enabled).ToList();
+        if (on.Count > 0)
+        {
+            string gid = Guid.NewGuid().ToString("N")[..8];
+            foreach (var i in on)
+                Entries.Add(new QueueEntry
+                {
+                    GroupId = gid, GroupName = "Keep stocked", GroupKeep = true,
+                    Skill = i.Skill, TargetId = i.TargetId, TargetName = i.TargetName,
+                    Rule = RuleType.ItemAtLeast, Value = i.RefillTo, ItemId = i.ItemId, ItemName = i.ItemName,
+                    When = WhenType.ItemBelow, WhenValue = i.Below,
+                });
+        }
+        Interrupts = new(); Loop = false;
+    }
 }
 
 internal sealed class QueueModel
 {
     private readonly string _path;
     public List<QueueEntry> Entries { get; private set; } = new();
-    public bool Loop { get; set; }
-    public List<Interrupt> Interrupts { get; private set; } = new();
     public List<Guard> Guards { get; private set; } = new();
     public IdleAction? Idle { get; set; }
     /// <summary>The runner was running when last saved: carry on once a character is open.</summary>
@@ -150,7 +179,7 @@ internal sealed class QueueModel
         try
         {
             if (!File.Exists(_path)) return;
-            var f = JsonSerializer.Deserialize<QueueFile>(File.ReadAllText(_path)); Entries = f?.Entries ?? new(); Loop = f?.Loop ?? false; Interrupts = f?.Interrupts ?? new();
+            var f = JsonSerializer.Deserialize<QueueFile>(File.ReadAllText(_path)); f?.Migrate(); Entries = f?.Entries ?? new();
             Guards = f?.Guards ?? new(); Idle = f?.Idle; WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
             // a Running entry is kept only when the runner was running: it is picked up again once a character is open
             if (!WasRunning) foreach (var e in Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
@@ -162,24 +191,23 @@ internal sealed class QueueModel
     {
         try { BeforeSave?.Invoke(); } catch { }
         SavedUtc = DateTime.UtcNow;
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts, Guards = Guards, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Guards = Guards, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
         catch { }
     }
 
-    /// <summary>Swap in another queue (entries, repeat flag, interrupts). Guards stay as they are.</summary>
-    /// <summary>The queue as text (steps, repeat, interrupts), for undo.</summary>
-    public string SnapshotFile() => JsonSerializer.Serialize(new QueueFile { Entries = Entries, Loop = Loop, Interrupts = Interrupts });
+    /// <summary>The queue as text, for undo.</summary>
+    public string SnapshotFile() => JsonSerializer.Serialize(new QueueFile { Entries = Entries });
     public void RestoreFile(string json)
     {
         var f = JsonSerializer.Deserialize<QueueFile>(json); if (f == null) return;
+        f.Migrate();
         foreach (var e in f.Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
         Replace(f);
     }
-    public void Replace(QueueFile f) { Entries = f.Entries; Loop = f.Loop; Interrupts = f.Interrupts; Touch(); }
+    /// <summary>Swap in another queue. Guards stay as they are.</summary>
+    public void Replace(QueueFile f) { f.Migrate(); Entries = f.Entries; Touch(); }
     public void AddGuard(Guard g) { Guards.Add(g); Touch(); }
     public void RemoveGuard(Guard g) { Guards.Remove(g); Touch(); }
-    public void AddInterrupt(Interrupt i) { Interrupts.Add(i); Touch(); }
-    public void RemoveInterrupt(Interrupt i) { Interrupts.Remove(i); Touch(); }
     public void Touch() { Save(); Changed?.Invoke(); }
     public void Add(QueueEntry e) { Entries.Add(e); Touch(); }
     public void Remove(QueueEntry e) { Entries.Remove(e); Touch(); }
@@ -250,12 +278,12 @@ internal sealed class QueueModel
         string target = joinGroup ?? (above != "" && above == below ? above : "");
         var anchor = target == "" ? null : Entries.FirstOrDefault(x => x.GroupId == target && !set.Contains(x));
         if (anchor == null) target = "";
-        string tName = anchor?.GroupName ?? "";
+        string tName = anchor?.GroupName ?? ""; bool tKeep = anchor?.GroupKeep ?? false, tOff = anchor?.GroupOff ?? false;
         foreach (var e in set)
         {
             bool whole = e.GroupId != "" && Entries.Where(x => x.GroupId == e.GroupId).All(set.Contains);
             if (whole) continue;   // a whole group being moved keeps its identity
-            e.GroupId = target; e.GroupName = tName;
+            e.GroupId = target; e.GroupName = tName; e.GroupKeep = tKeep; e.GroupOff = tOff;
         }
         // a group that is no longer one unbroken run: later runs become groups of their own
         var seen = new HashSet<string>(); string prev = "";
@@ -281,13 +309,19 @@ internal sealed class QueueModel
         var all = Entries.Where(e => set.Contains(e) || e.GroupId == gid).ToList();
         int at = Entries.IndexOf(all[0]);
         Entries.RemoveAll(all.Contains); Entries.InsertRange(Math.Min(at, Entries.Count), all);
-        foreach (var e in all) { e.GroupId = gid; e.GroupName = name; }
+        var like = all.FirstOrDefault(e => e.GroupId == gid);
+        bool keep = like?.GroupKeep ?? false, off = like?.GroupOff ?? false;
+        foreach (var e in all) { e.GroupId = gid; e.GroupName = name; e.GroupKeep = keep; e.GroupOff = off; }
         Touch(); return gid;
     }
 
     /// <summary>Take the entries out of their group; the steps stay where they are.</summary>
-    public void Ungroup(IEnumerable<QueueEntry> es) { foreach (var e in es) { e.GroupId = ""; e.GroupName = ""; } Touch(); }
+    public void Ungroup(IEnumerable<QueueEntry> es) { foreach (var e in es) { e.GroupId = ""; e.GroupName = ""; e.GroupKeep = false; e.GroupOff = false; } Touch(); }
 
+    /// <summary>Switch a group between "run in order" and "keep stocked".</summary>
+    public void SetGroupKeep(string gid, bool keep) { foreach (var e in Entries.Where(e => e.GroupId == gid)) { e.GroupKeep = keep; if (!keep) e.Note = ""; if (e.State is EntryState.Done or EntryState.Skipped or EntryState.Failed) e.State = EntryState.Pending; } Touch(); }
+    /// <summary>Switch a group on or off.</summary>
+    public void SetGroupOff(string gid, bool off) { foreach (var e in Entries.Where(e => e.GroupId == gid)) e.GroupOff = off; Touch(); }
     public void RenameGroup(string gid, string name) { foreach (var e in Entries.Where(e => e.GroupId == gid)) e.GroupName = name; Touch(); }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
     public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }

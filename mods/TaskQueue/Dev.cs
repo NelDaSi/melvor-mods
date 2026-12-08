@@ -124,19 +124,22 @@ internal sealed class Dev
             case "start": _runner.Start(); return _runner.Status;
             case "pause": _runner.Pause(); return _runner.Status;
             case "state":
-                return $"runner={_runner.State} status='{_runner.Status}' loop={_model.Loop}\n" + string.Join("", _model.Interrupts.Select(i => $"  ! {i.Describe()} enabled={i.Enabled} note='{i.Note}'\n")) + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
-            case "loop": _model.Loop = arg == "on"; _model.Touch(); return "loop " + _model.Loop;
+                return $"runner={_runner.State} status='{_runner.Status}'\n" + string.Join("\n", _model.Entries.Select((e, i) => $"  {i + 1}. [{e.State}] {e.Skill}: {e.TargetName} {e.Describe(null)} {e.DescribeWhen(null)} note='{e.Note}'"));
+            case "addstep":
+                {   // addstep Skill|Target|Rule|Value[|When|WhenValue]   (Rule/When are enum names)
+                    var p = arg.Split('|'); var t = Skills.All(g!).First(x => x.Skill == p[0] && x.Name == p[1]);
+                    var e = new QueueEntry { Skill = t.Skill, TargetId = t.Id, TargetName = t.Name, Rule = Enum.Parse<RuleType>(p[2]), Value = int.Parse(p[3]) };
+                    if (p.Length > 5) { e.When = Enum.Parse<WhenType>(p[4]); e.WhenValue = int.Parse(p[5]); }
+                    _model.Add(e); return "added " + _model.Entries.Count;
+                }
+            case "keep":
+                {   // keep <group name> on|off|enable|disable
+                    var a2 = arg.Split(' '); var gid = _model.Entries.FirstOrDefault(e => e.GroupName == a2[0])?.GroupId; if (gid == null) return "no such group";
+                    if (a2[1] is "on" or "off") _model.SetGroupKeep(gid, a2[1] == "on"); else _model.SetGroupOff(gid, a2[1] == "disable");
+                    return "ok";
+                }
             case "targets": return string.Join(", ", Skills.All(g!).Where(t => t.Unlocked && t.Skill == arg).Select(t => t.Name));
             case "items": return string.Join(", ", Skills.AllItems(g!).Where(i => i.Name.Contains(arg, StringComparison.OrdinalIgnoreCase)).Take(15).Select(i => $"{i.Name}={Skills.CountItem(g!, i.Id)}"));
-            case "intr":
-                {   // intr Item name|Below|RefillTo|Skill|Target name   (or: intr clear)
-                    if (arg == "clear") { _model.Interrupts.Clear(); _model.Touch(); return "interrupts cleared"; }
-                    var p = arg.Split('|');
-                    var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[0], StringComparison.OrdinalIgnoreCase));
-                    var t = Skills.All(g!).First(x => x.Skill == p[3] && x.Name == p[4]);
-                    _model.AddInterrupt(new Interrupt { ItemId = it.Id, ItemName = it.Name, Below = int.Parse(p[1]), RefillTo = int.Parse(p[2]), Skill = t.Skill, TargetId = t.Id, TargetName = t.Name });
-                    return "interrupt added";
-                }
             case "tree":
                 {   // tree depth [name filter]: dump the scene tree (names, types, visibility, global rects)
                     var a = arg.Split(' ', 2); int depth = int.Parse(a[0]); var f = a.Length > 1 ? a[1] : "";

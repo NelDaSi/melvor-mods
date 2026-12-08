@@ -16,10 +16,10 @@ internal sealed class Runner
     private ulong _startedMs;
     private int _frames;
     private int _notRunningChecks;
-    private Interrupt? _intr;
-    private SkillTarget? _intrTarget;
-    private ulong _intrStartedMs;
-    private readonly Dictionary<Interrupt, ulong> _cooldown = new();
+    /// <summary>The queue has nothing in order left but keep-stocked groups are on: the idle action runs and the groups are watched.</summary>
+    private bool _idling;
+    private readonly Dictionary<QueueEntry, ulong> _cooldown = new();
+    private List<SkillTarget>? _allCache; private Game? _allGame; private ulong _allAt;
     private readonly Pace _pace;
 
     private RunnerState _state = RunnerState.Idle;
@@ -48,7 +48,7 @@ internal sealed class Runner
     public void Start()
     {
         if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
-        _ranSomethingThisLap = false; State = RunnerState.Running; Status = "Starting…"; Advance();
+        _idling = false; State = RunnerState.Running; Status = "Starting…"; Advance();
     }
 
     public QueueEntry? Current => _current;
@@ -58,13 +58,12 @@ internal sealed class Runner
     {
         if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
         int idx = _model.Entries.IndexOf(entry); if (idx < 0) return;
-        try { _intrTarget?.Stop(); } catch { }
         try { _target?.Stop(); } catch { }
-        _intr = null; _intrTarget = null; _current = null; _target = null;
+        _current = null; _target = null; _idling = false;
         for (int i = 0; i < _model.Entries.Count; i++)
         {
-            var e = _model.Entries[i];
-            if (i < idx) { if (e.State is EntryState.Pending or EntryState.Running) { e.State = EntryState.Skipped; e.Note = "skipped: run from step " + (idx + 1); } }
+            var e = _model.Entries[i]; e.Resume = false;
+            if (i < idx) { if (!e.IsOrdered()) continue; if (e.State is EntryState.Pending or EntryState.Running) { e.State = EntryState.Skipped; e.Note = "skipped: run from step " + (idx + 1); } }
             else { e.State = EntryState.Pending; e.Note = ""; }
         }
         _model.Touch(); Start();
@@ -74,8 +73,7 @@ internal sealed class Runner
     {
         if (State != RunnerState.Running) return;
         State = RunnerState.Paused; Status = "Paused";
-        try { _intrTarget?.Stop(); } catch { }
-        _intr = null; _intrTarget = null;
+        _idling = false;
         if (_current != null) _current.State = EntryState.Pending;
         try { _target?.Stop(); } catch { }
         _current = null; _target = null;
@@ -94,7 +92,7 @@ internal sealed class Runner
     }
 
     /// <summary>Dev only: forget the in-memory run the way a restart would (the game's action keeps going) and resume from the saved state.</summary>
-    public void SimulateRestart() { _model.Save(); _current = null; _target = null; _intr = null; _intrTarget = null; _state = RunnerState.Idle; _resumePending = true; _resumeGame = null; _resumeFrames = 175; _baseline = 0; _killBaseline = 0; }
+    public void SimulateRestart() { _model.Save(); _current = null; _target = null; _idling = false; _state = RunnerState.Idle; _resumePending = true; _resumeGame = null; _resumeFrames = 175; _baseline = 0; _killBaseline = 0; }
 
     /// <summary>After a restart: carry on with what was running. Waits until a character has been open for a moment.</summary>
     private void TryResume()
@@ -125,7 +123,7 @@ internal sealed class Runner
     private bool CheckGuards()
     {
         if (_ctx.CurrentGame is not Game g) return false;
-        bool fighting = _target?.IsCombat == true || _intrTarget?.IsCombat == true;
+        bool fighting = _target?.IsCombat == true;
         if (fighting && Skills.DeathCount > _deathBaseline)
         {
             _ctx.Log.Warn("queue: the character died; pausing");
@@ -165,8 +163,13 @@ internal sealed class Runner
 
     private void Tick()
     {
-        if (_current == null || _target == null) { Advance(); return; }
-        if (_intr != null) { TickInterrupt(); return; }
+        if (_current == null || _target == null)
+        {
+            if (!_idling) { Advance(); return; }
+            if (_frames % 60 == 0 && HasWork()) Advance();   // idling: look for work once a second
+            return;
+        }
+        if (_current.IsOff()) { try { _target.Stop(); } catch { } _current.State = EntryState.Pending; _current = null; _target = null; Advance(); return; }
         // the player (or the game) stopped our action: pause instead of fighting them
         if (!_target.IsRunning())
         {
@@ -178,7 +181,7 @@ internal sealed class Runner
                     var (doneNow, doneProgress) = Evaluate(_current, _target);
                     if (doneNow)
                     {
-                        _current.State = EntryState.Done; _current.Note = doneProgress; Progress = doneProgress; Fraction = 1;
+                        Complete(_current, doneProgress); Progress = doneProgress; Fraction = 1;
                         _ctx.Log.Info($"queue: finished {_target.Name} ({doneProgress}); the game stopped it as the goal was reached");
                         _current = null; _target = null; _model.Touch(); Advance(); return;
                     }
@@ -189,7 +192,7 @@ internal sealed class Runner
             {
                 // the game stops crafting by itself when the ingredients run out: end this entry and go on
                 var e = _current; _current = null;
-                e.State = e.Rule == RuleType.Forever ? EntryState.Done : EntryState.Failed; e.Note = _target.IsCombat ? "combat stopped (died or stopped)" : "stopped: out of ingredients?";
+                Reject(e, _target.IsCombat ? "combat stopped (died or stopped)" : "stopped: out of ingredients?", e.Rule == RuleType.Forever);
                 _ctx.Log.Info($"queue: {_target.Name} stopped by the game (ingredients?)"); _target = null; _model.Touch(); Advance(); return;
             }
             if (_notRunningChecks >= 8) { Status = "Paused: action was stopped outside the queue"; _current.State = EntryState.Pending; _current = null; _target = null; State = RunnerState.Paused; _model.Touch(); Changed?.Invoke(); }
@@ -201,73 +204,79 @@ internal sealed class Runner
         Status = $"Running: {_target.Name} — {progress}"; Progress = progress; Fraction = FractionOf(_current, _target);
         if (met)
         {
-            _current.State = EntryState.Done; _current.Note = progress;
+            Complete(_current, progress);
             _ctx.Log.Info($"queue: finished {_target.Name} ({progress})");
             _current = null; _model.Touch(); Advance();
         }
-        else { if (!CheckInterrupts()) Changed?.Invoke(); }
+        else { if (!CheckKeep()) Changed?.Invoke(); }
     }
 
-    private bool CheckInterrupts()
-    {
-        if (_ctx.CurrentGame is not Game g || _current == null || _target == null) return false;
-        ulong now = Godot.Time.GetTicksMsec();
-        foreach (var i in _model.Interrupts)
-        {
-            if (!i.Enabled || (_cooldown.TryGetValue(i, out var until) && now < until)) continue;
-            if (i.Skill == _target.Skill && i.TargetId == _target.Id) continue; // already doing it
-            int n = Skills.CountItem(g, i.ItemId);
-            if (n < 0 || n >= i.Below) continue;
-            var t = Skills.All(g).FirstOrDefault(x => x.Skill == i.Skill && x.Id == i.TargetId);
-            bool ok = false;
-            if (t != null) { try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { _ctx.Log.Error("interrupt start failed", ex); } }
-            if (!ok)
-            {
-                i.Note = t == null ? "target not found" : "could not start"; _cooldown[i] = now + 120000;
-                _ctx.Log.Warn($"queue: interrupt '{i.Describe()}' could not start");
-                ResumeCurrent(g); _model.Touch(); return true;
-            }
-            _intr = i; _intrTarget = t; _intrStartedMs = now; _deathBaseline = Skills.DeathCount; _notRunningChecks = -20; i.Note = "running";
-            _ctx.Log.Info($"queue: interrupt: {i.Describe()} (own {n:N0})");
-            Status = $"Interrupt: {t!.Name} (own {n:N0} {i.ItemName})"; _model.Touch(); return true;
-        }
-        return false;
-    }
+    // ---- what to run: keep-stocked steps first (when one is needed), then the steps in order, then the idle action
 
-    private void TickInterrupt()
-    {
-        var i = _intr!; var t = _intrTarget!;
-        if (_ctx.CurrentGame is not Game g) return;
-        if (!t.IsRunning())
-        {
-            if (++_notRunningChecks >= 8) { _ctx.Log.Warn($"queue: interrupt target {t.Name} stopped"); EndInterrupt(g, i, "stopped early", 120000); }
-            return;
-        }
-        int n = Skills.CountItem(g, i.ItemId);
-        Status = $"Interrupt: {t.Name} — {n:N0}/{i.RefillTo:N0} {i.ItemName}";
-        if (n >= i.RefillTo) { _ctx.Log.Info($"queue: interrupt done ({n:N0} {i.ItemName})"); EndInterrupt(g, i, "", 0); }
-        else Changed?.Invoke();
-    }
-
-    private void EndInterrupt(Game g, Interrupt i, string note, ulong cooldownMs)
+    /// <summary>The targets of the game, cached for a while (building the list is not free and this is asked every second).</summary>
+    private List<SkillTarget> Targets(Game g)
     {
         ulong now = Godot.Time.GetTicksMsec();
-        i.Note = note == "" ? "last ran " + DateTime.Now.ToString("HH:mm") : note;
-        if (cooldownMs > 0) _cooldown[i] = now + cooldownMs;
-        _startedMs += now - _intrStartedMs; // the interrupt does not count against a timed entry
-        try { _intrTarget?.Stop(); } catch { }
-        _intr = null; _intrTarget = null;
-        ResumeCurrent(g); _model.Touch();
+        if (_allCache == null || !ReferenceEquals(_allGame, g) || now - _allAt > 20000) { _allCache = Skills.All(g); _allGame = g; _allAt = now; }
+        return _allCache;
     }
 
-    /// <summary>Go back to the entry that was running before an interrupt.</summary>
-    private void ResumeCurrent(Game g)
+    /// <summary>Does this keep-stocked step need doing now? Its "only if" condition holds and its own goal is not already met.</summary>
+    private bool Needs(Game g, QueueEntry e, SkillTarget t)
     {
-        if (_current == null || _target == null) return;
-        bool ok = false;
-        try { g.ActionManager.TryStopActive(true); ok = _target.Start(); } catch (Exception ex) { _ctx.Log.Error("resume failed", ex); }
-        _notRunningChecks = -20;
-        if (!ok) Fail("could not resume " + _target.Name);
+        if (!WhenMet(g, e, t, out _)) return false;
+        foreach (var (rule, value, itemId, itemName) in new[] { (e.Rule, e.Value, e.ItemId, e.ItemName) }.Concat(e.Extra.Select(x => (x.Rule, x.Value, x.ItemId, x.ItemName))))
+        {
+            if (rule is not (RuleType.OwnAtLeast or RuleType.ItemAtLeast or RuleType.LevelReach or RuleType.Knowledge or RuleType.Nodes)) continue;   // only goals about the current state can already be met
+            try { if (EvaluateGoal(rule, value, itemId, itemName, t).met) return false; } catch { return false; }
+        }
+        return true;
+    }
+
+    /// <summary>The first keep-stocked step (in list order) that needs doing and can run.</summary>
+    private (QueueEntry e, SkillTarget t)? KeepWanted(Game g)
+    {
+        ulong now = Godot.Time.GetTicksMsec();
+        foreach (var e in _model.Entries)
+        {
+            if (!e.IsKeep() || e.IsOff() || (_cooldown.TryGetValue(e, out var until) && now < until)) continue;
+            var t = Targets(g).FirstOrDefault(x => x.Skill == e.Skill && x.Id == e.TargetId);
+            if (t == null || t.Instant != null) continue;
+            if (Needs(g, e, t)) return (e, t);
+        }
+        return null;
+    }
+
+    private bool HasWork() => _ctx.CurrentGame is Game g && (KeepWanted(g) != null || _model.Entries.Any(e => e.IsOrdered() && e.State == EntryState.Pending));
+
+    /// <summary>A step is finished: ordered steps are Done, keep-stocked ones go back to waiting for the next time they are needed.</summary>
+    private void Complete(QueueEntry e, string progress)
+    {
+        if (e.IsKeep()) { e.State = EntryState.Pending; e.Note = "topped up " + DateTime.Now.ToString("HH:mm"); }
+        else { e.State = EntryState.Done; e.Note = progress; }
+        e.Resume = false;
+    }
+
+    /// <summary>A step could not run: ordered steps fail; keep-stocked ones wait a couple of minutes and are tried again.</summary>
+    private void Reject(QueueEntry e, string note, bool asDone = false)
+    {
+        e.Resume = false;
+        if (e.IsKeep()) { e.State = EntryState.Pending; e.Note = note; _cooldown[e] = Godot.Time.GetTicksMsec() + 120000; }
+        else { e.State = asDone ? EntryState.Done : EntryState.Failed; e.Note = note; }
+    }
+
+    /// <summary>While an ordered step runs: if a keep-stocked step needs doing, park this one (its progress is kept) and run that first.</summary>
+    private bool CheckKeep()
+    {
+        if (_frames % 60 != 0 || _current == null || _target == null || _current.IsKeep() || _ctx.CurrentGame is not Game g) return false;
+        if (KeepWanted(g) is not { } kw) return false;
+        var t = kw.t;
+        var parked = _current;
+        parked.RunBase = _baseline; parked.RunKills = Skills.KillCount - _killBaseline; parked.RunElapsedMs = Godot.Time.GetTicksMsec() - _startedMs;
+        parked.State = EntryState.Pending; parked.Resume = true; parked.Note = $"paused while {t.Name} tops up";
+        _current = null; _target = null;
+        _ctx.Log.Info($"queue: {parked.TargetName} paused for keep-stocked {t.Name}");
+        Advance(); return true;
     }
 
     private static IEnumerable<(RuleType Rule, int Value)> Goals(QueueEntry e) => new[] { (e.Rule, e.Value) }.Concat(e.Extra.Select(g => (g.Rule, g.Value)));
@@ -395,28 +404,27 @@ internal sealed class Runner
     private void Advance()
     {
         if (_ctx.CurrentGame is not Game g) { Status = "Waiting for a character…"; return; }
-        List<SkillTarget>? all = null;
         while (true)
         {
-            var next = _model.Entries.FirstOrDefault(e => e.State == EntryState.Pending);
-            if (next == null && _model.Loop && _ranSomethingThisLap)
-            {
-                // start another lap: everything that finished or was skipped becomes pending again
-                foreach (var e in _model.Entries.Where(e => e.State is EntryState.Done or EntryState.Skipped or EntryState.Failed)) { e.State = EntryState.Pending; e.Note = ""; }
-                _ranSomethingThisLap = false;
-                next = _model.Entries.FirstOrDefault(e => e.State == EntryState.Pending);
-            }
+            _idling = false;
+            QueueEntry? next; SkillTarget? t = null;
+            if (KeepWanted(g) is { } kw) { next = kw.e; t = kw.t; }
+            else next = _model.Entries.FirstOrDefault(e => e.IsOrdered() && e.State == EntryState.Pending);
             if (next == null)
             {
                 try { _target?.Stop(); } catch { }
-                _target = null; _current = null; State = RunnerState.Idle; Status = "Queue finished";
-                StartIdle(g);
+                _target = null; _current = null;
+                bool keeping = _model.Entries.Any(e => e.IsKeep() && !e.IsOff());
+                if (keeping) { _idling = true; State = RunnerState.Running; } else State = RunnerState.Idle;
+                StartIdle(g, keeping ? "Keeping stocked" : "Queue finished");
                 Changed?.Invoke(); return;
             }
-            all ??= Skills.All(g);
-            var t = all.FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
-            if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
-            if (!WhenMet(g, next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
+            if (t == null)
+            {
+                t = Targets(g).FirstOrDefault(x => x.Skill == next.Skill && x.Id == next.TargetId);
+                if (t == null) { next.State = EntryState.Failed; next.Note = "target not found"; continue; }
+                if (!WhenMet(g, next, t, out var why)) { next.State = EntryState.Skipped; next.Note = why; _ctx.Log.Info($"queue: skipped {t.Name}: {why}"); continue; }
+            }
             if (t.Instant != null)
             {   // sell / equip / loadout: done right now, then on to the next entry
                 (bool ok, string note) r;
@@ -428,34 +436,40 @@ internal sealed class Runner
             {   // per-monster loadout: stop whatever runs, swap, then check the new gear can fight
                 (bool ok, string note) lr;
                 try { g.ActionManager.TryStopActive(true); lr = Skills.SwapLoadout(g, next.Loadout); } catch (Exception ex) { _ctx.Log.Error("loadout swap failed", ex); lr = (false, ex.Message); }
-                if (!lr.ok) { next.State = EntryState.Failed; next.Note = $"not started: loadout {next.LoadoutName}: {lr.note}"; _ctx.Log.Warn($"queue: {t.Name} not started: {next.Note}"); continue; }
+                if (!lr.ok) { Reject(next, $"not started: loadout {next.LoadoutName}: {lr.note}"); _ctx.Log.Warn($"queue: {t.Name} not started: {next.Note}"); continue; }
                 _ctx.Log.Info($"queue: switched to loadout {next.LoadoutName} for {t.Name}");
             }
-            if (t.IsCombat && Skills.CannotAttack(g) is { Length: > 0 } cant) { next.State = EntryState.Failed; next.Note = "not started: " + cant; _ctx.Log.Warn($"queue: {t.Name} not started: {cant}"); continue; }
-            bool ok;
-            try { g.ActionManager.TryStopActive(true); ok = t.Start(); } catch (Exception ex) { ok = false; _ctx.Log.Error("start failed", ex); }
-            if (!ok) { next.State = EntryState.Failed; next.Note = "the game refused to start it (locked, level too low, or missing ingredients?)"; _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
-            _ranSomethingThisLap = true;
+            if (t.IsCombat && Skills.CannotAttack(g) is { Length: > 0 } cant) { Reject(next, "not started: " + cant); _ctx.Log.Warn($"queue: {t.Name} not started: {cant}"); continue; }
+            bool started;
+            try { g.ActionManager.TryStopActive(true); started = t.Start(); } catch (Exception ex) { started = false; _ctx.Log.Error("start failed", ex); }
+            if (!started) { Reject(next, "the game refused to start it (locked, level too low, or missing ingredients?)"); _ctx.Log.Warn($"queue: could not start {t.Name}"); continue; }
             _current = next; _target = t; next.State = EntryState.Running; next.Note = "";
-            _baseline = t.Product != null ? t.Count(t.Product) : t.Knowledge != null ? (int)t.Knowledge() : 0; _killBaseline = Skills.KillCount; _deathBaseline = Skills.DeathCount;
-            _startedMs = Godot.Time.GetTicksMsec(); _notRunningChecks = -20; // grace while the game spins the action up
-            _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())})");
+            _deathBaseline = Skills.DeathCount; _notRunningChecks = -20;   // grace while the game spins the action up
+            if (next.Resume)
+            {   // it was parked for a keep-stocked step: carry on where it was
+                next.Resume = false; _baseline = next.RunBase; _killBaseline = Skills.KillCount - next.RunKills;
+                _startedMs = Godot.Time.GetTicksMsec() - (ulong)Math.Max(0, next.RunElapsedMs);
+            }
+            else
+            {
+                _baseline = t.Product != null ? t.Count(t.Product) : t.Knowledge != null ? (int)t.Knowledge() : 0; _killBaseline = Skills.KillCount;
+                _startedMs = Godot.Time.GetTicksMsec();
+            }
+            _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())}){(next.IsKeep() ? " [keep stocked]" : "")}");
             _model.Touch(); Changed?.Invoke(); return;
         }
     }
 
     /// <summary>The queue has finished: start the "when the queue ends" target, if one is set.</summary>
-    private void StartIdle(Game g)
+    private void StartIdle(Game g, string label)
     {
-        var idle = _model.Idle; if (idle == null) return;
+        var idle = _model.Idle; if (idle == null) { Status = label; return; }
         var t = Skills.All(g).FirstOrDefault(x => x.Skill == idle.Skill && x.Id == idle.TargetId && x.Instant == null);
         bool ok = false;
         try { if (t != null) { g.ActionManager.TryStopActive(true); ok = t.Start(); } } catch (Exception ex) { _ctx.Log.Error("idle start failed", ex); }
-        Status = ok ? $"Queue finished — now doing {t!.Name}" : $"Queue finished (could not start {idle.TargetName})";
+        Status = ok ? $"{label} — now doing {t!.Name}" : $"{label} (could not start {idle.TargetName})";
         _ctx.Log.Info($"queue: idle action {idle.TargetName}: {(ok ? "started" : "failed")}");
     }
-
-    private bool _ranSomethingThisLap;
 
     private static bool WhenMet(Game g, QueueEntry e, SkillTarget t, out string why)
     {
