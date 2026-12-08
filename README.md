@@ -92,6 +92,8 @@ Add `mods/<Name>/` with a `mod.json` (`id`, `name`, `version`, `assembly`, optio
 
 Only a few parts are platform-specific: the injection shim (`native/shim.c`, which uses `DYLD_INSERT_LIBRARIES`), the launch and deploy scripts, and the architecture folder name in `Directory.Build.props` and `scripts/launch.sh`. The loader, Task Queue and Phone Remote are plain .NET. On Linux the equivalent of the shim would be an `LD_PRELOAD` library. See `docs/injection.md`.
 
+**Windows** is supported: `native/shim_win.c` + `native/launcher_win.c` and `scripts/*.ps1`, next to the macOS files (which are unchanged). See `docs/windows.md`.
+
 ## Notes
 
 A personal project, not affiliated with the game's makers. Mods are for single-player use only.
