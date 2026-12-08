@@ -66,6 +66,8 @@ internal sealed class PhoneApi : IPhoneBridge
             },
             running = running == null ? null : new { skill = running.Skill, name = guessed ? running.Skill : running.Name, combat = running.IsCombat },
             player = new { hp, food, gold, bankFree = free, fighting },
+            combat = Skills.CombatInfo(g),
+            level = running != null && !running.IsCombat ? running.Level() : (int?)null,
             warnings,
             entries,
             guards = _model.Guards.Select((gd, i) => new { i, text = gd.Verb() + " if " + gd.Describe(), enabled = gd.Enabled }).ToList(),
@@ -99,6 +101,7 @@ internal sealed class PhoneApi : IPhoneBridge
                 case "clearfinished": _model.ClearFinished(); return Reply(true, "Finished steps cleared");
                 case "resetall": _model.ResetAll(); return Reply(true, "All steps reset");
                 case "guard": { int i = Int("i"); if (i < 0 || i >= _model.Guards.Count) return Reply(false, "No such rule."); _model.Guards[i].Enabled = Bool("on"); _model.Touch(); return Reply(true, "Updated"); }
+                case "eat": Skills.EatOnce(g); return Reply(true, "Ate once");
                 case "catalog": return Reply(true, "", Catalog(g));
                 case "bank": return Reply(true, "", Bank(g, Str("q")));
                 case "play":
@@ -126,6 +129,8 @@ internal sealed class PhoneApi : IPhoneBridge
         catch (Exception ex) { _ctx.Log.Error("phone command failed", ex); return Reply(false, "Error: " + ex.Message); }
     }
 
+    private static bool SafeRunning(SkillTarget t) { try { return t.IsRunning(); } catch { return false; } }
+
     /// <summary>Stop whatever the game is doing.</summary>
     private void StopAny(Game g)
     {
@@ -137,7 +142,7 @@ internal sealed class PhoneApi : IPhoneBridge
             .GroupBy(t => t.Skill).Select(sk => new
             {
                 skill = sk.Key,
-                targets = sk.Select(t => new { id = t.Id, name = t.Name, unlocked = t.Unlocked, product = t.Product != null, combat = t.IsCombat }).ToList(),
+                targets = sk.Select(t => new { id = t.Id, name = t.Name, unlocked = t.Unlocked, product = t.Product != null, combat = t.IsCombat, group = t.Group, shortName = t.Short, detail = t.Detail, running = SafeRunning(t) }).ToList(),
             }).ToList();
 
     private object Bank(Game g, string q)

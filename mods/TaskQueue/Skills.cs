@@ -35,6 +35,10 @@ internal sealed class SkillTarget
     public bool Consumes { get; init; }
     /// <summary>A fighting target: offers the "kill N" rule, and has no skill level to watch.</summary>
     public bool IsCombat { get; init; }
+    /// <summary>For the phone page: the area a fight belongs to, a short name and a detail line ("Lv 12").</summary>
+    public string Group { get; init; } = "";
+    public string Short { get; init; } = "";
+    public string Detail { get; init; } = "";
     /// <summary>An instant step (sell, equip, switch loadout): done in one go when its turn comes, nothing keeps running.</summary>
     public Func<QueueEntry, (bool Ok, string Note)>? Instant { get; init; }
     /// <summary>The entry needs a picked item (sell / equip).</summary>
@@ -192,6 +196,17 @@ internal static class Skills
         if (_deathSource != null && _deathHandler != null) _deathSource.Died -= _deathHandler;
         _deathSource = null; _deathHandler = null;
     }
+
+    /// <summary>Live combat facts for the phone: my HP, the enemy and its HP, the selected food. Null without a combat entity.</summary>
+    public static object? CombatInfo(Game g)
+    {
+        var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); if (cb == null) return null;
+        var me = cb.Player.Health; var food = cb.Food.SelectedFood;
+        object? enemy = null;
+        try { var e = cb.Enemy; if (cb.Action.IsStarted && e.Enemy != null) enemy = new { name = e.Enemy.DisplayName.ToString(), hp = e.Health.Current, hpMax = e.Health.Max }; } catch { }
+        return new { name = cb.CharacterName, hp = me.Current, hpMax = me.Max, enemy, food = food == null ? null : new { name = food.Item.DisplayName.ToString(), count = cb.Food.Inventory.GetQuantity(food.Item) } };
+    }
+    public static void EatOnce(Game g) { var cb = g.Entities.GetAllObjects().OfType<CombatEntity>().FirstOrDefault(); cb?.Food.ManualEat(); }
 
     /// <summary>Why the player cannot attack right now ("out of ammo", "out of runes", "no spell picked"), or "" when it can. The game would otherwise keep the fight going while the monster hits.</summary>
     public static string CannotAttack(Game g)
@@ -432,6 +447,7 @@ internal static class Skills
                         list.Add(new SkillTarget
                         {
                             Skill = "Combat", Id = $"{area.LocalId}/{en.LocalId}", Name = $"{en.DisplayName} ({area.DisplayName})", IsCombat = true, Consumes = true,
+                            Group = area.DisplayName.ToString(), Short = en.DisplayName.ToString(), Detail = $"Lv {en.CombatLevel}",
                             Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
                             Start = () => StartAction(cb.Action, () => cb.Areas.SelectEnemy(area, en)),
                             IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen && en.Requirements.AreMet,
@@ -441,6 +457,7 @@ internal static class Skills
                     list.Add(new SkillTarget
                     {
                         Skill = "Combat", Id = "dungeon/" + dg.LocalId, Name = $"Dungeon: {dg.DisplayName}", IsCombat = true, Consumes = true,
+                        Group = "Dungeons", Short = dg.DisplayName.ToString(), Detail = "",
                         Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
                         Start = () => StartAction(cb.Action, () => cb.Areas.SelectDungeon(dg)),
                         IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen,

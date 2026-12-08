@@ -3,48 +3,75 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Melvor">
-<meta name="theme-color" content="#14110d">
+<meta name="theme-color" content="#12100d">
 <title>Melvor Remote</title>
 <style>
-:root{--bg:#14110d;--card:#211c15;--card2:#2a241b;--line:#3a3226;--text:#eee3c6;--mut:#a39a85;--gold:#f2c75c;--green:#6fcf7f;--red:#e8745f;--blue:#6aa8e8}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.35 -apple-system,system-ui,sans-serif;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 8px;border-bottom:1px solid var(--line);z-index:5;display:flex;align-items:center;gap:10px}
-header h1{font-size:17px;margin:0;flex:1}
-.dot{width:10px;height:10px;border-radius:50%;background:var(--red)}.dot.on{background:var(--green)}
-main{padding:12px 14px;max-width:640px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1a160f;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;background:none;border:0;color:var(--mut);padding:13px 0;font-size:14px}
+:root{--bg:#12100d;--s1:#1c1914;--s2:#26211a;--s3:#322b21;--inset:#0e0c09;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:20;background:rgba(18,16,13,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--hair);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:58px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}.dot.ok{background:#5bc45b;box-shadow:0 0 0 3px rgba(91,196,91,.18)}
+.who{flex:1}.who b{display:block;font-size:17px}.who small{color:var(--dim)}
+.pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px}
+main{padding:12px 14px;max-width:680px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#161310;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+nav button{flex:1;background:none;border:0;color:var(--faint);padding:10px 0 11px;font-size:12.5px;position:relative}
+nav button i{display:block;font-style:normal;font-size:20px;line-height:1.1;margin-bottom:2px}
 nav button.on{color:var(--gold);font-weight:600}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
-.row{display:flex;align-items:center;gap:8px}.sp{flex:1}
-.mut{color:var(--mut)}.small{font-size:13px}.big{font-size:19px;font-weight:600}
-.bar{height:8px;background:#0f0c08;border-radius:4px;overflow:hidden;margin:8px 0}.bar>i{display:block;height:100%;background:var(--green);width:0}
-button.b{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:15px}
-button.b.pri{background:#2c4a2f;border-color:#3d6a42}button.b.warn{background:#4a2c26;border-color:#6a3d34}
-button.b.sm{padding:6px 10px;font-size:13px}button.b:disabled{opacity:.4}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:var(--card2);border-radius:10px;padding:8px 10px}.stat b{display:block;font-size:17px}
-.warn-card{border-color:#6a5326;background:#2a2314}
-.tag{font-size:11px;padding:2px 7px;border-radius:9px;background:var(--card2);color:var(--mut)}
-.tag.Running{background:#2c4a2f;color:var(--green)}.tag.Done{color:var(--green)}.tag.Failed{background:#4a2c26;color:var(--red)}.tag.Skipped{color:var(--mut)}
-h2{font-size:14px;color:var(--gold);margin:14px 2px 8px;text-transform:uppercase;letter-spacing:.05em}
-select,input{width:100%;background:#0f0c08;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:16px;margin-bottom:8px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom));background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;max-width:90%;z-index:9}
-.sw{appearance:none;width:46px;height:26px;border-radius:13px;background:#3a3226;position:relative;border:0;margin:0;flex:none;padding:0}
-.sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#bbb;transition:.15s}
-.sw.on{background:#3d6a42}.sw.on:after{left:23px;background:#fff}
-.center{text-align:center;padding:40px 10px}
+nav button.on:before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--gold)}
+.card{background:var(--s1);border:1px solid var(--hair);border-radius:16px;padding:14px;margin-bottom:12px;position:relative;overflow:hidden}
+.card.acc{padding-left:18px}.card.acc:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--gold)}
+.card.red:before{background:var(--red)}.card.blue:before{background:var(--blue)}.card.green:before{background:var(--green)}
+.card.tap{cursor:pointer}
+.row{display:flex;align-items:center;gap:10px}.sp{flex:1}.wrap{flex-wrap:wrap}
+.h{font-size:21px;font-weight:700;color:var(--gold);line-height:1.15}.sub{color:var(--dim);font-size:14px}
+.k{display:flex;justify-content:space-between;font-size:14.5px;color:var(--dim);margin:10px 0 4px}.k b{color:var(--text);font-weight:500}
+.bar{height:8px;background:var(--inset);border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red);border-radius:5px}
+.bar.g i{background:var(--green)}.bar.y i{background:var(--gold)}.bar.b i{background:var(--blue)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chip{font-size:13.5px;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:4px 11px;color:var(--dim)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btn{border:1px solid var(--line);background:var(--s2);border-radius:12px;padding:13px 10px;font-weight:600;text-align:center}
+.btn.go{background:linear-gradient(#34a238,#2a8a2e);border-color:#3d9d41;color:#fff}.btn.gold{background:#3a2e17;border-color:#6d5626;color:var(--gold)}
+.btn.stop{background:var(--redBg);border-color:#6b2c25;color:var(--redT)}.btn.sm{padding:7px 12px;font-size:14px;border-radius:10px}.btn.full{grid-column:1/-1}
+.btn:disabled{opacity:.4}
+.warn{background:var(--amberBg);border-color:#6a5326;color:#f2c66d}
+h2{font-size:13px;color:var(--gold);margin:18px 2px 8px;text-transform:uppercase;letter-spacing:.07em}
+.seg{display:flex;gap:6px;background:var(--s1);border:1px solid var(--hair);border-radius:14px;padding:5px;margin-bottom:12px;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:1 0 auto;background:none;border:1px solid transparent;border-radius:10px;padding:9px 14px;color:var(--dim);font-weight:600;white-space:nowrap}
+.seg button.on{background:var(--s3);border-color:#6d5626;color:var(--gold)}
+.list{background:var(--s1);border:1px solid var(--hair);border-radius:16px;margin-bottom:12px;overflow:hidden}
+.list .it{display:flex;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--hair)}.list .it:first-child{border-top:0}
+.list .hd{padding:14px;font-weight:700;display:flex;align-items:center;gap:10px;cursor:pointer}
+.badge{font-size:12px;border-radius:11px;padding:3px 9px;background:var(--s2);color:var(--dim);border:1px solid var(--line)}
+.badge.ok{background:var(--greenBg);color:var(--greenT);border-color:#2b5530}
+.tag{font-size:11px;padding:2px 8px;border-radius:9px;background:var(--s2);color:var(--dim)}
+.tag.Running{background:var(--greenBg);color:var(--greenT)}.tag.Done{color:var(--greenT)}.tag.Failed{background:var(--redBg);color:var(--redT)}
+.chev{color:var(--faint);transition:.15s}.chev.o{transform:rotate(90deg)}
+select,input{width:100%;background:var(--inset);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;margin-bottom:8px}
+.sw{appearance:none;width:48px;height:28px;border-radius:14px;background:var(--s3);position:relative;border:0;margin:0;flex:none;padding:0}
+.sw:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#bbb;transition:.15s}
+.sw.on{background:#3d7a42}.sw.on:after{left:23px;background:#fff}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));background:#000d;color:#fff;padding:10px 18px;border-radius:22px;font-size:14px;max-width:90%;z-index:30}
+.center{text-align:center;padding:44px 12px;color:var(--dim)}
+.dim{color:var(--dim)}.small{font-size:13.5px}
 </style></head><body>
-<header><h1 id="title">Melvor Remote</h1><span class="small mut" id="ctl"></span><span class="dot" id="dot"></span></header>
-<main id="main"><div class="center mut">Connecting…</div></main>
+<header><span class="dot" id="dot"></span><div class="who"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span></header>
+<main id="main"><div class="center">Connecting…</div></main>
 <nav id="nav"></nav>
 <div id="toast" class="toast" style="display:none"></div>
 <script>
 "use strict";
-var token=localStorage.getItem("pr_token")||"", tab=localStorage.getItem("pr_tab")||"now", S=null, catalog=null, bankQ="", bankData=null, addOpen=false, controls=false, offline=false;
-var TABS=[["now","Now"],["queue","Queue"],["skills","Skills"],["bank","Bank"]];
+var token=localStorage.getItem("pr_token")||"",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
+var skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
+var TABS=[["now","⚡","Now"],["queue","☰","Queue"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"]];
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function pct(a,b){return b>0?Math.max(0,Math.min(100,100*a/b)):0}
+function num(n){return Number(n).toLocaleString()}
 function toast(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},2600)}
 function api(path,body){
   var o={headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},cache:"no-store"};
@@ -52,94 +79,140 @@ function api(path,body){
   return fetch(path,o).then(function(r){if(r.status==401){token="";localStorage.removeItem("pr_token");render();throw new Error("unpaired")}return r.json()})
 }
 function cmd(c,extra){
-  var b=Object.assign({cmd:c},extra||{});
-  return api("/api/cmd",b).then(function(r){if(r.msg)toast(r.msg);poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
+  return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
 }
+/* buttons carry data-c (command) and data-a (JSON args); data-ask asks before running */
+document.addEventListener("click",function(ev){
+  var el=ev.target.closest("[data-c],[data-t],[data-o],[data-fn]");if(!el)return;
+  if(el.dataset.t){setTab(el.dataset.t);return}
+  if(el.dataset.o){openAreas[el.dataset.o]=!openAreas[el.dataset.o];render();return}
+  if(el.dataset.fn){window[el.dataset.fn](el.dataset.v);return}
+  if(el.dataset.ask&&!confirm(el.dataset.ask))return;
+  cmd(el.dataset.c,el.dataset.a?JSON.parse(el.dataset.a):null)
+});
+function B(label,cls,c,args,ask){return '<button class="btn '+cls+'" data-c="'+c+'"'+(args?' data-a="'+esc(JSON.stringify(args))+'"':'')+(ask?' data-ask="'+esc(ask)+'"':'')+'>'+label+'</button>'}
+function SW(on,c,args){return '<button class="sw'+(on?' on':'')+'" data-c="'+c+'" data-a="'+esc(JSON.stringify(args))+'"></button>'}
 function pair(code){
   return fetch("/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})}).then(function(r){return r.json()}).then(function(r){
-    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll()}else{document.getElementById("main").innerHTML='<div class="center"><div class="big">Could not pair</div><p class="mut">'+esc(r.msg)+'</p></div>'}
+    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll()}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
   })
 }
 function poll(){
   if(!token)return render();
   return api("/api/state").then(function(s){S=s;offline=false;controls=!!s.controls;render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
 }
-function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;render();if(t=="skills"&&!catalog)loadCatalog();if(t=="bank")loadBank()}
-function loadCatalog(){cmd("catalog").then(function(r){if(r&&r.ok){catalog=r.data;render()}})}
+function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;render();if((t=="skills"||t=="combat"||t=="queue")&&!catalog)loadCatalog();if(t=="bank")loadBank();window.scrollTo(0,0)}
+function loadCatalog(){api("/api/cmd",{cmd:"catalog"}).then(function(r){if(r.ok){catalog=r.data;render()}})}
 function loadBank(){api("/api/cmd",{cmd:"bank",q:bankQ}).then(function(r){if(r.ok){bankData=r.data;render()}})}
-function bar(f){return '<div class="bar"><i style="width:'+Math.round(Math.max(0,Math.min(1,f||0))*100)+'%"></i></div>'}
-function sw(on,fn){return '<button class="sw'+(on?' on':'')+'" onclick="'+fn+'"></button>'}
+function bar(p,c){return '<div class="bar '+(c||"")+'"><i style="width:'+p+'%"></i></div>'}
+
+/* ---------- Now ---------- */
 function nowView(){
-  var s=S,r=s.runner,p=s.player,h="";
-  var run=s.running?esc(s.running.skill+": "+s.running.name):(r.current?esc(r.current):"Nothing running");
-  h+='<div class="card"><div class="small mut">NOW</div><div class="big">'+run+'</div>';
-  if(r.state=="Running"&&r.fraction>0)h+=bar(r.fraction);
-  h+='<div class="small mut">'+esc(r.progress||r.status)+'</div>';
-  h+='<div class="row" style="margin-top:10px">';
-  h+=r.state=="Running"?'<button class="b warn sp" onclick="cmd(\'pause\')">Pause queue</button>':'<button class="b pri sp" onclick="cmd(\'start\')">Start queue</button>';
-  h+='<button class="b" onclick="if(confirm(\'Stop everything the character is doing?\'))cmd(\'stop\')">Stop</button></div></div>';
-  s.warnings.forEach(function(w){h+='<div class="card warn-card"><div>'+esc(w.text)+'</div>'+(w.fix?'<button class="b sm" style="margin-top:8px" onclick="cmd(\''+w.fix.cmd+'\')">'+esc(w.fix.label)+'</button>':'')+'</div>'});
-  var hp=p.hp==null?"–":Math.round(p.hp)+"%";
-  h+='<div class="stats"><div class="stat"><span class="small mut">HP</span><b>'+hp+'</b></div><div class="stat"><span class="small mut">Combat food</span><b>'+(p.food<0?"none picked":p.food)+'</b></div><div class="stat"><span class="small mut">Gold</span><b>'+Number(p.gold).toLocaleString()+'</b></div><div class="stat"><span class="small mut">Free bank slots</span><b>'+p.bankFree+'</b></div></div>';
-  if(s.guards.length){h+='<h2>Safety rules</h2>';s.guards.forEach(function(g){h+='<div class="card row"><div class="sp small">'+esc(g.text)+'</div>'+sw(g.enabled,"cmd('guard',{i:"+g.i+",on:"+(!g.enabled)+"})")+'</div>'})}
+  var s=S,r=s.runner,p=s.player,c=s.combat,h="";
+  s.warnings.forEach(function(w){h+='<div class="card warn"><div>'+esc(w.text)+'</div>'+(w.fix?'<div style="margin-top:10px">'+B(esc(w.fix.label),"gold sm",w.fix.cmd)+'</div>':'')+'</div>'});
+  if(s.running&&s.running.combat&&c){
+    h+='<div class="card acc red"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div><div class="sub">'+esc(s.runner.current&&s.runner.state=="Running"?"From the queue":"Fight in progress")+'</div>';
+    h+='<div class="k"><span>Your HP</span><b>'+num(c.hp)+' / '+num(c.hpMax)+'</b></div>'+bar(pct(c.hp,c.hpMax));
+    if(c.enemy)h+='<div class="k"><span>'+esc(c.enemy.name)+'</span><b>'+num(c.enemy.hp)+' / '+num(c.enemy.hpMax)+'</b></div>'+bar(pct(c.enemy.hp,c.enemy.hpMax));
+    h+='<div class="k"><span>Food</span><b>'+(c.food?num(c.food.count)+' '+esc(c.food.name):'none picked')+'</b></div>';
+    h+='<div class="btns">'+B("Eat once","go","eat")+B("Stop combat","stop","stop",null,"Stop the fight?")+'</div></div>';
+  }else if(s.running){
+    h+='<div class="card acc"><div class="h">'+esc(s.running.skill)+'</div><div class="sub">'+esc(s.running.name!=s.running.skill?s.running.name:"Running")+'</div>';
+    if(s.level)h+='<div class="k"><span>Level</span><b>'+s.level+'</b></div>';
+    if(r.state=="Running"&&r.fraction>0)h+='<div class="k"><span>Queue step</span><b>'+esc(r.progress||"")+'</b></div>'+bar(Math.round(r.fraction*100),"y");
+    h+='<div class="btns">'+'<button class="btn gold" data-t="skills">Change</button>'+B("Stop","","stop")+'</div></div>';
+  }else{
+    h+='<div class="card"><div class="h">Nothing running</div><div class="sub">'+esc(r.status)+'</div></div>';
+  }
+  var pend=s.entries.filter(function(e){return !e.keep&&!e.off&&(e.state=="Pending"||e.state=="Running")}).length;
+  var keeps={};s.entries.forEach(function(e){if(e.keep&&!e.off)keeps[e.group]=1});var nk=Object.keys(keeps).length;
+  h+='<div class="card tap" data-t="queue"><div class="row"><div class="sp"><div style="font-weight:700;font-size:17px">Queue: '+(r.state=="Running"?"running":r.state=="Paused"?"paused":"stopped")+' · '+pend+' step'+(pend==1?"":"s")+'</div><div class="sub">'+(nk?nk+' keep-stocked group'+(nk==1?"":"s")+' watching · ':'')+esc(r.status)+'</div></div>'+
+    (r.state=="Running"?'<span data-c="pause" class="btn gold sm">Pause</span>':'<span data-c="start" class="btn go sm">'+(r.state=="Paused"?"Resume":"Start")+'</span>')+'</div></div>';
+  h+='<div class="card tap" data-t="bank"><div style="font-weight:700;font-size:17px">'+num(p.gold)+' gold</div><div class="sub">'+num(p.bankFree)+' bank slots free</div></div>';
+  if(s.guards.length){h+='<h2>Safety rules</h2>';s.guards.forEach(function(g){h+='<div class="card row"><div class="sp small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'})}
   return h;
 }
+/* ---------- Queue ---------- */
 function queueView(){
-  var s=S,h='<div class="row" style="margin-bottom:10px"><button class="b pri sp" onclick="addOpen=!addOpen;if(!catalog)loadCatalog();render()">+ Add a step</button><button class="b sm" onclick="cmd(\'clearfinished\')">Clear finished</button><button class="b sm" onclick="if(confirm(\'Reset every step to waiting?\'))cmd(\'resetall\')">Reset</button></div>';
+  var s=S,h='<div class="row wrap" style="margin-bottom:12px">'+(s.runner.state=="Running"?B("Pause","gold sm","pause"):B("Start","go sm","start"))+'<button class="btn sm gold" data-fn="toggleAdd">+ Add a step</button><span class="sp"></span>'+B("Clear finished","sm","clearfinished")+B("Reset","sm","resetall",null,"Reset every step to waiting?")+'</div>';
   if(addOpen)h+=addForm();
-  if(!s.entries.length)return h+'<div class="center mut">The queue is empty.</div>';
-  var lastG=null;
+  if(!s.entries.length)return h+'<div class="center">The queue is empty.</div>';
+  var last=null;
   s.entries.forEach(function(e){
-    if(e.group&&e.group!==lastG){var kept=e.keep,off=e.off;h+='<h2 class="row"><span class="sp">'+esc(e.groupName||"Group")+(kept?" · keep stocked":"")+'</span>'+(kept||off?'<span class="small mut" style="text-transform:none">'+(off?"Off":"On")+'</span>'+sw(!off,"cmd('keep',{group:'"+e.group+"',on:"+off+"})"):'')+'</h2>'}
-    if(!e.group&&lastG!==null)h+='<h2>Loose steps</h2>';
-    lastG=e.group||"";
-    h+='<div class="card" style="'+(e.off?"opacity:.5":"")+'"><div class="row"><div class="sp"><b>'+esc(e.target)+'</b><div class="small mut">'+esc(e.skill)+" · "+esc(e.rule)+(e.when?" · "+esc(e.when):"")+'</div></div><span class="tag '+e.state+'">'+(e.running?"Running":e.state)+'</span></div>'+(e.note?'<div class="small mut" style="margin-top:4px">'+esc(e.note)+'</div>':'')+
-      '<div class="row" style="margin-top:8px"><button class="b sm" onclick="cmd(\'move\',{i:'+e.i+',d:-1})">▲</button><button class="b sm" onclick="cmd(\'move\',{i:'+e.i+',d:1})">▼</button><span class="sp"></span><button class="b sm" onclick="cmd(\'runfrom\',{i:'+e.i+'})">Run from here</button><button class="b sm warn" onclick="if(confirm(\'Remove this step?\'))cmd(\'remove\',{i:'+e.i+'})">✕</button></div></div>';
+    if(e.group&&e.group!==last){h+='<h2 class="row"><span class="sp">'+esc(e.groupName||"Group")+(e.keep?" · keep stocked":"")+'</span>'+((e.keep||e.off)?'<span class="small dim" style="text-transform:none">'+(e.off?"Off":"On")+'</span>'+SW(!e.off,"keep",{group:e.group,on:e.off}):'')+'</h2>'}
+    if(!e.group&&last!==null&&last!=="")h+='<h2>Loose steps</h2>';
+    last=e.group||"";
+    h+='<div class="card'+(e.running?' acc green':'')+'" style="'+(e.off?"opacity:.5":"")+'"><div class="row"><div class="sp"><b>'+esc(e.target)+'</b><div class="sub">'+esc(e.skill)+" · "+esc(e.rule)+(e.when?" · "+esc(e.when):"")+'</div></div><span class="tag '+e.state+'">'+(e.running?"Running":e.state)+'</span></div>'+(e.note?'<div class="small dim" style="margin-top:6px">'+esc(e.note)+'</div>':'')+
+      '<div class="row" style="margin-top:10px">'+B("▲","sm","move",{i:e.i,d:-1})+B("▼","sm","move",{i:e.i,d:1})+'<span class="sp"></span>'+B("Run from here","sm gold","runfrom",{i:e.i})+B("✕","sm stop","remove",{i:e.i},"Remove this step?")+'</div></div>';
   });
   return h;
 }
-var addSkill=null;
+function toggleAdd(){addOpen=!addOpen;if(!catalog)loadCatalog();render()}
+function pickSkill(v){addSkill=v;render()}
 function addForm(){
-  if(!catalog)return '<div class="card mut">Loading…</div>';
-  if(!addSkill||!catalog.some(function(c){return c.skill==addSkill}))addSkill=catalog[0].skill;
-  var sk=catalog.filter(function(c){return c.skill==addSkill})[0];
-  var h='<div class="card"><select id="aSkill" onchange="addSkill=this.value;render()">'+catalog.map(function(c){return '<option'+(c.skill==addSkill?' selected':'')+'>'+esc(c.skill)+'</option>'}).join("")+'</select>';
+  if(!catalog)return '<div class="card dim">Loading…</div>';
+  var sk=catalog.filter(function(c){return c.skill==(addSkill||catalog[0].skill)})[0]||catalog[0];addSkill=sk.skill;
+  var h='<div class="card"><select id="aSkill" onchange="pickSkill(this.value)">'+catalog.map(function(c){return '<option'+(c.skill==addSkill?' selected':'')+'>'+esc(c.skill)+'</option>'}).join("")+'</select>';
   h+='<select id="aTarget">'+sk.targets.map(function(t){return '<option value="'+esc(t.id)+'">'+esc(t.name)+(t.unlocked?"":" (locked)")+'</option>'}).join("")+'</select>';
   h+='<select id="aRule"><option value="forever">until I stop it</option><option value="minutes">for a number of minutes</option><option value="gain">gain this many of the item</option><option value="own">until I own this many</option>'+(addSkill=="Combat"?'<option value="kills">kill this many</option>':'')+'<option value="level">until level</option></select>';
-  h+='<input id="aVal" type="number" inputmode="numeric" value="100" min="1"><button class="b pri" style="width:100%" onclick="doAdd()">Add to the queue</button></div>';
+  h+='<input id="aVal" type="number" inputmode="numeric" value="100" min="1"><button class="btn go" style="width:100%" data-fn="doAdd">Add to the queue</button></div>';
   return h;
 }
 function doAdd(){cmd("add",{skill:addSkill,id:document.getElementById("aTarget").value,rule:document.getElementById("aRule").value,value:parseInt(document.getElementById("aVal").value)||1}).then(function(r){if(r&&r.ok){addOpen=false;render()}})}
+/* ---------- Skills ---------- */
+function pickS(v){skillSel=v;localStorage.setItem("pr_skill",v);render()}
 function skillsView(){
-  if(!catalog)return '<div class="center mut">Loading…</div>';
-  var h="";
-  catalog.forEach(function(c){
-    h+='<h2>'+esc(c.skill)+'</h2>';
-    c.targets.forEach(function(t){h+='<div class="card row" style="'+(t.unlocked?"":"opacity:.45")+'"><div class="sp">'+esc(t.name)+'</div><button class="b sm pri" '+(t.unlocked?"":"disabled")+' onclick="if(confirm(\'Pause the queue and start this now?\'))cmd(\'play\',{skill:\''+esc(c.skill)+'\',id:\''+esc(t.id)+'\'})">Play</button></div>'})
+  if(!catalog)return '<div class="center">Loading…</div>';
+  var skills=catalog.filter(function(c){return c.skill!="Combat"});
+  if(!skills.some(function(c){return c.skill==skillSel}))skillSel=skills[0].skill;
+  var sk=skills.filter(function(c){return c.skill==skillSel})[0];
+  var h='<div class="seg">'+skills.map(function(c){return '<button class="'+(c.skill==skillSel?"on":"")+'" data-fn="pickS" data-v="'+esc(c.skill)+'">'+esc(c.skill)+'</button>'}).join("")+'</div><div class="list">';
+  sk.targets.forEach(function(t){h+='<div class="it" style="'+(t.unlocked?"":"opacity:.45")+'"><div class="sp">'+esc(t.name)+(t.unlocked?"":' <span class="badge">locked</span>')+'</div>'+(t.unlocked?B("Play","go sm","play",{skill:sk.skill,id:t.id},"Pause the queue and start "+t.name+" now?")+B("+ Queue","sm","add",{skill:sk.skill,id:t.id,rule:"forever",value:1}):'')+'</div>'});
+  return h+'</div>';
+}
+/* ---------- Combat ---------- */
+function combatView(){
+  var s=S,c=s.combat,h="";
+  if(s.running&&s.running.combat&&c){
+    h+='<div class="card acc red"><div class="row"><div class="sp"><div class="h">'+esc(c.enemy?c.enemy.name:"Fighting…")+'</div></div>'+B("Stop","stop sm","stop",null,"Stop the fight?")+'</div>';
+    h+='<div class="k"><span>You</span><b>'+num(c.hp)+' / '+num(c.hpMax)+'</b></div>'+bar(pct(c.hp,c.hpMax));
+    h+='<div class="btns">'+B("Eat · "+(c.food?num(c.food.count)+" left":"no food"),"go","eat")+'<div class="btn" style="cursor:default">'+(c.food?esc(c.food.name):"No food")+'</div></div></div>';
+  }
+  if(!catalog)return h+'<div class="center">Loading…</div>';
+  var cm=catalog.filter(function(x){return x.skill=="Combat"})[0];if(!cm)return h;
+  var groups={},order=[];
+  cm.targets.forEach(function(t){var g=t.group||"Other";if(!groups[g]){groups[g]=[];order.push(g)}groups[g].push(t)});
+  order.forEach(function(g){
+    var open=!!openAreas[g],ts=groups[g],can=ts.filter(function(t){return t.unlocked}).length;
+    h+='<div class="list"><div class="hd" data-o="'+esc(g)+'"><span class="sp">'+esc(g)+'</span><span class="badge'+(can?" ok":"")+'">'+ts.length+' monster'+(ts.length==1?"":"s")+'</span><span class="chev'+(open?" o":"")+'">›</span></div>';
+    if(open)ts.forEach(function(t){h+='<div class="it" style="'+(t.unlocked?"":"opacity:.45")+'"><div class="sp"><b>'+esc(t.shortName||t.name)+'</b> <span class="dim small">'+esc(t.detail)+'</span></div>'+(t.unlocked?B("Fight","go sm","play",{skill:"Combat",id:t.id},"Pause the queue and fight "+(t.shortName||t.name)+" now?")+B("+ Queue","sm","add",{skill:"Combat",id:t.id,rule:"forever",value:1}):'<span class="badge">locked</span>')+'</div>'});
+    h+='</div>';
   });
   return h;
 }
-var bankTimer=null;
+/* ---------- Bank ---------- */
 function bankView(){
   var h='<input id="bq" placeholder="Search the bank…" value="'+esc(bankQ)+'" oninput="bankQ=this.value;clearTimeout(bankTimer);bankTimer=setTimeout(loadBank,350)">';
-  if(!bankData)return h+'<div class="center mut">Loading…</div>';
-  h+='<div class="small mut" style="margin:0 2px 8px">'+bankData.slotsUsed+" / "+bankData.slotsMax+" slots · "+Number(bankData.gold).toLocaleString()+" gold</div>";
-  bankData.items.forEach(function(i){h+='<div class="card row"><div class="sp">'+esc(i.name)+'</div><b>'+Number(i.qty).toLocaleString()+'</b></div>'});
-  if(!bankData.items.length)h+='<div class="center mut">Nothing found.</div>';
-  return h;
+  if(!bankData)return h+'<div class="center">Loading…</div>';
+  h+='<div class="small dim" style="margin:0 2px 10px">'+bankData.slotsUsed+" / "+bankData.slotsMax+" slots · "+num(bankData.gold)+" gold</div><div class=\"list\">";
+  bankData.items.forEach(function(i){h+='<div class="it"><div class="sp">'+esc(i.name)+'</div><b>'+num(i.qty)+'</b></div>'});
+  if(!bankData.items.length)h+='<div class="it dim">Nothing found.</div>';
+  return h+'</div>';
 }
 function render(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
-  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+(t[0]==tab?"on":"")+'" onclick="setTab(\''+t[0]+'\')">'+t[1]+'</button>'}).join(""):"";
-  dot.className="dot"+(token&&S&&!offline?" on":"");
-  document.getElementById("ctl").textContent=token&&S?(controls?"":"watch only"):"";
-  if(!token){m.innerHTML='<div class="center"><div class="big">Not paired</div><p class="mut">Scan the QR code shown in the game (Phone Remote window) with your phone camera.</p></div>';return}
-  if(!S){m.innerHTML='<div class="center mut">Connecting…</div>';return}
-  if(!S.ready){m.innerHTML='<div class="center mut">'+esc(S.message||"Waiting for the game…")+'</div>';return}
-  var focus=document.activeElement&&document.activeElement.id;
-  var keep=null;if(focus=="bq")keep=document.activeElement.selectionStart;
+  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+(t[0]==tab?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
+  dot.className="dot"+(token&&S&&!offline?" ok":"");
+  document.getElementById("ctl").textContent=token&&S&&S.ready?(controls?"":"watch only"):"";
+  document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
+  document.getElementById("live").textContent=!token?"Not paired":offline?"No connection":"Live";
+  if(S&&S.ready&&S.combat&&S.combat.name)document.getElementById("who").textContent=S.combat.name;
+  if(!token){m.innerHTML='<div class="center"><div class="h">Not paired</div><p>Scan the QR code shown in the game (Phone window) with your phone camera.</p></div>';return}
+  if(!S){m.innerHTML='<div class="center">Connecting…</div>';return}
+  if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
+  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq")keep=document.activeElement.selectionStart;
   var top=window.scrollY;
-  m.innerHTML=(offline?'<div class="card warn-card small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?queueView():tab=="skills"?skillsView():bankView());
+  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?queueView():tab=="skills"?skillsView():tab=="combat"?combatView():bankView());
   if(focus=="bq"){var el=document.getElementById("bq");el.focus();el.setSelectionRange(keep,keep)}
   window.scrollTo(0,top);
 }
@@ -147,6 +220,6 @@ function render(){
   var q=new URLSearchParams(location.search).get("c");
   if(q)pair(q);else poll();
   setInterval(function(){if(token&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
-  if(tab=="skills")loadCatalog();if(tab=="bank")loadBank();
+  if(tab=="skills"||tab=="combat"||tab=="queue")loadCatalog();if(tab=="bank")loadBank();
 })();
 </script></body></html>
