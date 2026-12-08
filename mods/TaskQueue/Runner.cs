@@ -415,6 +415,10 @@ internal sealed class Runner
                 try { _target?.Stop(); } catch { }
                 _target = null; _current = null;
                 bool keeping = _model.Entries.Any(e => e.IsKeep() && !e.IsOff());
+                if (!keeping && !_model.Entries.Any(e => e.IsOrdered()))
+                {   // nothing in the queue to run at all: that is not "the queue finished", so the idle action stays out of it
+                    State = RunnerState.Idle; Status = "Nothing to run: the queue is empty."; Changed?.Invoke(); return;
+                }
                 if (keeping) { _idling = true; State = RunnerState.Running; } else State = RunnerState.Idle;
                 StartIdle(g, keeping ? "Keeping stocked" : "Queue finished");
                 Changed?.Invoke(); return;
