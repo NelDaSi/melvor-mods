@@ -153,11 +153,27 @@ internal sealed class Runner
                     { var hp = Skills.PlayerHpPercent(g); if (hp is double h && h < gd.Value) why = $"HP {h:0}% is below {gd.Value}%"; break; }
                 case GuardKind.FoodBelow when fighting:
                     { int n = Skills.FoodCount(g); if (n >= 0 && n < gd.Value) why = $"only {n:N0} food left (limit {gd.Value:N0})"; break; }
+                case GuardKind.BagSlotsBelow:
+                    { int n = Skills.BankFreeSlots(g); if (n < gd.Value) why = $"only {n:N0} free bank slots left (limit {gd.Value:N0})"; break; }
+                case GuardKind.AmmoBelow when fighting:
+                    { int n = Skills.AmmoLeft(g); if (n >= 0 && n < gd.Value) why = $"only {n:N0} shots or casts left (limit {gd.Value:N0})"; break; }
+                case GuardKind.PrayerBelow when fighting:
+                    { long n = Skills.PrayerPoints(g); if (n >= 0 && n < gd.Value) why = $"only {n:N0} prayer points left (limit {gd.Value:N0})"; break; }
+                case GuardKind.GoldBelow:
+                    { long n = Skills.Gold(g); if (n >= 0 && n < gd.Value) why = $"only {n:N0} gold left (limit {gd.Value:N0})"; break; }
                 case GuardKind.ItemBelow:
                     { int n = Skills.CountItem(g, gd.ItemId); if (n >= 0 && n < gd.Value) why = $"{gd.ItemName}: {n:N0} left (limit {gd.Value:N0})"; break; }
             }
             if (why == null) continue;
             _ctx.Log.Warn($"queue: guard tripped: {why}");
+            if (gd.SkipStep && _current != null)
+            {
+                var sk = _current; try { _target?.Stop(); } catch { }
+                _current = null; _target = null;
+                if (sk.IsKeep()) Reject(sk, "safety: " + why); else { sk.State = EntryState.Skipped; sk.Note = "skipped by safety rule: " + why; sk.Resume = false; }
+                Status = "Skipped a step (safety rule): " + why;
+                _model.Touch(); Advance(); Changed?.Invoke(); return true;
+            }
             var cur = _current; Pause();
             Status = "Stopped by safety rule: " + why;
             if (cur != null) cur.Note = "safety: " + why;

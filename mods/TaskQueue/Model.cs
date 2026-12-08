@@ -101,14 +101,16 @@ public sealed class Interrupt
     public string Note { get; set; } = "";
 }
 
-public enum GuardKind { HpBelow, FoodBelow, ItemBelow }
+public enum GuardKind { HpBelow, FoodBelow, ItemBelow, BagSlotsBelow, AmmoBelow, PrayerBelow, GoldBelow }
 
-/// <summary>Safety rule: when it trips, the queue pauses and stops the running action.</summary>
+/// <summary>Safety rule: when it trips, the queue pauses (or skips the running step) and stops the running action.</summary>
 public sealed class Guard
 {
     public bool Enabled { get; set; } = true;
     [JsonConverter(typeof(JsonStringEnumConverter))] public GuardKind Kind { get; set; } = GuardKind.HpBelow;
     public int Value { get; set; } = 30;
+    /// <summary>False: pause the whole queue. True: skip only the running step and carry on with the next.</summary>
+    public bool SkipStep { get; set; }
     public string ItemId { get; set; } = "";
     public string ItemName { get; set; } = "";
     /// <summary>The trigger in plain words, to follow "Pause the queue if ".</summary>
@@ -116,8 +118,13 @@ public sealed class Guard
     {
         GuardKind.HpBelow => $"my HP drops below {Value}% (fights only)",
         GuardKind.FoodBelow => $"my selected combat food drops below {Value:N0} (fights only)",
+        GuardKind.BagSlotsBelow => $"my bank has fewer than {Value:N0} free slots",
+        GuardKind.AmmoBelow => $"my ammo or spell casts left drop below {Value:N0} (fights only)",
+        GuardKind.PrayerBelow => $"my prayer points drop below {Value:N0} (fights only)",
+        GuardKind.GoldBelow => $"my gold drops below {Value:N0}",
         _ => $"I own fewer than {Value:N0} {ItemName}",
     };
+    public string Verb() => SkipStep ? "Skip the running step" : "Pause the queue";
 }
 
 /// <summary>What to do when the queue has finished: start this target and keep it going.</summary>

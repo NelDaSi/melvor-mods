@@ -61,6 +61,7 @@ internal sealed class QueueWindow
     private Label _editRuleCap = null!, _editUnit = null!, _editHint = null!, _editWhenCap = null!, _editWhenUnit = null!, _editWhenHint = null!;
     private SpinBox _editWhenVal = null!;
     private Label _guardUnit = null!;
+    private OptionButton _guardAct = null!;
     private VBoxContainer _guardItemBox = null!;
     private OptionButton _idleSkill = null!, _idleTarget = null!; private List<SkillTarget> _idleShown = new();
     private LineEdit _gItemSearch = null!; private OptionButton _gItemPick = null!; private List<(string Id, string Name)> _gItemMatches = new();
@@ -445,7 +446,7 @@ internal sealed class QueueWindow
         var rLeftScroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         var rLeft = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; rLeft.AddThemeConstantOverride("separation", 8); rLeftScroll.AddChild(rLeft);
         rLeft.AddChild(Section("Safety rules"));
-        rLeft.AddChild(Hint("When one of these happens, the queue pauses and stops what your character is doing, so nothing goes wrong while you're away."));
+        rLeft.AddChild(Hint("When one of these happens, the queue pauses (or skips the running step) and stops what your character is doing, so nothing goes wrong while you're away."));
         _guardRows = new VBoxContainer(); _guardRows.AddThemeConstantOverride("separation", 4); rLeft.AddChild(_guardRows);
         rLeft.AddChild(Section("When the queue finishes"));
         rLeft.AddChild(Hint("After the last step is done, your character does this instead of standing still. It doesn't apply when the queue is empty."));
@@ -464,8 +465,12 @@ internal sealed class QueueWindow
 
         rPaneBox.AddChild(Section("Add a safety rule"));
         _guardForm = new VBoxContainer(); _guardForm.AddThemeConstantOverride("separation", 8);
-        _guardForm.AddChild(Cap("Pause the queue when…"));
+        _guardForm.AddChild(Cap("What should happen?"));
+        _guardAct = Drop(new OptionButton()); _guardAct.AddItem("Pause the whole queue"); _guardAct.AddItem("Skip the running step, then carry on");
+        _guardForm.AddChild(_guardAct);
+        _guardForm.AddChild(Cap("…when"));
         _guardKind = Drop(new OptionButton()); _guardKind.AddItem("my HP drops below (fights only)"); _guardKind.AddItem("my combat food drops below (fights only)"); _guardKind.AddItem("I own fewer than (an item)");
+        _guardKind.AddItem("my bank has fewer than (free slots)"); _guardKind.AddItem("my ammo or spell casts drop below (fights only)"); _guardKind.AddItem("my prayer points drop below (fights only)"); _guardKind.AddItem("my gold drops below");
         _guardKind.ItemSelected += _ => RefreshGuardForm();
         _guardValue = Spin(1, 30); _guardValue.ValueChanged += _ => RefreshGuardForm();
         _guardUnit = new Label { VerticalAlignment = VerticalAlignment.Center };
@@ -666,7 +671,7 @@ internal sealed class QueueWindow
     {
         if (_guardKind == null) return;
         _guardItemBox.Visible = _guardKind.Selected == 2;
-        _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", _ => _gItemPick.Selected >= 0 && _gItemPick.Selected < _gItemMatches.Count ? _gItemMatches[_gItemPick.Selected].Name : "(pick the item above)" };
+        _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", 3 => "free slots", 4 => "shots or casts", 5 => "prayer points", 6 => "gold", _ => _gItemPick.Selected >= 0 && _gItemPick.Selected < _gItemMatches.Count ? _gItemMatches[_gItemPick.Selected].Name : "(pick the item above)" };
     }
 
     private static bool IngredientsApply(SkillTarget? t, RuleType rule) => t?.Product != null && t.Ingredients != null && rule is RuleType.Gain or RuleType.OwnAtLeast;
@@ -929,7 +934,7 @@ internal sealed class QueueWindow
         foreach (var gd in guards.Take(3))
         {
             var g2 = gd;
-            Chip("Pause if " + g2.Describe(), () => { g2.Enabled = !g2.Enabled; _model.Touch(); }, g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on.", g2.Enabled ? new Color(0.7f, 1f, 0.7f) : new Color(0.6f, 0.6f, 0.6f));
+            Chip((g2.SkipStep ? "Skip step if " : "Pause if ") + g2.Describe(), () => { g2.Enabled = !g2.Enabled; _model.Touch(); }, g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on.", g2.Enabled ? new Color(0.7f, 1f, 0.7f) : new Color(0.6f, 0.6f, 0.6f));
         }
         if (guards.Count > 3) Chip($"+{guards.Count - 3} more", () => ShowTab(1), "See all rules");
         Chip($"Saved queues: {Saved.Names.Count()}", () => ShowTab(2), "Open the Saved tab");
@@ -1424,7 +1429,7 @@ internal sealed class QueueWindow
             item = _gItemMatches[_gItemPick.Selected];
         }
         _msg.Text = "";
-        _model.AddGuard(new Guard { Kind = kind, Value = v, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
+        _model.AddGuard(new Guard { Kind = kind, Value = v, SkipStep = _guardAct.Selected == 1, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 
     private void Rebuild()
@@ -1442,7 +1447,7 @@ internal sealed class QueueWindow
             var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = g2.Enabled, Text = g2.Enabled ? "On" : "Off", Modulate = g2.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) });
             on.Toggled += v => { g2.Enabled = v; _model.Touch(); };
             grow.AddChild(on);
-            grow.AddChild(new Label { Text = "Pause the queue if " + g2.Describe() + ".", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
+            grow.AddChild(new Label { Text = g2.Verb() + " if " + g2.Describe() + ".", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
             var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
             grow.AddChild(del); _guardRows.AddChild(Card(grow));
         }

@@ -50,9 +50,9 @@ internal sealed class Dev
             case "guard":
                 {   // guard hp|food|item value [item name]   (or: guard clear)
                     if (arg == "clear") { _model.Guards.Clear(); _model.Touch(); return "guards cleared"; }
-                    var p = arg.Split(' ', 3); var k = p[0] == "hp" ? GuardKind.HpBelow : p[0] == "food" ? GuardKind.FoodBelow : GuardKind.ItemBelow;
+                    var p = arg.Split(' ', 3); bool skip = p[0].StartsWith("skip-"); p[0] = p[0].Replace("skip-", ""); var k = p[0] switch { "hp" => GuardKind.HpBelow, "food" => GuardKind.FoodBelow, "bag" => GuardKind.BagSlotsBelow, "ammo" => GuardKind.AmmoBelow, "prayer" => GuardKind.PrayerBelow, "gold" => GuardKind.GoldBelow, _ => GuardKind.ItemBelow };
                     var it = k == GuardKind.ItemBelow ? Skills.AllItems(g!).First(i => i.Name.Equals(p[2], StringComparison.OrdinalIgnoreCase)) : default;
-                    _model.AddGuard(new Guard { Kind = k, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
+                    _model.AddGuard(new Guard { Kind = k, SkipStep = skip, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
                 }
             case "restart-sim": _runner.SimulateRestart(); return "simulated";
             case "save": _window.Saved.Save(arg); return "saved " + arg;
