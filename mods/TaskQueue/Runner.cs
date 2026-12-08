@@ -18,6 +18,8 @@ internal sealed class Runner
     private int _notRunningChecks;
     /// <summary>The queue has nothing in order left but keep-stocked groups are on: the idle action runs and the groups are watched.</summary>
     private bool _idling;
+    /// <summary>Nothing in order is left; only the keep-stocked groups are being watched.</summary>
+    public bool Idling => _idling;
     private readonly Dictionary<QueueEntry, ulong> _cooldown = new();
     private List<SkillTarget>? _allCache; private Game? _allGame; private ulong _allAt;
     private readonly Pace _pace;

@@ -731,7 +731,7 @@ internal sealed class QueueWindow
         }
         else
         {
-            _nowName.Text = running ? "Starting…" : _runner.State == RunnerState.Paused ? "Paused" : "Nothing running";
+            _nowName.Text = running ? (_runner.Idling ? "Watching your stock" : "Starting…") : _runner.State == RunnerState.Paused ? "Paused" : "Nothing running";
             _nowDetail.Text = ""; _nowBar.Value = 0;
         }
         _totalLine.Text = running ? TotalLeftLine() : _runner.Status is { Length: > 0 } and not "Idle" ? _runner.Status : $"{_model.Entries.Count} step{(_model.Entries.Count == 1 ? "" : "s")} in the queue. Press Start to run them.";
