@@ -12,7 +12,7 @@ internal sealed class PhoneWindow
     private Control? _panel;
     private OptionButton _net = null!; private Button _startStop = null!;
     private TextureRect _qr = null!; private Label _scanTitle = null!, _scanHint = null!, _url = null!, _code = null!, _phones = null!, _msg = null!;
-    private Button _newCode = null!; private CheckBox _controls = null!, _auto = null!;
+    private Button _newCode = null!;
     private List<(string Ip, string Label)> _addrs = new();
     private static readonly Color Cream = new(0.93f, 0.89f, 0.78f), Muted = new(0.66f, 0.64f, 0.58f), Gold = new(0.95f, 0.78f, 0.35f);
 
@@ -85,11 +85,7 @@ internal sealed class PhoneWindow
         right.AddChild(_scanTitle); right.AddChild(_scanHint); right.AddChild(_url); right.AddChild(_code); right.AddChild(_newCode);
         scan.AddChild(_qr); scan.AddChild(right); box.AddChild(scan);
 
-        _controls = new CheckBox { Text = "Allow phone controls (without it the phone only watches)", ButtonPressed = _s.Controls };
-        _controls.Toggled += v => { _s.Controls = v; _s.Save(); };
-        _auto = new CheckBox { Text = "Turn on by itself when the game starts (paired phones stay paired)", ButtonPressed = _s.AutoStart };
-        _auto.Toggled += v => { _s.AutoStart = v; _s.Save(); };
-        foreach (var cb in new[] { _controls, _auto }) { cb.AddThemeColorOverride("font_color", Cream); box.AddChild(cb); }
+        box.AddChild(Text("Allow phone controls, start with the game and the port are in the Mods window, on the Phone Remote page.", 12, Muted));
 
         var foot = new HBoxContainer(); _phones = Text("", 13, Muted); var signOut = gs.Button(new Button { Text = "Sign out all phones" });
         signOut.Pressed += () => { _web.SignOutAll(); Refresh(); };

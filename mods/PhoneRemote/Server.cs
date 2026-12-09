@@ -97,7 +97,7 @@ internal sealed class WebServer
                     if (method == "GET" && path == "/api/state") res = (200, "application/json", WithFlags(_state()));
                     else if (method == "POST" && path == "/api/cmd")
                     {
-                        if (!_s.Controls) res = (200, "application/json", "{\"ok\":false,\"msg\":\"Controls are off. On the PC, tick 'Allow phone controls'.\"}");
+                        if (!_s.Controls) res = (200, "application/json", "{\"ok\":false,\"msg\":\"Controls are off. On the PC, switch on 'Allow phone controls' in the Mods window.\"}");
                         else
                         {
                             var task = _command(body);

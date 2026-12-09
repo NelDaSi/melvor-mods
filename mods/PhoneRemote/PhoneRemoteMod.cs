@@ -20,7 +20,7 @@ public sealed class PhoneRemoteMod : IMod
     public void Initialize(IModContext context)
     {
         _ctx = context;
-        _s = Settings.Load(context.DataDirectory);
+        _s = Settings.Load(context.DataDirectory); _s.Declare(context.Settings);
         string page;
         using (var st = typeof(PhoneRemoteMod).Assembly.GetManifestResourceStream("page.html")!) using (var r = new StreamReader(st)) page = r.ReadToEnd();
         _web = new WebServer(_s, page, () => _state, Enqueue);
