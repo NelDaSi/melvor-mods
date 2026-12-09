@@ -26,7 +26,7 @@ internal sealed class ModHost
         _menu = new ModsMenu(_windows, () => Reload((string?)null), () => AllMods(), SetEnabled);
         _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
         _topBar = new TopBar(_windows);
-        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows);
+        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar);
     }
 
     private readonly HashSet<string> _off = new();
@@ -188,7 +188,7 @@ internal sealed class ModContext : IModContext
     public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows)
     { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
     public IGameStyle GameStyle { get; } = new GameStyleApi();
-    public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false) => _windows.Add(Manifest.Id, title, toggle, defaultKey, topBarButton);
+    public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false) => _windows.Add(Manifest.Id, title, toggle, defaultKey, topBarButton, Manifest.PinTopBar);
     public ModManifest Manifest { get; }
     public string ModDirectory { get; }
     public string DataDirectory { get; }

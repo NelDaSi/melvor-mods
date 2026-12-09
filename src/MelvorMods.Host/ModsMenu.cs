@@ -93,6 +93,12 @@ internal sealed class ModsMenu
             var off = GameStyle.Style(new Button { Text = "Off" });
             off.Pressed += () => _reg.SetKey(win, default);
             row.AddChild(open); row.AddChild(keyBtn); row.AddChild(off);
+            if (w.TopBar)
+            {
+                var pin = GameStyle.Style(new Button { Text = w.Pinned ? "Pinned" : "Pin", CustomMinimumSize = new Vector2(80, 0), TooltipText = w.Pinned ? "Has its own button in the top bar. Click to move it into the Mods dropdown." : "Click to give it its own button in the top bar." });
+                pin.Pressed += () => _reg.SetPinned(win, !win.Pinned);
+                row.AddChild(pin);
+            }
             var others = _reg.Sharing(w).Select(o => o.Title).ToList();
             if (others.Count > 0)
             {

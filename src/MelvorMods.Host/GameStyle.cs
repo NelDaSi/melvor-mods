@@ -100,11 +100,37 @@ internal static class GameStyle
         return b;
     }
 
-    /// <summary>Make a button look like the game's menu buttons.</summary>
+    /// <summary>
+    /// Give a popup list (a MenuButton's or OptionButton's menu) the game's look: the dark tooltip panel, the header buttons' hover
+    /// highlight and the game's font. Without this Godot draws its default grey menu.
+    /// </summary>
+    public static void PopupStyle(PopupMenu p)
+    {
+        Load();
+        var panel = Dup(_tip, new StyleBoxFlat { BgColor = new Color(0.10f, 0.10f, 0.10f, 0.97f), BorderColor = new Color(0.30f, 0.27f, 0.20f), BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1 });
+        foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom }) if (panel.GetContentMargin(side) < 6) panel.SetContentMargin(side, 6);
+        p.AddThemeStyleboxOverride("panel", panel);
+        var hover = Dup(_navH, new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.10f) });
+        p.AddThemeStyleboxOverride("hover", hover);
+        p.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        p.AddThemeStyleboxOverride("separator", new StyleBoxFlat { BgColor = new Color(0.30f, 0.27f, 0.20f), ContentMarginTop = 1, ContentMarginBottom = 1 });
+        var cream = new Color(0.93f, 0.89f, 0.78f);
+        p.AddThemeColorOverride("font_color", cream);
+        p.AddThemeColorOverride("font_hover_color", Colors.White);
+        p.AddThemeColorOverride("font_disabled_color", new Color(0.55f, 0.53f, 0.48f));
+        p.AddThemeFontSizeOverride("font_size", 15);
+        p.AddThemeConstantOverride("v_separation", 8);
+        p.AddThemeConstantOverride("item_start_padding", 8);
+        p.AddThemeConstantOverride("item_end_padding", 8);
+        if (ResourceLoader.Exists("res://Assets/Fonts/Default/Static/Default_Regular.ttf") && ResourceLoader.Load<Font>("res://Assets/Fonts/Default/Static/Default_Regular.ttf") is Font f) p.AddThemeFontOverride("font", f);
+    }
+
+    /// <summary>Make a button look like the game's menu buttons (and style its drop-down list when it has one).</summary>
     public static Button Style(Button b)
     {
         Load();
         Apply(b, _btnN, _btnH, _btnP);
+        if (b is MenuButton mb) PopupStyle(mb.GetPopup()); else if (b is OptionButton ob) PopupStyle(ob.GetPopup());
         b.FocusMode = Control.FocusModeEnum.None;
         b.AddThemeFontSizeOverride("font_size", 14);
         return b;

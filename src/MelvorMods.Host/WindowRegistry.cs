@@ -33,6 +33,8 @@ internal sealed class ModWindow : IModWindow
     public KeyChord Default { get; }
     public KeyChord Chord { get; set; }
     public bool TopBar { get; init; }
+    /// <summary>Has its own button in the top bar (when TopBar). Unpinned top-bar windows are only listed in the Mods dropdown.</summary>
+    public bool Pinned { get; set; }
     public string KeyLabel => Chord.ToString();
     public event Action? Changed;
     public void Toggle() => _toggle();
@@ -60,11 +62,12 @@ internal sealed class WindowRegistry
     public ModWindow? Capturing => _capturing;
     public event Action? Changed;
 
-    public ModWindow Add(string modId, string title, Action toggle, Key defaultKey, bool topBar = false)
+    public ModWindow Add(string modId, string title, Action toggle, Key defaultKey, bool topBar = false, bool pinDefault = false)
     {
         var id = $"{modId}/{title}";
-        var w = new ModWindow(id, title, new KeyChord(defaultKey), toggle) { TopBar = topBar };
+        var w = new ModWindow(id, title, new KeyChord(defaultKey), toggle) { TopBar = topBar, Pinned = pinDefault };
         if (_saved.TryGetValue(id, out var s)) w.Chord = KeyChord.Parse(s);
+        if (_saved.TryGetValue(PinKey(id), out var pin)) w.Pinned = pin == "1";
         _windows.Add(w); _down[w] = false;
         _log.Info($"window '{id}' registered, key {w.KeyLabel}");
         Changed?.Invoke();
@@ -80,11 +83,16 @@ internal sealed class WindowRegistry
 
     public bool TryGet(string id, out ModWindow w) { w = _windows.FirstOrDefault(x => x.Id == id)!; return w != null; }
 
+    private static string PinKey(string windowId) => "pin:" + windowId;   // kept in hotkeys.json next to the keys
+
+    public void SetPinned(ModWindow w, bool pinned) { w.Pinned = pinned; _saved[PinKey(w.Id)] = pinned ? "1" : "0"; Save(); Changed?.Invoke(); }
+
     public void SetKey(ModWindow w, KeyChord k) { w.Chord = k; _saved[w.Id] = k.ToString(); Save(); w.RaiseChanged(); Changed?.Invoke(); }
     public void ResetAll()
     {
         foreach (var w in _windows) { w.Chord = w.Default; w.RaiseChanged(); }
-        _saved.Clear(); Save(); Changed?.Invoke();
+        foreach (var k in _saved.Keys.Where(k => !k.StartsWith("pin:")).ToList()) _saved.Remove(k);   // keys only: pins stay
+        Save(); Changed?.Invoke();
     }
     public IEnumerable<ModWindow> Sharing(ModWindow w) =>
         w.Chord.IsNone ? Enumerable.Empty<ModWindow>() : _windows.Where(o => o != w && o.Chord == w.Chord);

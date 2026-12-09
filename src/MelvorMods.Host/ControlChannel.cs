@@ -9,6 +9,9 @@ namespace MelvorMods.Host;
 ///   toggle &lt;window-id&gt;   same as pressing that window's hotkey (e.g. "task-queue/Task Queue")
 ///   windows              list registered windows and keys
 ///   mods                 list loaded mods
+///   modsmenu             open the top bar's Mods dropdown (to look at its styling)
+///   tree <text>          dump the node holding that text (a Label or Button), its ancestors and its parent's children: for finding where to attach UI
+///   modsmenushot         save the open dropdown's image to control/modsmenu.png (use after modsmenu, in the same batch)
 /// </summary>
 internal sealed class ControlChannel
 {
@@ -16,11 +19,12 @@ internal sealed class ControlChannel
     private readonly FileLog _log;
     private readonly ModHost _host;
     private readonly WindowRegistry _windows;
+    private readonly TopBar _topBar;
     private int _frames;
 
-    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows)
+    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows, TopBar topBar)
     {
-        _dir = dir; _log = log; _host = host; _windows = windows;
+        _dir = dir; _log = log; _host = host; _windows = windows; _topBar = topBar;
         _cmd = Path.Combine(dir, "cmd.txt"); _result = Path.Combine(dir, "result.txt");
         Directory.CreateDirectory(dir);
     }
@@ -55,6 +59,38 @@ internal sealed class ControlChannel
         }
     }
 
+    private static Node? FindText(Node n, string text)
+    {
+        if ((n is Label l && l.Text == text) || (n is Button b && b.Text == text)) return n;
+        foreach (var c in n.GetChildren()) { var r = FindText(c, text); if (r != null) return r; }
+        return null;
+    }
+
+    private static string Describe(Node n)
+    {
+        string extra = n is Control c ? $" rect={c.GetGlobalRect()} vis={c.IsVisibleInTree()}" : "";
+        string txt = n is Button b ? $" text='{b.Text}'" : n is Label l ? $" text='{l.Text}'" : "";
+        return $"{n.GetType().Name}({n.Name}){txt}{extra}";
+    }
+
+    /// <summary>The first node showing <paramref name="text"/>, the chain of its ancestors up to the root, and everything inside its parent.</summary>
+    private static string DumpAround(string text)
+    {
+        var hit = FindText(((SceneTree)Engine.GetMainLoop()).Root, text);
+        if (hit == null) return $"no node with text '{text}'";
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("node: " + Describe(hit));
+        sb.AppendLine("ancestors (nearest first):");
+        for (var p = hit.GetParent(); p != null && p.GetParent() != null; p = p.GetParent()) sb.AppendLine("  " + Describe(p));
+        var parent = hit.GetParent();
+        if (parent != null)
+        {
+            sb.AppendLine("children of parent:");
+            foreach (var ch in parent.GetChildren()) { sb.AppendLine("  " + Describe(ch)); foreach (var g in ch.GetChildren().Take(6)) sb.AppendLine("      " + Describe(g)); }
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     private string Run(string line)
     {
         var parts = line.Split(' ', 2, StringSplitOptions.TrimEntries);
@@ -63,6 +99,9 @@ internal sealed class ControlChannel
         {
             case "reload": return _host.Reload(string.IsNullOrEmpty(arg) ? null : arg);
             case "mods": return string.Join(", ", _host.LoadedIds);
+            case "modsmenu": return _topBar.OpenModsMenu();
+            case "tree": return arg == null ? "usage: tree <text>" : DumpAround(arg);
+            case "modsmenushot": return _topBar.SaveModsMenuImage(Path.Combine(_dir, "modsmenu.png"));
             case "windows": return string.Join("; ", _windows.Windows.Select(w => $"{w.Id} [{w.KeyLabel}]"));
             case "toggle":
                 if (arg == null || !_windows.TryGet(arg, out var w)) return $"no such window '{arg}'";

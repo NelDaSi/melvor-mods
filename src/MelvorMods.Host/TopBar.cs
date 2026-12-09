@@ -10,33 +10,11 @@ internal sealed class TopBar
 {
     private readonly WindowRegistry _reg;
     private readonly Dictionary<ModWindow, Button> _inBar = new();
+    private MenuButton? _modsDrop;
     private Node? _nav;
-    private CanvasLayer? _floatLayer;
-    private HBoxContainer? _floatRow;
     private int _frames;
     private bool _dirty = true;
     private bool _hadGame;
-    private Button? _menuBtn;
-
-    /// <summary>"Mods" entry in the game's Menu (hamburger) popup, right after Settings.</summary>
-    private void SyncMenu()
-    {
-        if (_menuBtn != null && GodotObject.IsInstanceValid(_menuBtn) && _menuBtn.IsInsideTree()) return;
-        var root = ((SceneTree)Engine.GetMainLoop()).Root;
-        // the pause menu's button column; other buttons elsewhere in the game share the name "SettingsButton"
-        var skip = root.FindChild("SkipOnboardingButton", true, false) as Button;
-        var anchor = skip?.GetParent()?.GetNodeOrNull<Button>("SettingsButton") ?? skip;
-        var box = anchor?.GetParent();
-        if (anchor == null || box == null || !_reg.TryGet("host/Mods", out var w)) return;
-        var b = new Button { Text = "Mods", CustomMinimumSize = anchor.CustomMinimumSize, SizeFlagsHorizontal = anchor.SizeFlagsHorizontal, FocusMode = anchor.FocusMode };
-        foreach (var st in new[] { "normal", "hover", "pressed", "focus", "disabled" }) { var sb = anchor.GetThemeStylebox(st); if (sb != null) b.AddThemeStyleboxOverride(st, sb); }
-        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" }) b.AddThemeColorOverride(c, anchor.GetThemeColor(c));
-        b.AddThemeFontSizeOverride("font_size", anchor.GetThemeFontSize("font_size"));
-        var f = anchor.GetThemeFont("font"); if (f != null) b.AddThemeFontOverride("font", f);
-        b.Pressed += () => w.Toggle();
-        box.AddChild(b); box.MoveChild(b, anchor.GetIndex() + 1);
-        _menuBtn = b;
-    }
 
     public TopBar(WindowRegistry reg) { _reg = reg; reg.Changed += () => _dirty = true; }
 
@@ -46,11 +24,9 @@ internal sealed class TopBar
         bool game = GameLocator.Current != null;
         var nav = game ? FindNav() : null;
         if (nav != _nav || game != _hadGame) { _inBar.Clear(); _nav = nav; _hadGame = game; _dirty = true; }
-        if (!game && _menuBtn != null) { _menuBtn = null; _dirty = true; }
-        UpdateFloating(game);
+        UpdateSelectScreen(game);
         if (game && nav == null) return; // game is open but the header is not built yet
-        if (game) SyncMenu();
-        if (!_dirty && (nav == null || _inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()))) return;
+        if (!_dirty && (nav == null || (_inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()) && (_modsDrop == null || (GodotObject.IsInstanceValid(_modsDrop) && _modsDrop.IsInsideTree()))))) return;
         _dirty = false;
         SyncBar(nav);
     }
@@ -62,30 +38,69 @@ internal sealed class TopBar
         return view?.FindChild("NavigationContainer", true, false);
     }
 
-    private static Button Make(ModWindow w, float height)
-    {
-        var b = new Button { Text = w.Title, CustomMinimumSize = new Vector2(0, height), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})") };
-        GameStyle.Style(b);
-        var win = w;
-        b.Pressed += () => win.Toggle();
-        return b;
-    }
-
     /// <summary>Header button in the game's navigation style: icon over a small label, no frame until hovered.</summary>
     private static Button MakeNav(ModWindow w)
     {
         var b = new Button { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})"), Flat = false };
+        FillNav(b, w.Title);
+        var win = w; b.Pressed += () => { HideTip(); win.Toggle(); };
+        b.MouseEntered += () => ShowTip(b, w.Title + (w.Chord.IsNone ? "" : $"\nHotkey: {w.KeyLabel}"));
+        b.MouseExited += HideTip;
+        return b;
+    }
+
+    /// <summary>The icon-over-label look of the game's header buttons.</summary>
+    private static void FillNav(Button b, string title)
+    {
         GameStyle.NavButton(b);
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         col.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         col.AddThemeConstantOverride("separation", 2);
         var icon = new TextureRect { CustomMinimumSize = new Vector2(24, 24), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter };
         if (ResourceLoader.Exists("res://Assets/Icons/Milestones.png")) icon.Texture = GD.Load<Texture2D>("res://Assets/Icons/Milestones.png");
-        var label = new Label { Text = w.Title, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var label = new Label { Text = title, HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         label.AddThemeFontSizeOverride("font_size", 14);
         col.AddChild(icon); col.AddChild(label); b.AddChild(col);
-        var win = w; b.Pressed += () => { HideTip(); win.Toggle(); };
-        b.MouseEntered += () => ShowTip(b, win);
+    }
+
+    /// <summary>One "Mods" button for the header: opens a list of every mod window, so the bar does not grow with each mod.</summary>
+    /// <summary>Dev control channel: open the Mods dropdown as if it had been clicked.</summary>
+    public string OpenModsMenu()
+    {
+        if (_modsDrop == null || !GodotObject.IsInstanceValid(_modsDrop) || !_modsDrop.IsInsideTree()) return "no Mods button in the top bar";
+        _modsDrop.ShowPopup(); return "opened";
+    }
+
+    /// <summary>Dev control channel: save the open Mods dropdown's own image (popups are separate windows, so a game screenshot does not include them).</summary>
+    public string SaveModsMenuImage(string path)
+    {
+        if (_modsDrop == null || !GodotObject.IsInstanceValid(_modsDrop)) return "no Mods button";
+        var pop = _modsDrop.GetPopup();
+        if (!pop.Visible) return "the Mods dropdown is not open";
+        var err = pop.GetTexture().GetImage().SavePng(path);
+        return err == Error.Ok ? "saved " + path : "failed: " + err;
+    }
+
+    private MenuButton MakeModsDropdown()
+    {
+        var b = new MenuButton { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, Flat = false };
+        FillNav(b, "Mods");
+        var pop = b.GetPopup();
+        GameStyle.PopupStyle(pop);
+        pop.AboutToPopup += () =>
+        {
+            HideTip(); pop.Clear(); int i = 0;
+            foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods")) pop.AddItem(w.Title + (w.Chord.IsNone ? "" : $"    {w.KeyLabel}"), i++);
+            if (i == 0) pop.AddItem("No mod windows", 0);
+            if (_reg.TryGet("host/Mods", out _)) { pop.AddSeparator(); pop.AddItem("Mod settings…", 1000); }
+        };
+        pop.IdPressed += id =>
+        {
+            if (id == 1000) { if (_reg.TryGet("host/Mods", out var m)) m.Toggle(); return; }
+            var list = _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods").ToList();
+            if (id >= 0 && id < list.Count) list[(int)id].Toggle();
+        };
+        b.MouseEntered += () => ShowTip(b, "Mods\nOpen a mod window");
         b.MouseExited += HideTip;
         return b;
     }
@@ -95,7 +110,7 @@ internal sealed class TopBar
     private static void HideTip() { if (_tipLayer != null && GodotObject.IsInstanceValid(_tipLayer)) _tipLayer.Visible = false; }
 
     /// <summary>Tooltip in the game's tooltip style, below the button like the game's own nav tooltips.</summary>
-    private static void ShowTip(Control anchor, ModWindow w)
+    private static void ShowTip(Control anchor, string text)
     {
         if (_tipLayer != null && GodotObject.IsInstanceValid(_tipLayer)) { _tipLayer.GetParent()?.RemoveChild(_tipLayer); _tipLayer.QueueFree(); }
         _tipLayer = new CanvasLayer { Layer = 95, Name = "MelvorModsTooltip" };
@@ -103,9 +118,10 @@ internal sealed class TopBar
         p.AddThemeStyleboxOverride("panel", GameStyle.Tooltip());
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         col.AddThemeConstantOverride("separation", 4);
-        var t = new Label { Text = w.Title, MouseFilter = Control.MouseFilterEnum.Ignore }; t.AddThemeFontSizeOverride("font_size", 18);
+        var lines = text.Split('\n', 2);
+        var t = new Label { Text = lines[0], MouseFilter = Control.MouseFilterEnum.Ignore }; t.AddThemeFontSizeOverride("font_size", 18);
         col.AddChild(t);
-        var d = new Label { Text = "Queue skilling and combat tasks and run them in order." + (w.Chord.IsNone ? "" : $"\nHotkey: {w.KeyLabel}"), MouseFilter = Control.MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(260, 0) };
+        var d = new Label { Text = lines.Length > 1 ? lines[1] : "", MouseFilter = Control.MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(260, 0) };
         d.AddThemeFontSizeOverride("font_size", 14); d.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));
         col.AddChild(d); p.AddChild(col); _tipLayer.AddChild(p);
         ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_tipLayer);
@@ -118,8 +134,13 @@ internal sealed class TopBar
     {
         foreach (var b in _inBar.Values) if (GodotObject.IsInstanceValid(b)) { b.GetParent()?.RemoveChild(b); b.QueueFree(); }
         _inBar.Clear();
+        if (_modsDrop != null && GodotObject.IsInstanceValid(_modsDrop)) { _modsDrop.GetParent()?.RemoveChild(_modsDrop); _modsDrop.QueueFree(); }
+        _modsDrop = null;
         if (nav == null) return;
-        foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods"))
+        var windows = _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods").ToList();
+        if (windows.Count == 0) return;
+        _modsDrop = MakeModsDropdown(); nav.AddChild(_modsDrop);          // every mod window is listed here
+        foreach (var w in windows.Where(x => x.Pinned))                  // pinned ones also get their own button
         { var b = MakeNav(w); nav.AddChild(b); _inBar[w] = b; }
     }
 
@@ -135,35 +156,36 @@ internal sealed class TopBar
 
     private static bool Alive(Control? c) => c != null && GodotObject.IsInstanceValid(c) && c.IsInsideTree();
 
-    /// <summary>Floating Mods button: only on the character-selection page, just left of the Logout button.</summary>
-    private void UpdateFloating(bool game)
+    private Button? _selBtn;
+
+    /// <summary>
+    /// Character-selection page (no character open yet): a Mods button inside the page's own top-right row, just before Logout, in the
+    /// same frameless style as the volume, settings and menu buttons next to it. Removed again once a character is open.
+    /// </summary>
+    private void UpdateSelectScreen(bool game)
     {
-        if (_floatLayer == null || !GodotObject.IsInstanceValid(_floatLayer))
-        {
-            _floatLayer = new CanvasLayer { Layer = 90, Name = "MelvorModsTopBar" };
-            _floatRow = new HBoxContainer { Visible = false };
-            _floatLayer.AddChild(_floatRow);
-            ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_floatLayer);
-            _dirty = true;
-        }
-        if (_dirty)
-        {
-            foreach (var c in _floatRow!.GetChildren()) { _floatRow.RemoveChild(c); c.QueueFree(); }
-            if (_reg.TryGet("host/Mods", out var w)) _floatRow.AddChild(Make(w, 36));
-        }
-        bool show = false;
-        if (!game)
-        {
-            var root = ((SceneTree)Engine.GetMainLoop()).Root;
-            if (!Alive(_selLabel)) _selLabel = FindText<Label>(root, "Character Selection");
-            if (!Alive(_logout)) _logout = FindText<Button>(root, "Logout");
-            show = Alive(_selLabel) && _selLabel!.IsVisibleInTree() && Alive(_logout) && _logout!.IsVisibleInTree();
-            if (show)
-            {
-                var r = _logout!.GetGlobalRect(); var size = _floatRow!.GetCombinedMinimumSize();
-                _floatRow.Position = new Vector2(r.Position.X - size.X - 10, r.Position.Y + (r.Size.Y - size.Y) / 2);
-            }
-        }
-        _floatRow!.Visible = show;
+        if (game) { DropSelectButton(); return; }
+        var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        if (!Alive(_selLabel)) _selLabel = FindText<Label>(root, "Character Selection");
+        if (!Alive(_logout)) _logout = FindText<Button>(root, "Logout");
+        bool onSelect = Alive(_selLabel) && _selLabel!.IsVisibleInTree() && Alive(_logout) && _logout!.IsVisibleInTree();
+        if (!onSelect) { DropSelectButton(); return; }
+        var row = _logout!.GetParent();
+        if (row == null) return;
+        if (_selBtn != null && GodotObject.IsInstanceValid(_selBtn) && _selBtn.GetParent() == row) return;
+        DropSelectButton();
+        var b = new Button { Text = "Mods", CustomMinimumSize = new Vector2(60, 40), FocusMode = Control.FocusModeEnum.None, TooltipText = "Mod windows and settings" };
+        GameStyle.NavButton(b);
+        b.AddThemeFontSizeOverride("font_size", 18);
+        if (_logout.GetThemeFont("font") is Font f) b.AddThemeFontOverride("font", f);
+        b.Pressed += () => { if (_reg.TryGet("host/Mods", out var w)) w.Toggle(); };
+        row.AddChild(b); row.MoveChild(b, _logout.GetIndex());
+        _selBtn = b;
+    }
+
+    private void DropSelectButton()
+    {
+        if (_selBtn != null && GodotObject.IsInstanceValid(_selBtn)) { _selBtn.GetParent()?.RemoveChild(_selBtn); _selBtn.QueueFree(); }
+        _selBtn = null;
     }
 }

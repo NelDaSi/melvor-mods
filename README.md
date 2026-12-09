@@ -14,6 +14,7 @@ loads mods from a separate folder.
 | **Mod loader** (`native/`, `src/`) | Injects into the running game, finds mods, loads each in its own collectible load context so it can be **reloaded while the game runs**, and gives mods a game-styled window API, hotkeys, a top-bar button and a per-frame hook. |
 | **Task Queue** (`mods/TaskQueue`) | Queue up what your character should do, step by step, and let it run on its own. See below and `docs/task-queue.md`. |
 | **Phone Remote** (`mods/PhoneRemote`) | A small web server inside the game plus a phone page: watch and control the game from your phone's browser. See below. |
+| **Auto Farm** (`mods/AutoFarm`) | Harvests, waters, composts and replants your farming plots, with a seed rule per plot (highest sell value, least in bank, ...). F8. See `docs/auto-farm.md`. |
 | `scripts/` | `launch.sh`, `deploy.sh`, `ctl.sh`, `tq.sh` (launch, build and install, talk to the running game, drive the queue from a terminal). |
 | `tools/` | `LoaderSmoke` (loader smoke test) and `Patcher` (an unused dead end, kept for reference). |
 | `docs/` | `injection.md`, `dev-workflow.md`, `task-queue.md`, `game-api-notes.md`. |
@@ -40,7 +41,7 @@ carries on after a restart. Highlights:
 - **Plan an item:** pick an item and it adds the steps needed to make it.
 - **Also:** keep-stocked groups, safety rules, saved queues and share codes, per-monster loadouts, drag to reorder, copy and paste, undo, "run from here".
 
-Open it with **F7** (rebindable) or the **Task Queue** button in the top bar. Everything is described in `docs/task-queue.md`.
+Open it with **F7** (rebindable) or the **Task Queue** button in the top bar (or Mods > Task Queue). Everything is described in `docs/task-queue.md`.
 
 ## Phone Remote
 
@@ -69,8 +70,9 @@ The Steam Play button starts the game **without** mods. Quit the game normally (
 
 ## In the game
 
-- **F1** opens the **Mods** window: every installed mod with an **On/Off** switch (remembered in `disabled.json`), then every mod window with its hotkey (click the key to rebind, "Off" to unbind), "Reset all keys" and "Reload mods".
-- **F7** opens the Task Queue. On a Mac keyboard F-keys may need `fn`.
+- The **Mods** button in the game's top bar lists every mod window (click one to open it) and has "Mod settings…". A window can also be **pinned** (a **Pin** button in the Mods window) to give it its own top-bar button next to Mods; a mod can pin its windows by default with `"pinTopBar": true` in `mod.json` (the Task Queue does). On the character-selection page a floating **Mods** button sits next to Logout.
+- **F1** (or "Mod settings…") opens the **Mods** window: every installed mod with an **On/Off** switch (remembered in `disabled.json`), then every mod window with its hotkey (click the key to rebind, "Off" to unbind) and its **Pin** switch, "Reset all keys" and "Reload mods".
+- **F7** opens the Task Queue, **F8** Auto Farm. On a Mac keyboard F-keys may need `fn`.
 
 ## Building
 
