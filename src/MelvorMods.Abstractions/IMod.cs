@@ -66,4 +66,7 @@ public interface IGameStyle
     bool IsModalOpen(Godot.Control content);
     /// <summary>Gives the button (or OptionButton) the game's menu-button look and returns it.</summary>
     T Button<T>(T button) where T : Godot.Button;
+
+    /// <summary>Gives the control the game's own tooltip (instead of Godot's plain one). Tooltips inside mod windows are converted automatically; use this for controls outside them.</summary>
+    void Tooltip(Godot.Control control, string text);
 }

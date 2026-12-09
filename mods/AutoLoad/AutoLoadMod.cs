@@ -77,7 +77,8 @@ public sealed class AutoLoadMod : IMod
             if (GodotObject.IsInstanceValid(have) && have.GetParent() == right) { Paint(have, _autoId == id.ToString()); return; }
             if (GodotObject.IsInstanceValid(have)) { have.GetParent()?.RemoveChild(have); have.QueueFree(); }
         }
-        var box = _ctx.GameStyle.Button(new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(100, 34), TooltipText = "Open this character automatically when the game starts (hold Shift to skip)" });
+        var box = _ctx.GameStyle.Button(new Button { ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(100, 34) });
+        _ctx.GameStyle.Tooltip(box, "Open this character automatically when the game starts (hold Shift to skip)");
         box.AddThemeFontSizeOverride("font_size", 15);
         Paint(box, _autoId == id.ToString());
         box.Toggled += on =>

@@ -12,6 +12,7 @@ internal static class GameModal
 {
     private sealed class Entry { public Control Content = null!; public Control Container = null!; public Node? Menu; public bool WasOpen; public Action? Closed; public CanvasLayer? Layer; }
     private static Entry? _cur;
+    private static int _sweep;
 
     public static bool IsOpen(Control content) => _cur?.Content == content;
 
@@ -100,6 +101,7 @@ internal static class GameModal
     {
         var e = _cur;
         if (e == null) return;
+        if (++_sweep % 12 == 0 && GodotObject.IsInstanceValid(e.Content)) GameStyle.SweepTooltips(e.Content);
         if (e.Menu is Control m && (!GodotObject.IsInstanceValid(m) || !m.IsVisibleInTree())) Finish(e, restoreMenu: false);
         else if (e.Menu == null && !GodotObject.IsInstanceValid(e.Layer)) Finish(e, restoreMenu: false);
     }

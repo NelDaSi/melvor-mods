@@ -145,6 +145,7 @@ internal static class GameStyle
     /// </summary>
     public static bool AttachGameTooltip(Control host, string title, string text)
     {
+        if (host.HasMeta("mm_tip") && host.GetMeta("mm_tip").AsGodotObject() is Node old && GodotObject.IsInstanceValid(old)) { host.RemoveChild(old); old.QueueFree(); }
         try
         {
             if (!ResourceLoader.Exists("res://Tooltips/text_tooltip.tscn")) return false;
@@ -153,12 +154,16 @@ internal static class GameStyle
             var t = tip.GetType();
             foreach (var (name, val) in new[] { ("DefaultTitle", title), ("DefaultText", text), ("Title", title), ("Text", text) })
                 if (t.GetProperty(name) is { PropertyType: var pt } pi && pt == typeof(string) && pi.CanWrite) pi.SetValue(tip, val);
-            host.AddChild(tip);
+            host.AddChild(tip); host.SetMeta("mm_tip", tip);
             // the game's own buttons show it by making it visible while the mouse is over them
             if (tip is CanvasItem ci)
             {
-                host.MouseEntered += () => { if (GodotObject.IsInstanceValid(ci)) ci.Visible = true; };
-                host.MouseExited += () => { if (GodotObject.IsInstanceValid(ci)) ci.Visible = false; };
+                if (!host.HasMeta("mm_tip_wired"))
+                {
+                    host.SetMeta("mm_tip_wired", true);
+                    host.MouseEntered += () => { if (host.HasMeta("mm_tip") && host.GetMeta("mm_tip").AsGodotObject() is CanvasItem c && GodotObject.IsInstanceValid(c)) c.Visible = true; };
+                    host.MouseExited += () => { if (host.HasMeta("mm_tip") && host.GetMeta("mm_tip").AsGodotObject() is CanvasItem c && GodotObject.IsInstanceValid(c)) c.Visible = false; };
+                }
             }
             // the scene may only read the text on _Ready: also push it through the game's own setters
             if (t.GetMethod("SetTitle", new[] { typeof(string) }) is { } st) st.Invoke(tip, new object[] { title });
@@ -166,6 +171,17 @@ internal static class GameStyle
             return true;
         }
         catch { return false; }
+    }
+
+    /// <summary>Swap every plain tooltip (TooltipText) under <paramref name="root"/> for the game's tooltip. Cheap enough to run every few frames; texts that change later are picked up.</summary>
+    public static void SweepTooltips(Node root)
+    {
+        if (root is Control c && c.TooltipText != "" && c.MouseFilter != Control.MouseFilterEnum.Ignore)
+        {
+            var text = c.TooltipText;
+            if (AttachGameTooltip(c, "", text)) c.TooltipText = "";
+        }
+        foreach (var ch in root.GetChildren()) { if (ch.Name == "Tooltip" && ch.SceneFilePath != "") continue; SweepTooltips(ch); }
     }
 
     public static StyleBox Tooltip()
@@ -269,4 +285,5 @@ internal sealed class GameStyleApi : IGameStyle
     public void CloseModal(Control content) => GameModal.Close(content);
     public bool IsModalOpen(Control content) => GameModal.IsOpen(content);
     public T Button<T>(T button) where T : Button { GameStyle.Style(button); return button; }
+    public void Tooltip(Control control, string text) { if (!GameStyle.AttachGameTooltip(control, "", text)) control.TooltipText = text; }
 }
