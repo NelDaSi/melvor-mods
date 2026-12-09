@@ -41,8 +41,10 @@ internal sealed partial class QueueWindow
         var nowBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; nowBox.AddThemeConstantOverride("separation", 5);
         var nowTop = new HBoxContainer(); nowTop.AddThemeConstantOverride("separation", 10);
         var nowTag = new Label { Text = "NOW" }; nowTag.AddThemeFontSizeOverride("font_size", 11); nowTag.AddThemeColorOverride("font_color", Muted);
-        _nowName = new Label { Text = "Nothing running", ClipText = true, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
+        _nowName = new Label { Text = "Nothing running", TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
         if (bold17 != null) _nowName.AddThemeFontOverride("font", bold17); _nowName.AddThemeFontSizeOverride("font_size", 17);
+        _nowName.MouseFilter = Control.MouseFilterEnum.Stop; _nowName.MouseDefaultCursorShape = Control.CursorShape.PointingHand; _nowName.TooltipText = "Click to show the running step in the list";
+        _nowName.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) ScrollToRunning(); };
         _nowDetail = new Label { HorizontalAlignment = HorizontalAlignment.Right }; _nowDetail.AddThemeColorOverride("font_color", Muted);
         nowTop.AddChild(nowTag); nowTop.AddChild(_nowName); nowTop.AddChild(_nowDetail);
         _nowBar = Bar(10);
@@ -70,15 +72,17 @@ internal sealed partial class QueueWindow
             else { OpenSection(SecSaved); if (id == 1) _saveName.GrabFocus(); }
         };
         var rightRow = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; rightRow.AddThemeConstantOverride("separation", 6);
-        rightRow.AddChild(_compactBtn); rightRow.AddChild(_queuesMenu); rightRow.AddChild(more);
+        _safetyChip = gs.Button(new Button { CustomMinimumSize = new Vector2(0, 40), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter });
+        _safetyChip.Pressed += () => OpenSection(SecSafety);
+        rightRow.AddChild(_safetyChip); rightRow.AddChild(_compactBtn); rightRow.AddChild(_queuesMenu); rightRow.AddChild(more);
         strip.AddChild(rightRow);
         _stripCard = Card(strip); _stripCard.AddThemeStyleboxOverride("panel", StripStyle()); box.AddChild(_stripCard);
 
         // ---- the steps (left) and the side pane (right)
         var split = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 380) }; split.AddThemeConstantOverride("separation", 12);
-        var left = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; left.AddThemeConstantOverride("separation", 6);
+        var left = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.55f }; left.AddThemeConstantOverride("separation", 6);
         var sel = new HBoxContainer(); sel.AddThemeConstantOverride("separation", 4);
-        _selLabel = new Label { Text = "Steps", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(70, 0), ClipText = true, VerticalAlignment = VerticalAlignment.Center };
+        _selLabel = new Label { Text = "Steps", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(70, 0), TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var boldSel = GameFont("Bold"); if (boldSel != null) _selLabel.AddThemeFontOverride("font", boldSel); _selLabel.AddThemeFontSizeOverride("font_size", 15);
         sel.AddChild(_selLabel);
         _selBtns.Clear();
@@ -101,7 +105,7 @@ internal sealed partial class QueueWindow
         _scroll = scroll; scroll.AddChild(_rows); left.AddChild(scroll);
         split.AddChild(left);
 
-        var pane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var pane = new PanelContainer { CustomMinimumSize = new Vector2(PaneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };   // grows with the window, a bit slower than the list
         var paneStyle = StripStyle(); paneStyle.ContentMarginLeft = 12; paneStyle.ContentMarginRight = 8; paneStyle.ContentMarginTop = 8; paneStyle.ContentMarginBottom = 8;
         pane.AddThemeStyleboxOverride("panel", paneStyle);
         // every section header always shows; only the open section's body scrolls (when the window is small)
@@ -111,7 +115,13 @@ internal sealed partial class QueueWindow
 
         Label Hint(string text = "") { var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; l.AddThemeColorOverride("font_color", Muted); l.AddThemeFontSizeOverride("font_size", 12); return l; }
         Label Cap(string text) { var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; l.AddThemeColorOverride("font_color", Muted); l.AddThemeFontSizeOverride("font_size", 12); return l; }
-        OptionButton Drop(OptionButton o) { o.ClipText = true; o.FitToLongestItem = false; o.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; o.CustomMinimumSize = new Vector2(60, 0); return gs.Button(o); }
+        // a drop-down that clips long text shows the full choice as its tooltip
+        OptionButton Drop(OptionButton o)
+        {
+            o.ClipText = true; o.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; o.FitToLongestItem = false; o.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; o.CustomMinimumSize = new Vector2(60, 0);
+            o.MouseEntered += () => o.TooltipText = o.Selected >= 0 && o.Selected < o.ItemCount ? o.GetItemText(o.Selected) : "";
+            return gs.Button(o);
+        }
         SpinBox Spin(double min, double val, float w = 88) => new SpinBox { MinValue = min, MaxValue = 100000000, Value = val, Step = 1, CustomMinimumSize = new Vector2(w, 0) };
         // one form line: a short caption in a fixed column, then the fields side by side
         HBoxContainer Line(string cap, params Control[] items)
@@ -122,7 +132,7 @@ internal sealed partial class QueueWindow
         }
         // text under a line, lined up with the fields rather than the caption
         Control Under(Control c) { var m = new MarginContainer(); m.AddThemeConstantOverride("margin_left", (int)CapW + 6); m.AddChild(c); return m; }
-        Label Unit() { var l = new Label { VerticalAlignment = VerticalAlignment.Center, ClipText = true, CustomMinimumSize = new Vector2(44, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 0.55f, MouseFilter = Control.MouseFilterEnum.Pass }; return l; }
+        Label Unit() { var l = new Label { VerticalAlignment = VerticalAlignment.Center, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(44, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 0.55f, MouseFilter = Control.MouseFilterEnum.Pass }; return l; }
 
         // ======== section: add a step / edit the selected step
         var addBody = new VBoxContainer(); addBody.AddThemeConstantOverride("separation", 6);
@@ -148,6 +158,7 @@ internal sealed partial class QueueWindow
         _stepForm = new VBoxContainer(); _stepForm.AddThemeConstantOverride("separation", 6);
         _rule = Drop(new OptionButton()); _rule.ItemSelected += _ => RefreshForm();
         _value = Spin(0, 100); _value.ValueChanged += _ => RefreshForm();
+        _value.GetLineEdit().TextSubmitted += _ => { _value.Apply(); AddEntry(); };   // Enter in the amount adds the step
         _valueUnit = Unit();
         _stepForm.AddChild(Line("Until", _rule, _value, _valueUnit));
         _ruleHint = Hint(); _stepForm.AddChild(Under(_ruleHint));
@@ -155,6 +166,7 @@ internal sealed partial class QueueWindow
         _when = Drop(new OptionButton()); foreach (var w in Whens) _when.AddItem(w.Label);
         _when.ItemSelected += _ => RefreshForm();
         _whenValue = Spin(1, 100); _whenValue.ValueChanged += _ => RefreshForm();
+        _whenValue.GetLineEdit().TextSubmitted += _ => { _whenValue.Apply(); AddEntry(); };
         _whenUnit = Unit();
         _stepForm.AddChild(Line("Only if", _when, _whenValue, _whenUnit));
         _whenHint = Hint(); _stepForm.AddChild(Under(_whenHint));
@@ -199,7 +211,7 @@ internal sealed partial class QueueWindow
         var editHead = new HBoxContainer(); editHead.AddThemeConstantOverride("separation", 6);
         _editName = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
         var boldEdit = GameFont("Bold"); if (boldEdit != null) _editName.AddThemeFontOverride("font", boldEdit); _editName.AddThemeFontSizeOverride("font_size", 16);
-        var newStep = gs.Button(new Button { Text = "+ New step", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Back to the form for adding a step" }); newStep.Pressed += () => { _addGroup = null; _selected.Clear(); Rebuild(); };
+        var newStep = gs.Button(new Button { Text = "+ New step", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Back to the form for adding a step (Esc)" }); newStep.Pressed += () => { _addGroup = null; _selected.Clear(); Rebuild(); };
         editHead.AddChild(_editName); editHead.AddChild(newStep);
         _editBox.AddChild(editHead);
         _editGoal = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0), Visible = false }; _editBox.AddChild(_editGoal);
@@ -307,7 +319,7 @@ internal sealed partial class QueueWindow
         box.AddChild(bottom);
         ApplySize(holder, _size);
         _formReady = true; RefreshForm();
-        OpenSection(SecAdd);
+        OpenSection(_startSec is >= 0 and <= SecSaved ? _startSec : SecAdd);
         ApplyCompactChrome();
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
     }
@@ -319,7 +331,7 @@ internal sealed partial class QueueWindow
         var wrap = new VBoxContainer(); wrap.AddThemeConstantOverride("separation", 6);
         var head = gs.Button(new Button { Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 34), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, ClipText = true });
         var bold = GameFont("Bold"); if (bold != null) head.AddThemeFontOverride("font", bold); head.AddThemeFontSizeOverride("font_size", 14);
-        var sum = new Label { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true };
+        var sum = new Label { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis };
         sum.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); sum.OffsetRight = -12; sum.OffsetLeft = 170;
         sum.AddThemeColorOverride("font_color", Muted); sum.AddThemeFontSizeOverride("font_size", 12);
         head.AddChild(sum);

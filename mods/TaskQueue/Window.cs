@@ -48,10 +48,10 @@ internal sealed partial class QueueWindow
     public Label? SampleLabel => _selLabel;
     private int _frames;
     // editor pane
-    private const float PaneW = 440, CapW = 58;
+    private const float PaneW = 390, CapW = 58;
     private const int SecAdd = 0, SecSafety = 1, SecIdle = 2, SecSaved = 3;
     private readonly List<(Button Head, Label Sum, Control Body, string Title)> _secs = new();
-    private int _openSec = -1;
+    private int _openSec = -1, _startSec;
     private ScrollContainer _paneScroll = null!;
     private PanelContainer _stripCard = null!;
     private readonly List<Button> _selBtns = new();
@@ -80,14 +80,16 @@ internal sealed partial class QueueWindow
 
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
-        (RuleType.Gain, "Gain more (from now on)"), (RuleType.OwnAtLeast, "Reach a total of"),
-        (RuleType.ItemAtLeast, "Reach a total of (another item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach skill level"), (RuleType.KnowledgeGain, "Gain more knowledge"), (RuleType.Knowledge, "Reach constellation knowledge"), (RuleType.Nodes, "Reach minor nodes available"), (RuleType.Minutes, "Run for"), (RuleType.Forever, "Keep going (until I stop it)"),
+        // short: they sit in a narrow drop-down after "Until"; the hint line under it spells the rule out
+        (RuleType.Gain, "Gain more"), (RuleType.OwnAtLeast, "Own a total of"),
+        (RuleType.ItemAtLeast, "Own (other item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach level"), (RuleType.KnowledgeGain, "Gain knowledge"), (RuleType.Knowledge, "Reach knowledge"), (RuleType.Nodes, "Reach minor nodes"), (RuleType.Minutes, "Run for"), (RuleType.Forever, "Keep going"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
     {
-        (WhenType.Always, "Always run it"), (WhenType.ProductBelow, "Only if I own fewer than"), (WhenType.ProductAtLeast, "Only if I own at least"),
-        (WhenType.ItemBelow, "Only if I own fewer than (another item)"), (WhenType.ItemAtLeast, "Only if I own at least (another item)"), (WhenType.LevelBelow, "Only if my skill level is below"), (WhenType.LevelAtLeast, "Only if my skill level is at least"),
+        // read after "Only if"
+        (WhenType.Always, "Always"), (WhenType.ProductBelow, "I own fewer than"), (WhenType.ProductAtLeast, "I own at least"),
+        (WhenType.ItemBelow, "Fewer than (other item)"), (WhenType.ItemAtLeast, "At least (other item)"), (WhenType.LevelBelow, "My level is below"), (WhenType.LevelAtLeast, "My level is at least"),
     };
 
     public QueueWindow(IModContext ctx, QueueModel model, Runner runner, SavedQueues saved)
@@ -112,12 +114,14 @@ internal sealed partial class QueueWindow
     {
         Ensure();
         if (Visible) _ctx.GameStyle.CloseModal(_panel!);
-        else { LoadTargets(); Rebuild(); _ctx.GameStyle.OpenModal(_panel!); }
+        else { LoadTargets(); Rebuild(); _ctx.GameStyle.OpenModal(_panel!); ScrollToRunning(); }
     }
 
     private void OnFrame()
     {
-        if (!Visible || ++_frames % 10 != 0) return;
+        if (!Visible) return;
+        HandleKeys(); PollScroll();
+        if (++_frames % 10 != 0) return;
         if (_dirty) Rebuild();
         UpdateHeader(); UpdateToast();
         if (_targets.Count == 0 && _ctx.CurrentGame != null) LoadTargets();
@@ -160,10 +164,10 @@ internal sealed partial class QueueWindow
 
     private void LoadSize()
     {
-        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: >= 2 }) _size = new(a[0], a[1]); _compact = a is { Length: >= 3 } && a[2] > 0; } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
+        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: >= 2 }) _size = new(a[0], a[1]); _compact = a is { Length: >= 3 } && a[2] > 0; _startSec = a is { Length: >= 4 } ? (int)a[3] : 0; } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
     }
 
-    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y, _compact ? 1f : 0f })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
+    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y, _compact ? 1f : 0f, Math.Max(0, _openSec) })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
 
     /// <summary>Clamp to the minimum and to the screen, then set.</summary>
     private void ApplySize(Control holder, Vector2 want)

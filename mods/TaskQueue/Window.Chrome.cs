@@ -24,6 +24,7 @@ internal sealed partial class QueueWindow
             head.Text = (open ? "▾  " : "▸  ") + (k == SecAdd && _selected.Count == 1 ? "Edit step" : title);
             head.Modulate = open ? Colors.White : new Color(0.82f, 0.82f, 0.82f);
         }
+        if (_formReady) SaveSize();   // remember which section was open
         RefreshSummaries();
     }
 
@@ -38,6 +39,7 @@ internal sealed partial class QueueWindow
         _secs[SecIdle].Sum.Text = _model.Idle == null ? "stand still" : _model.Idle.TargetName;
         int saved = Saved.Names.Count();
         _secs[SecSaved].Sum.Text = saved == 0 ? "none" : $"{saved} saved";
+        RefreshSafetyChip();
         var head0 = _secs[SecAdd].Head; head0.Text = (_openSec == SecAdd ? "▾  " : "▸  ") + (_selected.Count == 1 ? "Edit step" : "Add a step");
     }
 
@@ -232,13 +234,13 @@ internal sealed partial class QueueWindow
         row.AddChild(Grip());
         var badge = Badge(entry.Skill); badge.CustomMinimumSize = new Vector2(26, 26); badge.GetChild<Label>(0).AddThemeFontSizeOverride("font_size", 11); row.AddChild(badge);
         var bold = GameFont("Bold");
-        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(60, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
+        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(130, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
         if (bold != null) name.AddThemeFontOverride("font", bold); name.AddThemeFontSizeOverride("font_size", 14);
         row.AddChild(name);
-        var goal = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(40, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.4f, VerticalAlignment = VerticalAlignment.Center };
+        var goal = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(40, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.1f, VerticalAlignment = VerticalAlignment.Center };
         goal.AddThemeFontSizeOverride("font_size", 12); goal.AddThemeColorOverride("font_color", Muted);
         row.AddChild(goal);
-        var bar = Bar(5); bar.CustomMinimumSize = new Vector2(60, 5); bar.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; bar.SizeFlagsStretchRatio = 0.6f; bar.Value = _runner.FractionFor(entry, tgt);
+        var bar = Bar(5); bar.CustomMinimumSize = new Vector2(36, 5); bar.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; bar.SizeFlagsStretchRatio = 0.6f; bar.Value = _runner.FractionFor(entry, tgt);
         BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
         row.AddChild(bar);
         var prog = entry.State == EntryState.Running ? _runner.Progress : "";

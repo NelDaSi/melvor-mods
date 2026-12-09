@@ -84,7 +84,8 @@ internal sealed partial class QueueWindow
         var h = HintText(rule, when, t?.Product?.DisplayName.ToString() ?? "items", PickedItem()?.Name ?? "the item you pick above", t?.Skill ?? "the skill", (int)_value.Value, (int)_whenValue.Value);
         (_valueUnit.Text, _ruleHint.Text, _whenUnit.Text, _whenHint.Text) = h;
         _ruleHint.Visible = _ruleHint.Text != ""; _whenHint.Visible = _whenHint.Text != "";
-        _valueUnit.Visible = _valueUnit.Text != ""; _whenUnit.Visible = _whenUnit.Text != "";
+        // an item name does not fit next to the amount: the hint line under it already names it
+        _valueUnit.Visible = _valueUnit.Text is { Length: > 0 and <= 10 }; _whenUnit.Visible = _whenUnit.Text is { Length: > 0 and <= 10 };
     }
 
     private static (string RuleUnit, string RuleHint, string WhenUnit, string WhenHint) HintText(RuleType rule, WhenType when, string prod, string item, string skill, int nv, int wv)
@@ -257,7 +258,7 @@ internal sealed partial class QueueWindow
         (_editUnit.Text, _editHint.Text, _editWhenUnit.Text, _editWhenHint.Text) = h;
         _editUnit.Visible = _editUnit.Text != ""; _editHint.Visible = _editHint.Text != "";
         _editWhenRow.Visible = one.When != WhenType.Always;
-        _editWhenCap.Text = Whens.First(x => x.When == one.When).Label; _editWhenUnit.Visible = _editWhenUnit.Text != ""; _editWhenHint.Visible = _editWhenHint.Text != "";
+        _editWhenCap.Text = "Only if: " + Whens.First(x => x.When == one.When).Label; _editWhenUnit.Visible = _editWhenUnit.Text != ""; _editWhenHint.Visible = _editWhenHint.Text != "";
         var est = _runner.Estimate(one, tgt);
         var state = one.State switch { EntryState.Running => "Running", EntryState.Done => "Done", EntryState.Failed => "Failed", EntryState.Skipped => "Skipped", _ => "Waiting" };
         _editInfo.Text = state + (one.State == EntryState.Running && _runner.Progress != "" ? "  ·  " + _runner.Progress : one.State == EntryState.Done && one.Note != "" ? "  ·  " + one.Note : "") + (est is double ms && ms > 0 && one.State is EntryState.Pending or EntryState.Running ? $"\nTime left: about {Pace.Format(ms)}" : "") + (one.State is EntryState.Failed && one.Note != "" ? "\n" + one.Note : "");

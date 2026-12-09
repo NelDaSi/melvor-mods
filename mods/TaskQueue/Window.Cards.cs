@@ -49,8 +49,9 @@ internal sealed partial class QueueWindow
         _idleLabel.Text = _model.Idle == null ? "Your character stands still once the queue has finished." : $"Then {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
         UpdatePane(); RefreshSummaries();
-        _selLabel.Text = _selected.Count == 0 ? $"Steps ({_model.Entries.Count})" : $"{_selected.Count} selected";
-        _selLabel.TooltipText = "Click a step to select it; Ctrl-click or Shift-click selects several. Drag a step to move it.";
+        var qleft = QueueLeftText();
+        _selLabel.Text = _selected.Count == 0 ? $"Steps ({_model.Entries.Count})" + (qleft != "" ? $"  ·  {qleft}" : "") : $"{_selected.Count} selected";
+        _selLabel.TooltipText = "Click a step to select it; Ctrl-click or Shift-click selects several. Drag a step to move it.\n" + ShortcutHelp;
         _selLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         foreach (var b in _selBtns) { b.Disabled = _selected.Count == 0; b.Modulate = b.Disabled ? new Color(1, 1, 1, 0.4f) : Colors.White; }
         int n = 0; _heads.Clear();
