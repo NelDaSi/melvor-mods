@@ -41,17 +41,17 @@ N="${VER#v}"
 # --- Windows
 W="$D/MelvorMods-Windows-x64-$VER"; mkdir -p "$W"
 stage "$W/payload"; cp "$D/natives/melvormods.dll" "$D/natives/MelvorModsLauncher.exe" "$W/payload/"
-cp packaging/windows/{Install.bat,Uninstall.bat,install.ps1,README.txt} "$W/"; echo "$VER" > "$W/VERSION.txt"
+cp packaging/windows/{Install.bat,Uninstall.bat,install.ps1,README.txt,LICENSE.txt} THIRD-PARTY-NOTICES.md "$W/"; echo "$VER" > "$W/VERSION.txt"
 # --- Linux
 L="$D/MelvorMods-Linux-x64-$VER"; mkdir -p "$L"
 stage "$L/payload"; cp "$D/natives/libmelvormods.so" "$L/payload/"; cp scripts/launch_linux.sh "$L/payload/launch.sh"; chmod +x "$L/payload/launch.sh"
-cp packaging/linux/{install.sh,README.txt} "$L/"; echo "$VER" > "$L/VERSION.txt"
+cp packaging/linux/{install.sh,README.txt,LICENSE.txt} THIRD-PARTY-NOTICES.md "$L/"; echo "$VER" > "$L/VERSION.txt"
 # --- macOS
 M="$D/MelvorMods-macOS-arm64-$VER"; APP="$M/Melvor Mods.app"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 sed "s/@VERSION@/$N/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 cp packaging/macos/MelvorMods.sh "$APP/Contents/MacOS/MelvorMods"; chmod +x "$APP/Contents/MacOS/MelvorMods"
 stage "$APP/Contents/Resources/runtime"; cp "$D/natives/libmelvormods.dylib" "$APP/Contents/Resources/runtime/"
-cp packaging/macos/README.txt "$M/"; echo "$VER" > "$M/VERSION.txt"
+cp packaging/macos/{README.txt,LICENSE.txt} THIRD-PARTY-NOTICES.md "$M/"; echo "$VER" > "$M/VERSION.txt"
 codesign -f -s - --deep "$APP" 2>/dev/null || echo "(codesign skipped)"
 
 echo "== zips"
