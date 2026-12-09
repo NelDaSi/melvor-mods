@@ -2,6 +2,7 @@
   "id": "auto-farm",
   "name": "Auto Farm",
   "version": "0.1.0",
+  "description": "Plants, waters, composts and harvests your farm plots for you, with a plan for what to grow.",
   "assembly": "AutoFarm.dll",
   "dependencies": []
 }

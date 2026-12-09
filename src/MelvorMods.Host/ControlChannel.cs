@@ -9,6 +9,7 @@ namespace MelvorMods.Host;
 ///   toggle &lt;window-id&gt;   same as pressing that window's hotkey (e.g. "task-queue/Task Queue")
 ///   windows              list registered windows and keys
 ///   mods                 list loaded mods
+///   modstab <0|1|2>      open the F1 Mods window on a tab (Mods, Hotkeys, Log)
 ///   modsmenu             open the top bar's Mods dropdown (to look at its styling)
 ///   tree <text>          dump the node holding that text (a Label or Button), its ancestors and its parent's children: for finding where to attach UI
 ///   modsmenushot         save the open dropdown's image to control/modsmenu.png (use after modsmenu, in the same batch)
@@ -20,11 +21,12 @@ internal sealed class ControlChannel
     private readonly ModHost _host;
     private readonly WindowRegistry _windows;
     private readonly TopBar _topBar;
+    private readonly ModsMenu _menu;
     private int _frames;
 
-    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows, TopBar topBar)
+    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows, TopBar topBar, ModsMenu menu)
     {
-        _dir = dir; _log = log; _host = host; _windows = windows; _topBar = topBar;
+        _dir = dir; _log = log; _host = host; _windows = windows; _topBar = topBar; _menu = menu;
         _cmd = Path.Combine(dir, "cmd.txt"); _result = Path.Combine(dir, "result.txt");
         Directory.CreateDirectory(dir);
     }
@@ -120,6 +122,7 @@ internal sealed class ControlChannel
             case "reload": return _host.Reload(string.IsNullOrEmpty(arg) ? null : arg);
             case "mods": return string.Join(", ", _host.LoadedIds);
             case "subtree": return arg == null ? "usage: subtree <TypeName>" : DumpType(arg);
+            case "modstab": return _menu.ShowTabCmd(int.TryParse(arg, out var tn) ? tn : 0);
             case "modsmenu": return _topBar.OpenModsMenu();
             case "tree": return arg == null ? "usage: tree <text>" : DumpAround(arg);
             case "modsmenushot": return _topBar.SaveModsMenuImage(Path.Combine(_dir, "modsmenu.png"));

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Godot;
 using GamesByMalcs.Melvor2.MainMenu;
+using GamesByMalcs.Melvor2.Entities.OfflineProgress;
 using MelvorMods;
 
 namespace AutoLoad;
@@ -8,6 +9,7 @@ namespace AutoLoad;
 /// <summary>
 /// Adds an "Auto-load" toggle to every character on the character-select page. The ticked character opens by itself the first
 /// time the page shows after the game starts; hold Shift while the page appears to skip it. Only one character can be ticked.
+/// It also presses the "Welcome Back" summary's button after a countdown (default 10 s; Shift cancels; data/auto-load/welcome-seconds.txt, 0 = off).
 /// </summary>
 public sealed class AutoLoadMod : IMod
 {
@@ -23,6 +25,14 @@ public sealed class AutoLoadMod : IMod
     private MainMenuView? _view;
     private readonly Dictionary<Guid, Button> _boxes = new();
 
+    // Welcome Back summary
+    private int _welcomeSeconds = 10;
+    private int _m;
+    private OfflineSnapshotModal? _modal;
+    private ulong _modalSince;
+    private bool _modalCancelled;
+    private string _confirmText = "";
+
     public void Initialize(IModContext context)
     {
         _ctx = context;
@@ -34,6 +44,13 @@ public sealed class AutoLoadMod : IMod
         _pidFile = Path.Combine(context.DataDirectory, "ran-in-process.txt");
         try { if (File.Exists(_pidFile) && File.ReadAllText(_pidFile).Trim() == System.Environment.ProcessId.ToString()) _done = true; }
         catch (Exception ex) { context.Log.Warn("auto-load: could not read ran-in-process.txt: " + ex.Message); }
+        try
+        {
+            var wf = Path.Combine(context.DataDirectory, "welcome-seconds.txt");
+            if (File.Exists(wf) && int.TryParse(File.ReadAllText(wf).Trim(), out var ws) && ws >= 0) _welcomeSeconds = ws;
+            else File.WriteAllText(wf, _welcomeSeconds.ToString());
+        }
+        catch (Exception ex) { context.Log.Warn("auto-load: could not read welcome-seconds.txt: " + ex.Message); }
         context.Frame += OnFrame;
         context.Log.Info("Auto Load loaded.");
     }
@@ -44,9 +61,39 @@ public sealed class AutoLoadMod : IMod
         _boxes.Clear();
     }
 
+    /// <summary>Counts down on the "Welcome Back" popup's button and presses it at zero. Holding Shift cancels it for that popup.</summary>
+    private void WelcomeTick()
+    {
+        if (_welcomeSeconds <= 0) return;
+        if (_modal == null || !GodotObject.IsInstanceValid(_modal) || !_modal.IsInsideTree())
+        {
+            _modal = null;
+            if (++_m % 5 != 0) return;      // a full tree walk: only twice a second
+            _modal = Find<OfflineSnapshotModal>(((SceneTree)Engine.GetMainLoop()).Root);
+            if (_modal == null) return;
+            _modalSince = Time.GetTicksMsec(); _modalCancelled = false; _confirmText = "";
+            _ctx.Log.Info("auto-load: Welcome Back popup found, counting down " + _welcomeSeconds + " s");
+        }
+        if (Get(_modal, "ConfirmButton") is not BaseButton btn || !GodotObject.IsInstanceValid(btn)) return;
+        if (_confirmText == "" && btn is Button b0) _confirmText = b0.Text;
+        if (_modalCancelled) return;
+        if (Input.IsKeyPressed(Key.Shift)) { _modalCancelled = true; if (btn is Button b1) b1.Text = _confirmText; _ctx.Log.Info("auto-load: Shift held, Welcome Back countdown cancelled"); return; }
+        var left = _welcomeSeconds - (int)((Time.GetTicksMsec() - _modalSince) / 1000);
+        if (left <= 0)
+        {
+            _ctx.Log.Info("auto-load: pressing the Welcome Back button");
+            _modalCancelled = true;
+            if (btn is Button b2) b2.Text = _confirmText;
+            btn.EmitSignal(BaseButton.SignalName.Pressed);
+            return;
+        }
+        if (btn is Button b) b.Text = $"{_confirmText} ({left})";
+    }
+
     private void OnFrame()
     {
         if (++_n % 6 != 0) return;
+        try { WelcomeTick(); } catch (Exception ex) { _ctx.Log.Error("auto-load: Welcome Back countdown failed", ex); _welcomeSeconds = 0; }
         if (!_done && _ctx.CurrentGame != null) MarkDone();   // a character is already open (loaded by hand, or the game was not just started)
         if (_view == null || !GodotObject.IsInstanceValid(_view) || !_view.IsInsideTree())
         {

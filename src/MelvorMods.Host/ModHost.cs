@@ -3,6 +3,9 @@ using System.Text.Json;
 
 namespace MelvorMods.Host;
 
+/// <summary>One mod on disk, as the Mods window shows it.</summary>
+internal sealed record ModInfo(string Id, string Name, string Version, string Description, bool On, bool Loaded, List<string> Dependencies, string Dir);
+
 /// <summary>Finds mods under mods/&lt;name&gt;/mod.json, orders by dependencies, loads and initialises each in its own
 /// collectible load context so it can be unloaded and reloaded while the game runs.</summary>
 internal sealed class ModHost
@@ -23,10 +26,10 @@ internal sealed class ModHost
     {
         _modsDir = modsDir; _log = log; _parent = parent;
         _windows = new WindowRegistry(Paths.Home, log);
-        _menu = new ModsMenu(_windows, () => Reload((string?)null), () => AllMods(), SetEnabled);
+        _menu = new ModsMenu(_windows, () => Reload((string?)null), () => AllMods(), SetEnabled, id => Reload(id));
         _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
         _topBar = new TopBar(_windows);
-        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar);
+        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar, _menu);
     }
 
     private readonly HashSet<string> _off = new();
@@ -39,8 +42,9 @@ internal sealed class ModHost
     }
 
     /// <summary>Every mod found on disk with its name and whether it is switched on (for the Mods window).</summary>
-    public List<(string Id, string Name, bool On)> AllMods() =>
-        Discover().Values.OrderBy(v => v.M.Name, StringComparer.OrdinalIgnoreCase).Select(v => (v.M.Id, string.IsNullOrWhiteSpace(v.M.Name) ? v.M.Id : v.M.Name, !_off.Contains(v.M.Id))).ToList();
+    public List<ModInfo> AllMods() =>
+        Discover().Values.OrderBy(v => v.M.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(v => new ModInfo(v.M.Id, string.IsNullOrWhiteSpace(v.M.Name) ? v.M.Id : v.M.Name, v.M.Version, v.M.Description, !_off.Contains(v.M.Id), _loaded.Any(l => l.Manifest.Id == v.M.Id), v.M.Dependencies.ToList(), v.Dir)).ToList();
 
     /// <summary>Switch a mod off (unload it now and keep it off after restarts) or back on (load it now).</summary>
     public void SetEnabled(string id, bool on)

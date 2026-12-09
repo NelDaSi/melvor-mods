@@ -2,6 +2,7 @@
   "id": "auto-load",
   "name": "Auto Load",
   "version": "0.1.0",
+  "description": "Opens your last character automatically when the game starts. Hold Shift to skip it.",
   "assembly": "AutoLoad.dll",
   "dependencies": []
 }

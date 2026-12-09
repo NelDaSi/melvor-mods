@@ -6,6 +6,8 @@ public sealed class ModManifest
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Version { get; set; } = "0.0.0";
+    /// <summary>One or two sentences for the Mods window.</summary>
+    public string Description { get; set; } = "";
     /// <summary>Assembly file (relative to the mod folder) containing the IMod implementation.</summary>
     public string Assembly { get; set; } = "";
     /// <summary>Mod ids that must load first.</summary>

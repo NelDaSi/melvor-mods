@@ -2,6 +2,7 @@
   "id": "phone-remote",
   "name": "Phone Remote",
   "version": "0.1.0",
+  "description": "Watch and control the Task Queue from your phone on the same network: scan a code to pair.",
   "assembly": "PhoneRemote.dll",
   "dependencies": []
 }

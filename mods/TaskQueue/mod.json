@@ -2,6 +2,7 @@
   "id": "task-queue",
   "name": "Task Queue",
   "version": "0.1.0",
+  "description": "Queue up skills and goals; the game works through them in order, with safety rules and saved queues.",
   "assembly": "TaskQueue.dll",
   "dependencies": [],
   "pinTopBar": true
