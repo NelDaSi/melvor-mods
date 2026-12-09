@@ -16,6 +16,7 @@ internal sealed class Dev
     private readonly QueueWindow _window;
     private readonly string _cmd, _res;
     private int _frames;
+    private ulong _scaleUntilMs;   // real-time deadline after which the game speed goes back to normal
 
     public Dev(IModContext ctx, QueueModel model, Runner runner, QueueWindow window)
     {
@@ -25,8 +26,12 @@ internal sealed class Dev
         ctx.Frame += OnFrame;
     }
 
+    /// <summary>Put the game speed back to normal (also used when the mod unloads).</summary>
+    public void ResetSpeed() { if (_scaleUntilMs != 0) { Godot.Engine.TimeScale = 1; _scaleUntilMs = 0; } }
+
     private void OnFrame()
     {
+        if (_scaleUntilMs != 0 && Godot.Time.GetTicksMsec() >= _scaleUntilMs) { Godot.Engine.TimeScale = 1; _scaleUntilMs = 0; _ctx.Log.Info("dev: game speed back to normal"); }
         if (++_frames % 15 != 0 || !File.Exists(_cmd)) return;
         string[] lines;
         try { lines = File.ReadAllLines(_cmd); File.Delete(_cmd); } catch { return; }
@@ -46,6 +51,38 @@ internal sealed class Dev
         var g = _ctx.CurrentGame as Game;
         switch (sp[0])
         {
+            case "timescale":   // timescale <factor 1-60> [real seconds, default 60, max 300]: speeds the whole game up for testing, then resets itself
+                {
+                    var a = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (a.Length == 0 || !double.TryParse(a[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f)) return "usage: timescale <1-60> [seconds]";
+                    f = Math.Clamp(f, 1, 60); int secs = a.Length > 1 && int.TryParse(a[1], out var sc) ? Math.Clamp(sc, 1, 300) : 60;
+                    if (f <= 1) { ResetSpeed(); Godot.Engine.TimeScale = 1; return "game speed normal"; }
+                    Godot.Engine.TimeScale = f; _scaleUntilMs = Godot.Time.GetTicksMsec() + (ulong)secs * 1000;
+                    _ctx.Log.Info($"dev: game speed x{f} for {secs}s");
+                    return $"game speed x{f} for {secs}s, then back to normal";
+                }
+            case "farmgrow":   // finish the growth timer of every growing plot at once (for testing Auto Farm)
+                {
+                    var fc = g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Farming.FarmingEntity>().FirstOrDefault()?.Passive;
+                    if (fc == null) return "no farming";
+                    int n = 0;
+                    foreach (var p in fc.ActivePlots.Values) { var t = p.IsPurchased && !p.CanHarvest ? p.State.Timer : null; if (t != null && t.IsRunning) { t.GetType().GetMethod("Fire", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.Invoke(t, null); n++; } }
+                    return $"fired {n} growth timer(s)";
+                }
+            case "farmrank":   // each farming recipe: sell value of one harvest, stock, and whether the plot could plant it now
+                {
+                    var fc = g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Farming.FarmingEntity>().FirstOrDefault()?.Passive;
+                    var bk = g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().First();
+                    if (fc == null) return "no farming";
+                    var rows = new List<string>();
+                    foreach (var cat in fc.ActiveCategories.Values)
+                        foreach (var r in cat.Recipes)
+                        {
+                            var price = bk.ItemSales.GetItemStats(r.Product.Item).PricePerItem.Value;
+                            rows.Add($"{cat.Data.DisplayName}: {r.DisplayName}  price={price} x{r.Product.Quantity}  stock={bk.Inventory.GetQuantity(r.Product.Item)}  xp={r.BaseExperience}  interval={r.BaseInterval}");
+                        }
+                    return string.Join("\n", rows);
+                }
             case "hp": return $"hp%={Skills.PlayerHpPercent(g!)} food={Skills.FoodCount(g!)}";
             case "guard":
                 {   // guard hp|food|item value [item name]   (or: guard clear)

@@ -25,5 +25,5 @@ public sealed class TaskQueueMod : IMod
         context.Log.Info($"Task Queue loaded ({_model.Entries.Count} saved entries).");
     }
 
-    public void Shutdown() { if (_phone != null) ModServices.Unregister<IPhoneBridge>(_phone); _model.Save(); _pace.Save(); _window.Dispose(); Skills.UnhookKills(); }
+    public void Shutdown() { _dev?.ResetSpeed(); if (_phone != null) ModServices.Unregister<IPhoneBridge>(_phone); _model.Save(); _pace.Save(); _window.Dispose(); Skills.UnhookKills(); }
 }

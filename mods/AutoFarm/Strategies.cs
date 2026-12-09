@@ -36,7 +36,8 @@ internal static class Strategies
 
     public static double HarvestValue(FarmingRecipe r, BankEntity bank)
     {
-        try { var item = r.Product.Item; return Num(bank.ItemSales.GetItemStats(item).PricePerItem) * Math.Max(1, r.Product.Quantity); }
+        // the sale price is a stat node, not a number: read its Value
+        try { var item = r.Product.Item; return Num(bank.ItemSales.GetItemStats(item).PricePerItem.Value) * Math.Max(1, r.Product.Quantity); }
         catch { return 0; }
     }
 
