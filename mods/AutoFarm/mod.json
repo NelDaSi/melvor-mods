@@ -1,0 +1,7 @@
+{
+  "id": "auto-farm",
+  "name": "Auto Farm",
+  "version": "0.1.0",
+  "assembly": "AutoFarm.dll",
+  "dependencies": []
+}
