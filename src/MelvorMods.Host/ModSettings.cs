@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace MelvorMods.Host;
 
-internal sealed record SettingDef(string Key, string Title, string Description, bool IsToggle, double Default, double Min, double Max, double Step, string Suffix);
+internal sealed record SettingDef(string Key, string Title, string Description, bool IsToggle, double Default, double Min, double Max, double Step, string Suffix, string[]? Options = null, string[]? Hints = null);
 
 /// <summary>One mod's options and their saved values (settings/&lt;mod&gt;.json). The values outlive a mod reload; the declarations are made again by the mod each time it starts.</summary>
 internal sealed class ModSettings : IModSettings
@@ -26,10 +26,16 @@ internal sealed class ModSettings : IModSettings
     public void Toggle(string key, string title, string description, bool defaultValue) => Declare(new(key, title, description, true, defaultValue ? 1 : 0, 0, 1, 1, ""));
     public void Number(string key, string title, string description, double defaultValue, double min, double max, double step = 1, string suffix = "") => Declare(new(key, title, description, false, defaultValue, min, max, step, suffix));
 
+    public void Choice(string key, string title, string description, string[] options, int defaultIndex, string[]? hints = null)
+        => Declare(new(key, title, description, false, defaultIndex, 0, Math.Max(0, options.Length - 1), 1, "", options, hints));
+
     private SettingDef? Def(string key) => _defs.FirstOrDefault(d => d.Key == key);
     public double Get(string key) => _values.TryGetValue(key, out var v) ? v : Def(key)?.Default ?? 0;
     public bool GetBool(string key) => Get(key) >= 0.5;
     public double GetNumber(string key) => Get(key);
+    public int GetChoice(string key) => (int)Math.Round(Get(key));
+    public void SetBool(string key, bool value) => SetNumber(key, value ? 1 : 0);
+    public void SetNumber(string key, double value) { if (Def(key) is { } d) Set(d, value); }
     public bool IsDefault(SettingDef d) => Math.Abs(Get(d.Key) - d.Default) < 1e-9;
 
     public void Set(SettingDef d, double v)

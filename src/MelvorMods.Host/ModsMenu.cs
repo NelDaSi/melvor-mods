@@ -178,20 +178,23 @@ internal sealed class ModsMenu
         box.AddChild(pageHost);
 
         // Mods: the list on the left, the selected mod on the right
-        (VBoxContainer list, VBoxContainer pane) Split(Control page, int paneW)
+        // listRight: the list is a narrow column on the right (listW wide) and the pane takes the rest on the left
+        (VBoxContainer list, VBoxContainer pane) Split(Control page, int paneW, bool listRight = false, int listW = 0)
         {
             var split = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; split.AddThemeConstantOverride("separation", 12);
-            var left = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            var left = new ScrollContainer { SizeFlagsHorizontal = listRight ? Control.SizeFlags.Fill : Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(listRight ? listW : 0, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
             var list = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; list.AddThemeConstantOverride("separation", 5);
-            left.AddChild(list); split.AddChild(left);
-            var pane = new PanelContainer { CustomMinimumSize = new Vector2(paneW, 0), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+            left.AddChild(list);
+            var pane = new PanelContainer { CustomMinimumSize = new Vector2(listRight ? 0 : paneW, 0), SizeFlagsHorizontal = listRight ? Control.SizeFlags.ExpandFill : Control.SizeFlags.Fill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
             pane.AddThemeStyleboxOverride("panel", Inset(14, 12));
             var ps = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
             var pb = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; pb.AddThemeConstantOverride("separation", 10);
-            ps.AddChild(pb); pane.AddChild(ps); split.AddChild(pane); page.AddChild(split);
+            ps.AddChild(pb); pane.AddChild(ps);
+            if (listRight) { split.AddChild(pane); split.AddChild(left); } else { split.AddChild(left); split.AddChild(pane); }
+            page.AddChild(split);
             return (list, pb);
         }
-        (_modList, _detail) = Split(modsPage, 400);
+        (_modList, _detail) = Split(modsPage, 0, listRight: true, listW: 290);
 
         // Hotkeys: every window's key, plus a reset
         VBoxContainer keyHelp;
@@ -250,13 +253,11 @@ internal sealed class ModsMenu
         badge.AddChild(initials); row.AddChild(badge);
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 3);
         mid.AddChild(Text(m.Name, 15, null, bold: true));
-        int wn = _reg.Windows.Count(w => w.Id.StartsWith(m.Id + "/"));
-        mid.AddChild(Text($"v{m.Version}  ·  {wn} window{(wn == 1 ? "" : "s")}", 12, Muted));
+        var sub = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; sub.AddThemeConstantOverride("separation", 8);
+        sub.AddChild(Text(word, 12, col, bold: true)); sub.AddChild(Text($"v{m.Version}", 12, Muted));
+        mid.AddChild(sub);
         row.AddChild(mid);
-        row.AddChild(Text(word, 12, col, bold: true));
-        var id = m.Id; bool on = m.On;
-        var sw = Btn(on ? "Switch off" : "Switch on", () => { _setEnabled(id, !on); _dirty = true; }, on ? "Unload this mod now and keep it off after restarts" : "Load this mod now", 96);
-        row.AddChild(sw);
+        var id = m.Id;
         var card = Card(row, selected: m.Id == _selected);
         card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } && _selected != id) { _selected = id; _dirty = true; } };
         return card;
@@ -336,7 +337,7 @@ internal sealed class ModsMenu
         if (d.Description != "") col.AddChild(Text(d.Description, 12, Muted, wrap: true));
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
         var card = Card(col);
-        Button? reset = null; Button? sw = null; HSlider? slider = null; SpinBox? spin = null;
+        Button? reset = null; Button? sw = null; HSlider? slider = null; SpinBox? spin = null; OptionButton? pick = null; Label? hint = null;
         void Refresh()
         {
             bool def = st.IsDefault(d);
@@ -349,12 +350,22 @@ internal sealed class ModsMenu
             if (sw != null) { bool on = st.GetBool(d.Key); sw.Text = on ? "ON" : "OFF"; sw.SetPressedNoSignal(on); sw.Modulate = on ? new Color(0.7f, 1f, 0.7f) : new Color(0.75f, 0.75f, 0.75f); }
             if (slider != null) slider.SetValueNoSignal(st.Get(d.Key));
             if (spin != null) spin.SetValueNoSignal(st.Get(d.Key));
+            if (pick != null) { int i = st.GetChoice(d.Key); pick.Select(i); if (hint != null) hint.Text = d.Hints != null && i >= 0 && i < d.Hints.Length ? d.Hints[i] : ""; }
         }
         if (d.IsToggle)
         {
             sw = GameStyle.Style(new Button { ToggleMode = true, CustomMinimumSize = new Vector2(90, 0), FocusMode = Control.FocusModeEnum.None });
             sw.Toggled += on => { st.Set(d, on ? 1 : 0); Refresh(); };
             row.AddChild(sw); row.AddChild(Spacer());
+        }
+        else if (d.Options != null)
+        {
+            pick = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FocusMode = Control.FocusModeEnum.None };
+            GameStyle.Style(pick);
+            foreach (var o in d.Options) pick.AddItem(o);
+            pick.ItemSelected += i => { st.Set(d, i); Refresh(); };
+            row.AddChild(pick);
+            if (d.Hints != null) hint = Text("", 12, Muted, wrap: true);
         }
         else
         {
@@ -371,6 +382,7 @@ internal sealed class ModsMenu
         reset = Btn("Reset", () => { st.Reset(d); Refresh(); }, "Back to the default");
         row.AddChild(reset);
         col.AddChild(row);
+        if (hint != null) col.AddChild(hint);
         Refresh();
         return card;
     }

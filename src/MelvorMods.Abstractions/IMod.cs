@@ -80,6 +80,13 @@ public interface IModSettings
     void Toggle(string key, string title, string description, bool defaultValue);
     /// <summary>A number between <paramref name="min"/> and <paramref name="max"/>, shown as a slider with a number box. <paramref name="suffix"/> is shown after the value (" s", " %", " x").</summary>
     void Number(string key, string title, string description, double defaultValue, double min, double max, double step = 1, string suffix = "");
+    /// <summary>A pick from a short list, shown as a drop-down. <paramref name="hints"/> (optional, one per option) is shown under it for the picked option. The value is the option's index.</summary>
+    void Choice(string key, string title, string description, string[] options, int defaultIndex, string[]? hints = null);
     bool GetBool(string key);
     double GetNumber(string key);
+    /// <summary>The index of the picked option.</summary>
+    int GetChoice(string key);
+    /// <summary>Change a value from the mod itself (for example a switch in the mod's own window). Unknown keys are ignored.</summary>
+    void SetBool(string key, bool value);
+    void SetNumber(string key, double value);
 }

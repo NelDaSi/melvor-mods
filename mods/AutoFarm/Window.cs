@@ -10,9 +10,9 @@ internal sealed class FarmWindow
 {
     private readonly IModContext _ctx; private readonly Settings _s; private readonly Farmer _farmer;
     private Control? _panel;
-    private CheckBox _on = null!, _harvest = null!, _replant = null!, _water = null!, _compost = null!, _buy = null!;
-    private OptionButton _compostPick = null!, _default = null!;
-    private Label _status = null!, _log = null!, _hint = null!;
+    private CheckBox _on = null!;
+    private OptionButton _compostPick = null!;
+    private Label _status = null!, _log = null!;
     private VBoxContainer _rows = null!;
     private readonly Dictionary<string, Label> _state = new();
     private string _built = "";
@@ -65,28 +65,12 @@ internal sealed class FarmWindow
         head.AddChild(_on); head.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }); head.AddChild(close); box.AddChild(head);
         _status = Text("", 14, Muted, true); box.AddChild(_status);
 
-        var what = new HBoxContainer(); what.AddThemeConstantOverride("separation", 14);
-        _harvest = Check("Harvest", "Harvest plots as soon as they are ready (skipped when the bank is almost full).", _s.Harvest, v => _s.Harvest = v);
-        _replant = Check("Replant", "Plant a new crop in an empty plot, chosen by the plot's seed rule below.", _s.Replant, v => _s.Replant = v);
-        _water = Check("Water", "Water growing plots whenever the game allows it.", _s.Water, v => _s.Water = v);
-        _compost = Check("Compost", "Put the compost you pick on a plot just before planting it (only if you have some).", _s.Compost, v => _s.Compost = v);
-        _buy = Check("Buy plots", "Buy the next plot as soon as you can afford it. This spends gold with no limit.", _s.BuyPlots, v => _s.BuyPlots = v);
-        foreach (var c in new Control[] { _harvest, _replant, _water, _compost, _buy }) what.AddChild(c);
-        box.AddChild(what);
-
         var comp = new HBoxContainer(); comp.AddThemeConstantOverride("separation", 8);
         comp.AddChild(Text("Compost to use:", 14)); _compostPick = gs.Button(new OptionButton { CustomMinimumSize = new Vector2(240, 34) });
         _compostPick.ItemSelected += i => { if (i >= 0 && i < _composts.Count) { _s.CompostId = _composts[(int)i].Id; Save(); } };
         comp.AddChild(_compostPick); box.AddChild(comp);
 
-        var def = new HBoxContainer(); def.AddThemeConstantOverride("separation", 8);
-        def.AddChild(Text("Plant by default:", 14)); _default = gs.Button(new OptionButton { CustomMinimumSize = new Vector2(240, 34) });
-        var defs = Strategies.All.Where(a => a.S is not (Strategy.Default or Strategy.Fixed)).ToList();
-        foreach (var d in defs) _default.AddItem(d.Label);
-        _default.Select(Math.Max(0, defs.FindIndex(d => d.S == _s.Default)));
-        _default.ItemSelected += i => { _s.Default = defs[(int)i].S; Save(); ShowHint(_s.Default); };
-        def.AddChild(_default); box.AddChild(def);
-        _hint = Text("", 13, Muted, true); box.AddChild(_hint); ShowHint(_s.Default);
+        box.AddChild(Text("The other options (what to automate, buying plots, the default seed rule) are in the Mods window, on the Auto Farm page.", 12, Muted, true));
 
         box.AddChild(Text("PLOTS", 12, Gold));
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 250), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -99,8 +83,6 @@ internal sealed class FarmWindow
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
         _panel = holder;
     }
-
-    private void ShowHint(Strategy s) => _hint.Text = Strategies.All.First(a => a.S == s).Hint;
 
     /// <summary>Update the status, the plot rows and the recent-actions list. Plot rows are only rebuilt when the set of plots changes.</summary>
     public void Refresh()

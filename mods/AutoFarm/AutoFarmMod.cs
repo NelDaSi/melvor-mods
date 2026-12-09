@@ -13,6 +13,7 @@ public sealed class AutoFarmMod : IMod
     {
         _ctx = context;
         _s = Settings.Load(context.DataDirectory, m => context.Log.Warn("auto-farm: " + m));
+        _s.Declare(context.Settings);
         _farmer = new Farmer(context, _s);
         _win = new FarmWindow(context, _s, _farmer);
         context.AddWindow("Auto Farm", _win.Toggle, Godot.Key.F8, topBarButton: true);
