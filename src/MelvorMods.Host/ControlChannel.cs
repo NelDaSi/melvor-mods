@@ -23,11 +23,12 @@ internal sealed class ControlChannel
     private readonly WindowRegistry _windows;
     private readonly TopBar _topBar;
     private readonly ModsMenu _menu;
+    private readonly Updater _updater;
     private int _frames;
 
-    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows, TopBar topBar, ModsMenu menu)
+    public ControlChannel(string dir, FileLog log, ModHost host, WindowRegistry windows, TopBar topBar, ModsMenu menu, Updater updater)
     {
-        _dir = dir; _log = log; _host = host; _windows = windows; _topBar = topBar; _menu = menu;
+        _dir = dir; _log = log; _host = host; _windows = windows; _topBar = topBar; _menu = menu; _updater = updater;
         _cmd = Path.Combine(dir, "cmd.txt"); _result = Path.Combine(dir, "result.txt");
         Directory.CreateDirectory(dir);
     }
@@ -121,6 +122,9 @@ internal sealed class ControlChannel
         switch (parts[0].ToLowerInvariant())
         {
             case "reload": return _host.Reload(string.IsNullOrEmpty(arg) ? null : arg);
+            case "update":   // update status | check | now | skip   (dev/test)
+                switch (arg) { case "check": _updater.CheckNow(); break; case "now": _updater.UpdateNow(); break; case "skip": _updater.Skip(); break; }
+                return $"{_updater.State}: {_updater.Message} (installed '{_updater.Current}', latest '{_updater.Latest}')";
             case "mods": return string.Join(", ", _host.LoadedIds);
             case "subtree": return arg == null ? "usage: subtree <TypeName>" : DumpType(arg);
             case "modstab": return _menu.ShowTabCmd(int.TryParse(arg?.Split(' ')[0], out var tn) ? tn : 0, arg?.Split(' ').Skip(1).FirstOrDefault());

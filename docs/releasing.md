@@ -47,8 +47,23 @@ tells him how to get past the SmartScreen warning.
 | Installer | `Install.bat` -> `install.ps1` (finds the game via Steam, copies to `%USERPROFILE%\melvor-mods-runtime`, Start menu + Desktop shortcut; `Uninstall.bat`) | `Melvor Mods.app`: copies the bundled loader to `~/melvor-mods-runtime` on every launch, then starts the game with `DYLD_INSERT_LIBRARIES` | `install.sh` (copies to `~/melvor-mods-runtime`, adds an app-menu entry); launcher = `launch_linux.sh` |
 | Native | `melvormods.dll`, `MelvorModsLauncher.exe` | `libmelvormods.dylib` (ad-hoc signed) | `libmelvormods.so` (built on Ubuntu 22.04 for old-glibc compatibility) |
 
-Updating a mod-only change for players still means a new release; users re-run the installer (settings and data are kept; only the mods that
-ship in the package are replaced, other folders in `mods/` stay).
+Every package also carries `core/release.json`: `{"version": "v0.1.2", "loader": "<hash of src/ and native/>"}` (written by `release.sh`; the
+loader hash is the same one `deploy.sh` uses as `deployed.stamp`). It is what the in-game updater compares.
+
+## Updating from inside the game
+
+`src/MelvorMods.Host/Updater.cs`. Installed releases (those with `core/release.json`) check GitHub's `releases/latest` for this repo at most once a
+day and show an update bar in the Mods window plus a dot on the Mods button. **Update mods now** downloads the package for the OS, verifies it
+against the release's `SHA256SUMS.txt`, and if the package's `loader` hash equals the installed one, swaps the `mods/<id>` folders (the old ones
+go to `update-backup/`), hot-reloads them, and writes the new `core/release.json`. If a mod does not start, everything is put back. If the
+loader hash differs (any change under `src/` or `native/`), nothing is installed and the bar offers the release page: Core, Host and the native
+library cannot be replaced in a running game. Mods that are switched off stay off. The macOS app keeps an installed release that is newer than the
+one it carries.
+
+So: a release that only changes mods can be installed in-game; a release that touches `src/` or `native/` needs the installer. Say which it is in
+the release notes. A development install (`deploy.sh`) has no `release.json` and never updates itself. Dev/test: `scripts/ctl.sh "update check"`,
+`"update now"`, `"update status"`, and a file `update-source.txt` in the runtime folder with another "latest release" JSON URL (`file://` works),
+which is how the flow was tested end to end.
 
 ## Known limits
 

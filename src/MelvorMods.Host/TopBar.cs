@@ -16,7 +16,23 @@ internal sealed class TopBar
     private bool _dirty = true;
     private bool _hadGame;
 
-    public TopBar(WindowRegistry reg) { _reg = reg; reg.Changed += () => _dirty = true; }
+    private readonly Func<bool> _updateAvailable;
+    private Control? _badge;
+
+    public TopBar(WindowRegistry reg, Func<bool> updateAvailable) { _reg = reg; _updateAvailable = updateAvailable; reg.Changed += () => _dirty = true; }
+
+    /// <summary>A small gold dot on the header's Mods button while an update is waiting.</summary>
+    private void UpdateBadge()
+    {
+        bool want = _updateAvailable() && _modsDrop != null && GodotObject.IsInstanceValid(_modsDrop) && _modsDrop.IsInsideTree();
+        if (!want) { if (_badge != null && GodotObject.IsInstanceValid(_badge)) { _badge.GetParent()?.RemoveChild(_badge); _badge.QueueFree(); } _badge = null; return; }
+        if (_badge != null && GodotObject.IsInstanceValid(_badge) && _badge.GetParent() == _modsDrop) return;
+        var dot = new Panel { CustomMinimumSize = new Vector2(12, 12), Size = new Vector2(12, 12), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var sb = new StyleBoxFlat { BgColor = new Color(0.95f, 0.78f, 0.25f), BorderColor = new Color(0.1f, 0.08f, 0.03f) };
+        sb.SetCornerRadiusAll(6); sb.SetBorderWidthAll(2); dot.AddThemeStyleboxOverride("panel", sb);
+        dot.Position = new Vector2(_modsDrop!.CustomMinimumSize.X - 18, 4);
+        _modsDrop.AddChild(dot); _badge = dot;
+    }
 
     public void Frame()
     {
@@ -25,6 +41,7 @@ internal sealed class TopBar
         var nav = game ? FindNav() : null;
         if (nav != _nav || game != _hadGame) { _inBar.Clear(); _nav = nav; _hadGame = game; _dirty = true; }
         UpdateSelectScreen(game);
+        UpdateBadge();
         if (game && nav == null) return; // game is open but the header is not built yet
         if (!_dirty && (nav == null || (_inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()) && (_modsDrop == null || (GodotObject.IsInstanceValid(_modsDrop) && _modsDrop.IsInsideTree()))))) return;
         _dirty = false;
@@ -93,7 +110,7 @@ internal sealed class TopBar
             HideTip(); pop.Clear(); int i = 0;
             foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods")) pop.AddItem(w.Title + (w.Chord.IsNone ? "" : $"    {w.KeyLabel}"), i++);
             if (i == 0) pop.AddItem("No mod windows", 0);
-            if (_reg.TryGet("host/Mods", out _)) { pop.AddSeparator(); pop.AddItem("Mod settings…", 1000); }
+            if (_reg.TryGet("host/Mods", out _)) { pop.AddSeparator(); pop.AddItem(_updateAvailable() ? "Mod settings…  (update available)" : "Mod settings…", 1000); }
         };
         pop.IdPressed += id =>
         {

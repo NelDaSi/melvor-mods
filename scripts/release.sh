@@ -34,8 +34,11 @@ gh run download "$RUN_ID" -D "$D/natives-dl"
 cp "$D"/natives-dl/natives-windows/* "$D"/natives-dl/natives-linux/* "$D/natives/"
 for f in melvormods.dll MelvorModsLauncher.exe libmelvormods.so libmelvormods.dylib; do [ -f "$D/natives/$f" ] || { echo "missing native $f" >&2; exit 1; }; done
 
-stage() { # stage <dir> : core/ host/ mods/ copied from the managed build
+# loader stamp: the same hash deploy.sh uses (loader sources). The in-game updater only swaps mods when the release's stamp equals the installed one.
+STAMP=$({ find src native Directory.Build.props -type f \( -name '*.cs' -o -name '*.csproj' -o -name '*.c' -o -name '*.props' \) -not -path '*/obj/*' -not -path '*/bin/*' | sort | xargs shasum -a 256; } | shasum -a 256 | cut -c1-16)
+stage() { # stage <dir> : core/ host/ mods/ copied from the managed build, plus core/release.json (what version this is, for the updater)
   mkdir -p "$1"; cp -R "$D/managed/core" "$D/managed/host" "$D/managed/mods" "$1/"
+  printf '{"version":"%s","loader":"%s"}\n' "$VER" "$STAMP" > "$1/core/release.json"
 }
 N="${VER#v}"
 # --- Windows
@@ -62,7 +65,7 @@ ditto -c -k --keepParent "$M" "$OUT/$(basename "$M").zip"
 (cd "$OUT" && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 if [ "$PUBLISH" = 1 ]; then
-  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load and Phone Remote.
+  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load, Game Speed and Phone Remote.
 
 **Install:** download the file for your system, then follow the README inside.
 - Windows: \`MelvorMods-Windows-x64-$VER.zip\`, extract, double-click Install.bat

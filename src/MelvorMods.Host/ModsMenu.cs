@@ -22,6 +22,13 @@ internal sealed class ModsMenu
     private readonly Action<string> _reloadOne;
     private readonly Func<List<ModInfo>> _mods;
     private readonly Action<string, bool> _setEnabled;
+    private readonly Updater _upd;
+    private PanelContainer? _updCard;
+    private Label? _updText, _updNotes;
+    private HBoxContainer? _updBtns;
+    private ScrollContainer? _updNotesBox;
+    private int _updRev = -1;
+    private bool _showNotes;
 
     private Control? _holder;
     private bool _dirty = true;
@@ -44,9 +51,9 @@ internal sealed class ModsMenu
     private bool _session = true;  // only since the game started
     private string _tag = "";      // "" = every source
 
-    public ModsMenu(WindowRegistry reg, SettingsStore settings, Action reload, Func<List<ModInfo>> mods, Action<string, bool> setEnabled, Action<string> reloadOne)
+    public ModsMenu(WindowRegistry reg, SettingsStore settings, Action reload, Func<List<ModInfo>> mods, Action<string, bool> setEnabled, Action<string> reloadOne, Updater updater)
     {
-        _reg = reg; _settings = settings; _reload = reload; _mods = mods; _setEnabled = setEnabled; _reloadOne = reloadOne;
+        _upd = updater; _reg = reg; _settings = settings; _reload = reload; _mods = mods; _setEnabled = setEnabled; _reloadOne = reloadOne;
         reg.Changed += () => _dirty = true;
     }
 
@@ -93,7 +100,7 @@ internal sealed class ModsMenu
     {
         Ensure();
         if (GameModal.IsOpen(_holder!)) GameModal.Close(_holder!);
-        else { _dirty = true; _logDirty = true; Rebuild(); GameModal.Open(_holder!, null); }
+        else { _dirty = true; _logDirty = true; _updRev = -1; Rebuild(); RefreshUpdate(); GameModal.Open(_holder!, null); }
     }
 
     /// <summary>Dev control channel: show a tab (0 Mods, 1 Hotkeys, 2 Log).</summary>
@@ -104,6 +111,7 @@ internal sealed class ModsMenu
     {
         if (!IsOpen) return;
         if (_dirty) Rebuild();
+        RefreshUpdate();
         if (_tab == 2) RefreshLog();
     }
 
@@ -198,6 +206,7 @@ internal sealed class ModsMenu
         info.AddChild(_title); info.AddChild(_sub); strip.AddChild(info);
         strip.AddChild(Btn("Reload all mods", () => { _dirty = true; _reload(); }, "Unload every mod and load it again from disk", 150));
         var stripCard = new PanelContainer(); stripCard.AddThemeStyleboxOverride("panel", Inset()); stripCard.AddChild(strip); box.AddChild(stripCard);
+        BuildUpdateBar(box);
 
         // tabs
         var tabBar = new HBoxContainer(); tabBar.AddThemeConstantOverride("separation", 4);
@@ -251,6 +260,49 @@ internal sealed class ModsMenu
 
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
         ShowTab(_tab);
+    }
+
+    // ---------------------------------------------------------------- updates
+    private void BuildUpdateBar(VBoxContainer box)
+    {
+        _updCard = new PanelContainer { Visible = false };
+        var sb = Round(new Color(0.16f, 0.14f, 0.07f, 0.95f), Gold, 6); sb.ContentMarginLeft = 12; sb.ContentMarginRight = 12; sb.ContentMarginTop = 8; sb.ContentMarginBottom = 8;
+        _updCard.AddThemeStyleboxOverride("panel", sb);
+        var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 6);
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
+        _updText = Text("", 14, Cream, wrap: true); _updText.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        _updBtns = new HBoxContainer(); _updBtns.AddThemeConstantOverride("separation", 6);
+        row.AddChild(_updText); row.AddChild(_updBtns); col.AddChild(row);
+        _updNotes = Text("", 12, Muted, wrap: true);
+        _updNotesBox = new ScrollContainer { CustomMinimumSize = new Vector2(0, 130), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, Visible = false };
+        _updNotesBox.AddChild(_updNotes); col.AddChild(_updNotesBox);
+        _updCard.AddChild(col); box.AddChild(_updCard);
+    }
+
+    /// <summary>Redraws the update bar only when the updater's state changed.</summary>
+    private void RefreshUpdate()
+    {
+        if (_updCard == null || !GodotObject.IsInstanceValid(_updCard) || _upd.Revision == _updRev) return;
+        _updRev = _upd.Revision;
+        var u = _upd;
+        _updCard.Visible = u.State != Updater.Phase.Dev;
+        Clear(_updBtns!);
+        var attention = u.State is Updater.Phase.Available or Updater.Phase.Reinstall;
+        _updText!.Text = u.State == Updater.Phase.Available ? $"{u.Message}  Updating reloads the mods in a second or two; no restart needed." : u.Message;
+        _updText.AddThemeColorOverride("font_color", u.State == Updater.Phase.Error ? Salmon : attention ? new Color(0.98f, 0.88f, 0.55f) : Cream);
+        if (u.State == Updater.Phase.Available) _updBtns!.AddChild(Btn("Update mods now", () => _upd.UpdateNow(), "Download this release, check it, and reload the mods", 140, Green));
+        if (u.State == Updater.Phase.Reinstall) _updBtns!.AddChild(Btn("Open download page", () => OS.ShellOpen(_upd.Page), "Opens the release page in your browser", 150, Green));
+        if (attention)
+        {
+            _updBtns!.AddChild(Btn(_showNotes ? "Hide notes" : "What's new", () => { _showNotes = !_showNotes; _updRev = -1; }, "Show what changed in this release"));
+            _updBtns.AddChild(Btn("Skip this version", () => { _showNotes = false; _upd.Skip(); }, "Stop reminding me about this release"));
+        }
+        else if (!u.Busy) _updBtns!.AddChild(Btn("Check now", () => _upd.CheckNow(), "Ask GitHub if a newer release exists"));
+        var auto = new CheckBox { Text = "Check daily", ButtonPressed = u.AutoCheck, FocusMode = Control.FocusModeEnum.None };
+        GameStyle.AttachGameTooltip(auto, "", "Once a day the game asks GitHub whether a newer release exists. Nothing else is sent.");
+        auto.Toggled += v => _upd.AutoCheck = v; _updBtns!.AddChild(auto);
+        _updNotesBox!.Visible = attention && _showNotes;
+        _updNotes!.Text = string.IsNullOrWhiteSpace(u.Notes) ? "(The release has no notes.)" : u.Notes.Replace("\r", "");
     }
 
     private void ShowTab(int i)

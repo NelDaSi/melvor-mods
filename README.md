@@ -34,6 +34,7 @@ loaded into the game when it starts, it starts a .NET loader inside the game, an
 | **Task Queue** | A to-do list for your character: "chop 500 logs, then fish until level 60, then fight until 100 kills". Carries on after a restart, with safety rules and saved queues. |
 | **Auto Farm** | Harvests, waters, composts and replants your farm plots, with a seed rule per plot. |
 | **Auto Load** | Opens your last character on start-up and dismisses the "Welcome Back" popup after a countdown. |
+| **Game Speed** | Runs the game at 1x, 4x or 16x speed from a small window. |
 | **Phone Remote** | A web page served by the game: watch and control it from your phone's browser, at home or away. |
 | **Mods window** | Every mod in one place: on/off switch, settings, hotkeys, reload without restarting, and a log. |
 | **Hot reload** | Rebuild a mod and reload it while the game runs. |
@@ -68,7 +69,7 @@ Uninstalling: Windows has **Uninstall.bat**; on macOS and Linux delete the app a
 In the game:
 
 - The **Mods** button in the top bar lists every mod window. **F1** opens the Mods window.
-- **F7** Task Queue · **F8** Auto Farm · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
+- **F7** Task Queue · **F8** Auto Farm · **F9** Game Speed · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
 - On macOS, quit the game normally (not by killing it) and wait about 10 seconds before relaunching, otherwise macOS shows a hidden "reopen windows?" dialog.
 
 ## The mods
@@ -109,6 +110,15 @@ Details: [docs/auto-farm.md](docs/auto-farm.md).
 Opens your last character automatically when the game starts (hold **Shift** to skip it), and presses the "Welcome Back" offline-progress
 popup for you after a countdown (10 seconds by default, a setting in the Mods window; Shift cancels it).
 
+### Game Speed
+
+A small window (**F9**, or the Game Speed button in the top bar) with **1x**, **4x** and **16x** buttons. Everything speeds up together: actions,
+timers, combat, growing crops, so a long queue finishes sooner.
+
+- The game counts its own physics ticks and ignores Godot's time scale, so the mod runs more physics ticks per second instead (240 at 4x, 960 at 16x).
+- Enemies hit as often as everything else speeds up, so keep an eye on your health and food at 16x.
+- The game starts at normal speed every time, unless "Keep speed after a restart" is on in the Mods window. Unloading the mod puts it back to 1x.
+
 ### Phone Remote
 
 Play and manage the game from your phone's browser while the game keeps running on the computer.
@@ -142,6 +152,7 @@ Open it with **F1** or the **Mods** button. It is resizable (drag the corner) an
 - **Hotkeys tab:** click a key to change it, then press the new one. Esc cancels. **Pin** gives a window its own button in the top bar. Warns when two windows share a key.
 - **Log tab:** the loader and mod log, filtered by level and mod, for this game session or all of them, with Copy and Open the file.
 - **Reload all mods** applies a change to a mod's files without restarting the game.
+- **Updates:** once a day the game asks GitHub whether a newer release exists (nothing else is sent; switch it off with **Check daily**, or press **Check now**). When there is one, the **Mods** button gets a gold dot and the Mods window shows a bar with **Update mods now**, **What's new** and **Skip this version**. Updating downloads the package for your system, checks it against the release's checksums, swaps the mod files and reloads them: no restart. If a mod fails to start afterwards, the old files are put back. A release that changes the loader itself cannot be swapped while the game runs; the bar then says so and opens the download page. Only releases that include the updater can do this (an older install needs the newer package installed once). Development installs never update themselves.
 
 ## How it works
 
@@ -155,6 +166,7 @@ flowchart LR
     H --> M2[Auto Farm]
     H --> M3[Auto Load]
     H --> M4[Phone Remote]
+    H --> M5[Game Speed]
 ```
 
 1. The **launcher** starts the game with the native shim injected (`DYLD_INSERT_LIBRARIES` on macOS, `LD_PRELOAD` on Linux, `CreateRemoteThread` + `LoadLibrary` on Windows). It also sets `SteamAppId`, because without it the game hands over to Steam and exits.
@@ -218,7 +230,7 @@ public sealed class MyMod : IMod
 |---|---|
 | `native/` | The injection shims (`shim.c` for macOS/Linux, `shim_win.c` + `launcher_win.c` for Windows) |
 | `src/` | `MelvorMods.Core` (bootstrap), `MelvorMods.Host` (windows, hotkeys, settings, Mods window, control channel), `MelvorMods.Abstractions` (the mod API) |
-| `mods/` | Task Queue, Auto Farm, Auto Load, Phone Remote |
+| `mods/` | Task Queue, Auto Farm, Auto Load, Game Speed, Phone Remote |
 | `scripts/` | Build, launch, control and release scripts for all three systems |
 | `packaging/`, `.github/` | Release packages and the workflow that builds the native pieces |
 | `tools/` | `LoaderSmoke` (loader smoke test) and `Patcher` (an unused dead end, kept for reference) |

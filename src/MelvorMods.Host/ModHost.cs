@@ -21,6 +21,7 @@ internal sealed class ModHost
     private readonly ModsMenu _menu;
     private readonly TopBar _topBar;
     private readonly ControlChannel _control;
+    private readonly Updater _updater;
     private readonly System.Runtime.Loader.AssemblyLoadContext _parent;
 
     public ModHost(string modsDir, FileLog log, System.Runtime.Loader.AssemblyLoadContext parent)
@@ -28,10 +29,11 @@ internal sealed class ModHost
         _modsDir = modsDir; _log = log; _parent = parent;
         _windows = new WindowRegistry(Paths.Home, log);
         _settings = new SettingsStore(Paths.Home, log);
-        _menu = new ModsMenu(_windows, _settings, () => Reload((string?)null), () => AllMods(), SetEnabled, id => Reload(id));
+        _updater = new Updater(Paths.Home, log, ids => Reload(ids), () => LoadedIds, id => _off.Contains(id));
+        _menu = new ModsMenu(_windows, _settings, () => Reload((string?)null), () => AllMods(), SetEnabled, id => Reload(id), _updater);
         _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
-        _topBar = new TopBar(_windows);
-        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar, _menu);
+        _topBar = new TopBar(_windows, () => _updater.Available);
+        _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar, _menu, _updater);
     }
 
     private readonly HashSet<string> _off = new();
@@ -157,7 +159,7 @@ internal sealed class ModHost
 
     public void RaiseFrame()
     {
-        try { _windows.Poll(); _menu.Frame(); _topBar.Frame(); GameModal.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
+        try { _windows.Poll(); _updater.Frame(); _menu.Frame(); _topBar.Frame(); GameModal.Frame(); _control.Frame(); } catch (Exception ex) { _log.Error("window/hotkey/control handling failed", ex); }
         foreach (var l in _loaded.ToList()) l.Ctx.RaiseFrame();
     }
 

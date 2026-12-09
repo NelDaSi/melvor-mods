@@ -21,10 +21,17 @@ APP="$GAME/Melvor2.app/Contents"
 
 # install/update the loader (only the mods bundled here are replaced; other folders in mods/ stay, as do settings and data)
 mkdir -p "$H/mods" || alert "Cannot create $H"
-rm -rf "$H/core" "$H/host"
-cp -R "$RES/core" "$RES/host" "$H/"
-cp "$RES/libmelvormods.dylib" "$H/"
-for d in "$RES"/mods/*/; do id="$(basename "$d")"; rm -rf "$H/mods/$id"; cp -R "$d" "$H/mods/$id"; done
+# If the in-game updater already installed a newer release than this app carries, keep it instead of copying the older bundled files over it.
+ver_of() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"v\{0,1\}\([^"]*\)".*/\1/p' "$1" 2>/dev/null | head -1; }
+NEWV="$(ver_of "$RES/core/release.json")"; CURV="$(ver_of "$H/core/release.json")"
+if [ -n "$NEWV" ] && [ -n "$CURV" ] && [ "$NEWV" != "$CURV" ] && [ "$(printf '%s\n%s\n' "$NEWV" "$CURV" | sort -V | tail -1)" = "$CURV" ]; then
+  [ -f "$H/libmelvormods.dylib" ] || cp "$RES/libmelvormods.dylib" "$H/"
+else
+  rm -rf "$H/core" "$H/host"
+  cp -R "$RES/core" "$RES/host" "$H/"
+  cp "$RES/libmelvormods.dylib" "$H/"
+  for d in "$RES"/mods/*/; do id="$(basename "$d")"; rm -rf "$H/mods/$id"; cp -R "$d" "$H/mods/$id"; done
+fi
 xattr -cr "$H" 2>/dev/null   # a downloaded app's files carry a quarantine mark that would block the injected library
 
 export SteamAppId=3218350 SteamGameId=3218350
