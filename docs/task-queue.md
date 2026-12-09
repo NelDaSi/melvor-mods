@@ -4,11 +4,14 @@ A list of tasks the game performs one after another, with rules for when each en
 
 ## Skills
 Woodcutting, Mining, Fishing, Firemaking, Cooking, Smithing, Crafting, Fletching, Runecrafting, Herblore, Thieving, Combat (enemies per area and dungeons). Only targets you have unlocked are listed.
+- **★ Best XP/h (picks for me)** is the first target of Woodcutting, Mining, Fishing and Thieving. When its turn comes the queue picks the unlocked target with the most XP per hour it has seen so far; a target it has never measured that is the highest one unlocked is tried first. The step note says what it picked. The choice gets better as the queue learns (pace is stored in `pace.json`).
+- **Wait (keep doing what I do)**: a step that starts and stops nothing. Use *Run for N minutes* or *Until time (HHMM)*, for example to let the current action carry on until 07:00 before the next step.
 
 ## An entry
 `Skill + target`, a **stop rule**, and an optional **condition**.
 
-Stop rules: gain N of the target's item; until you own N of the target's item; until you own N of **any picked item**; until skill level N; for N minutes; kill N enemies (combat only); until stopped.
+Stop rules: gain N of the target's item; until you own N of the target's item; until you own N of **any picked item**; until skill level N; **gain N XP** in the skill; **until you have N gold**; for N minutes; **until a time of day** (type it as HHMM: 2330 = 23:30, tomorrow when that time has passed); kill N enemies (combat only); until stopped.
+A goal on mastery level is not offered: the game has no per-action mastery the mod can read.
 Conditions (checked when the entry's turn comes; if not met the entry is skipped with a reason): always; own fewer than / at least N of the target's item or of any picked item; skill level below / at least N.
 Item rules and conditions use the **Item** row: type 2+ letters, pick from the list. Counts are bank counts.
 Fishing, Thieving and Combat have no single product, so use level, time, picked-item or (combat) kill rules.
@@ -45,6 +48,21 @@ Below it there are no tabs: the **steps** fill the left and a **side pane** on t
 - **Saved queues & sharing** (summary: how many are saved): Load / ✕ per saved queue, *Save as*, *Share code* + Import, and Copy a share code.
 All section headers always stay visible; when the window is small only the open section scrolls. The bar above the steps says **Steps (N)** or **N selected**; its buttons (▲ ▼ Group Duplicate Copy Remove) are greyed out until something is selected (All and Paste always work).
 Each step is a card: skill badge, name, goal chip, state (Waiting / Running / Done / Failed), a progress bar with what it has reached and the time left, and a note line for conditions, loadout, extra goals or why it failed. Steps added together by the ingredients switch form a **plan** (a group; the same thing a hand-made group is, see "Groups and keep stocked"): one gold header card (name such as "Copper Dagger · own 60", state, a bar for the whole plan, "2 of 3 steps done", time left, **Run** from its first unfinished step, ✕ to remove the whole plan, ▼/▶ to fold the steps away) above its step cards. Click the header to select the whole plan, drag it to move it as one. Plans survive copy, duplicate, saved queues and share codes (copies get their own plan). If another step is dragged into the middle of a plan the plan simply becomes plain steps again (a lone step has no header). Failed and skipped steps have a **Retry** button, waiting ones **Run** (run from here). Use drag, or select and use the ▲▼ above the list. Headings use the ribbon cream. Dev: `tab 0-2` (0 = add form, 1 = safety rules, 2 = saved queues; 3 = when the queue ends), `section 0-3`, `compact on|off`, `form skill|target|rule|value|when|whenValue|on/off` (fill the add form and print the preview), `addform …` (same, then press Add), `fold` (fold/unfold the first plan), `dmove a b [before|after]` (the drag logic without a mouse; b = `h` drops on the first plan header). When the game window is in the background macOS throttles it, so screenshots and dev commands lag by seconds.
+
+## History
+The **History** section of the side pane lists the last 300 runs (newest first, `history.json`): when, what, Done / Failed / Skipped / Stopped, how long, the XP and items it brought in, and per hour. The header says today's total. **Clear** forgets it.
+
+## Notifications
+When the queue finishes, a step fails, the character dies or a safety rule pauses the queue: a banner at the top of the game (click it to open the window), a desktop notification (Windows toast, macOS notification centre, Linux `notify-send`) and, on a paired phone, a banner and a buzz on the Phone Remote page (a real phone notification only when the browser allows it). Settings: *Banner in the game*, *Desktop notification*, *Also for every finished step* (off by default).
+
+## Mini bar
+While the window is closed a small bar sits at the bottom right of the game: the running step, its progress, time left and finish time, **❚❚ / ▶**, **+ Queue** and **☰** (open the window; clicking the bar does that too). **+ Queue** adds what your character is doing right now (any skill or fight, including one you started yourself in the game) at the end of the queue: run for 30 minutes, or 50 kills for a fight; change it in the window. Setting: *Mini bar in the game*.
+
+## Finish times, search, recent steps, examples
+- Every step with an estimate shows when it should be done (`1h 20m → 23:40`), counting the steps before it; the list header and the NOW line say when the whole queue is done.
+- **Find a step** above the list hides steps whose skill, name, goal or group name does not contain the text.
+- **Recent** at the top of *Add a step*: the last six different single steps you added; one click adds the same step again.
+- **Queues ▾ → Example:** ready-made plans built from what the character has unlocked: *Gather round* (20 minutes of Best XP/h in up to three gathering skills, repeating ∞), *Every gathering skill +1 level*, *Overnight: mine until 07:00*, *Sell junk and carry on*.
 
 ## Shortcuts and small helpers
 With the window open (and not while typing in a box): **Del** removes the selected steps, **Ctrl+A** selects all, **Ctrl+C / Ctrl+V** copy / paste steps, **Ctrl+D** duplicates, **Ctrl+↑ / Ctrl+↓** move the selection, **Ctrl+Z** undoes the last change (as the toast's Undo), **Esc** clears the selection (and so goes back to the add form). **Enter** in the add form's amount boxes adds the step. The list header shows the number of steps and the estimated time for what is left ("Steps (5) · ~8h 20m"; "+" when some steps cannot be estimated yet); its tooltip lists the keys. Clicking the name on the **NOW** line scrolls the list to the running step, and opening the window does that by itself. The **Safety** chip in the header says how many safety rules are on (green), turns red when a fight is queued with none on, lists them in its tooltip and opens the Safety rules section. Drop-downs show their full text as a tooltip; long text in the window ends in "…" instead of being cut off. The open section of the side pane is remembered (fourth number in `window.json`). Drop-down texts are short ("Gain more", "Own a total of", "I own fewer than"…) because the line caption already says "Until" / "Only if"; the hint under each line spells the rule out.
@@ -83,11 +101,15 @@ In the add form, the **Loadout (fights)** row (shown for fights) picks one of yo
 ## Safety rules
 Guards checked about 15 times a second while the queue runs. Add them in the **Safety rules** section of the side pane. Kinds: **HP below %**, **combat food below N**, **ammo or spell casts below N**, **prayer points below N** (these four apply to fights only), **picked item below N**, **free bank slots below N**, **gold below N**. Each rule chooses what happens when it trips: **pause the queue** (the action stops and the step notes why) or **skip the running step** and carry on with the next one (a keep-stocked step that trips is rejected and retried later instead). Each rule has an On/Off toggle and ✕. Dev: `hp`, `guard hp|food|item <n> [item]`, `guard clear`, `restart-sim`.
 
+**Sell junk first** (free bank slots only): before the rule pauses or skips, it sells every item on the **junk list** (under the rules, in the same section; search an item and press **+ Junk**). Only when that did not free enough slots does it stop anything. It tries at most every 5 seconds. The example *Sell junk and carry on* in **Queues ▾** adds such a rule (below 3 free slots).
+
 ## Groups and keep stocked
 Select steps and press **Group** to put them under one header you can rename, fold, drag as a block and **Ungroup** again; **+** on the header makes the next step you add go into that group. Plans made by the ingredients switch are groups too.
 A group has two switches on its header:
 - **On/Off**: an Off group is ignored by the runner (its steps stay in the list).
 - **Keep stocked**: instead of running its steps once, in order, the queue watches them. A step in a keep-stocked group runs whenever its "only if" condition says it is needed (for example *only if you own fewer than 200 Copper Ore*) until its own goal is met (*until you own 500*). It then goes back to waiting, noted "topped up HH:MM". Keep-stocked steps come first: while an ordered step runs, the queue checks about once a second, and if a keep-stocked step is needed it parks the current step (progress kept, note "paused while … tops up"), runs the refill, and resumes the parked step where it left off. If a keep-stocked step cannot start, it is retried after two minutes. When only keep-stocked groups are left, the idle action runs ("Keeping stocked") and they stay watched; if they are all Off the queue ends, and switching one On wakes it.
+- **↻ Repeat** (ordered groups): click to cycle *1×, 2, 3, 5, 10 times, ∞*. When every step of a round is done (at least one Done, none waiting), all steps of the group go back to waiting and the next round starts; the button shows the round (`↻ 2/5`). ∞ runs until you stop it. A round in which nothing could run does not loop.
+
 This replaces the old interrupt rules and the "Repeat queue" switch. Older queue files are converted on load: each enabled interrupt becomes a step in one "Keep stocked" group at the end ("own fewer than *Below*, run until you own *RefillTo*"), and the Repeat flag is dropped. Time spent on a keep-stocked refill does not count against a timed step.
 
 ## Window

@@ -10,6 +10,9 @@ public sealed class TaskQueueMod : IMod
     private Dev? _dev;
     private Pace _pace = null!;
     private PhoneApi? _phone;
+    private Notifier? _notify;
+    private Hud? _hud;
+    private History _history = null!;
 
     public void Initialize(IModContext context)
     {
@@ -21,12 +24,15 @@ public sealed class TaskQueueMod : IMod
         _model.Load();
         _pace = new Pace(context.DataDirectory);
         _runner = new Runner(context, _model, _pace);
-        _window = new QueueWindow(context, _model, _runner, new SavedQueues(context.DataDirectory, _model));
+        _history = new History(context.DataDirectory); _runner.History = _history;
+        _window = new QueueWindow(context, _model, _runner, new SavedQueues(context.DataDirectory, _model)) { History = _history };
+        _notify = new Notifier(context, () => { if (!_window.Visible) _window.Toggle(); }); _runner.Notify = _notify; _phone.Notify = _notify;
+        _hud = new Hud(context, _model, _runner, _window);
         _dev = new Dev(context, _model, _runner, _window);
         _phone = new PhoneApi(context, _model, _runner); ModServices.Register<IPhoneBridge>(_phone);
         context.AddWindow("Task Queue", _window.Toggle, Godot.Key.F7, topBarButton: true);
         context.Log.Info($"Task Queue loaded ({_model.Entries.Count} saved entries).");
     }
 
-    public void Shutdown() { _dev?.ResetSpeed(); if (_phone != null) ModServices.Unregister<IPhoneBridge>(_phone); _model.Save(); _pace.Save(); _window.Dispose(); Skills.UnhookKills(); }
+    public void Shutdown() { _dev?.ResetSpeed(); if (_phone != null) ModServices.Unregister<IPhoneBridge>(_phone); _model.Save(); _pace.Save(); _window.Dispose(); _notify?.Dispose(); _hud?.Dispose(); Skills.UnhookKills(); }
 }

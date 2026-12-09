@@ -65,7 +65,9 @@ internal sealed partial class QueueWindow
             if (!e.IsOrdered() || e.State is not (EntryState.Pending or EntryState.Running)) continue;
             if (_runner.Estimate(e, TargetOf(e)) is double ms) total += ms; else unknown = true;
         }
-        return total <= 0 ? "" : $"~{Pace.Format(total)}{(unknown ? "+" : "")}";
+        if (total <= 0) return "";
+        var at = unknown ? "" : QueueDoneAt();
+        return $"~{Pace.Format(total)}{(unknown ? "+" : "")}" + (at != "" ? $" (done {at})" : "");
     }
 
     /// <summary>The header chip: how many safety rules are on; red when a fight is queued with none.</summary>

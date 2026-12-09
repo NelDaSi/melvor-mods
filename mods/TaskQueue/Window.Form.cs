@@ -102,6 +102,9 @@ internal sealed partial class QueueWindow
             RuleType.Knowledge => ("knowledge", $"Stops when the constellation has {n} knowledge in total."),
             RuleType.Nodes => ("nodes", $"Stops when {n} minor nodes are available."),
             RuleType.Minutes => ("minutes", $"Stops after {n} minutes."),
+            RuleType.XpGain => ("XP", $"Stops after it has gained {n} {skill} XP."),
+            RuleType.GoldAtLeast => ("gold", $"Stops once you have {n} gold."),
+            RuleType.Clock => ("", $"Stops at {nv / 100 % 24:00}:{nv % 100 % 60:00} (type the time as 4 digits: 2330 = 23:30; tomorrow if that time has passed)."),
             RuleType.Forever => ("", "Never stops by itself, so the steps after it won't run until you move on."),
             _ => ("", "Does it once, then moves on."),
         };
@@ -123,6 +126,7 @@ internal sealed partial class QueueWindow
     {
         if (_guardKind == null) return;
         _guardItemBox.Visible = _guardKind.Selected == 2;
+        if (_guardJunk != null) _guardJunk.GetParent<Control>().Visible = _guardKind.Selected == 3;
         _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", 3 => "free slots", 4 => "shots or casts", 5 => "prayer points", 6 => "gold", _ => _gItemPick.Selected >= 0 && _gItemPick.Selected < _gItemMatches.Count ? _gItemMatches[_gItemPick.Selected].Name : "(pick the item above)" };
     }
 
@@ -226,6 +230,7 @@ internal sealed partial class QueueWindow
             foreach (var st in steps) { st.GroupId = gid; st.GroupName = gname; }
         }
         var snapAdd = _model.SnapshotFile();
+        if (steps.Count == 1) _model.Remember(steps[0]);
         _model.InsertAfter(into is { Count: > 0 } ? into[^1] : null, steps); _pendingGoals.Clear(); ShowPending(); _addGroup = null;
         ShowToast($"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "  " + note : ""), snapAdd);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
@@ -276,6 +281,6 @@ internal sealed partial class QueueWindow
             item = _gItemMatches[_gItemPick.Selected];
         }
         _msg.Text = "";
-        _model.AddGuard(new Guard { Kind = kind, Value = v, SkipStep = _guardAct.Selected == 1, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
+        _model.AddGuard(new Guard { Kind = kind, Value = v, SkipStep = _guardAct.Selected == 1, SellJunk = kind == GuardKind.BagSlotsBelow && _guardJunk.ButtonPressed, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 }

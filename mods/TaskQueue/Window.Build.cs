@@ -65,10 +65,13 @@ internal sealed partial class QueueWindow
             foreach (var nm in Saved.Names) qpop.AddItem("Load: " + nm, 100 + i++);
             if (i > 0) qpop.AddSeparator();
             qpop.AddItem("Save the current queue…", 1); qpop.AddItem("Manage saved queues", 2);
+            qpop.AddSeparator("Examples");
+            for (int k = 0; k < Examples.Length; k++) qpop.AddItem("Example: " + Examples[k], 200 + k);
         };
         qpop.IdPressed += id =>
         {
-            if (id >= 100) { var names = Saved.Names.ToList(); int k = (int)id - 100; if (k < names.Count) LoadSavedNamed(names[k]); }
+            if (id >= 200) { var m = AddExample((int)id - 200); if (m != "") _msg.Text = m; }
+            else if (id >= 100) { var names = Saved.Names.ToList(); int k = (int)id - 100; if (k < names.Count) LoadSavedNamed(names[k]); }
             else { OpenSection(SecSaved); if (id == 1) _saveName.GrabFocus(); }
         };
         var rightRow = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter }; rightRow.AddThemeConstantOverride("separation", 6);
@@ -100,6 +103,7 @@ internal sealed partial class QueueWindow
         SelBtn("Paste", "Insert steps from the clipboard after the selection (or at the end)", PasteSteps, false);
         SelBtn("Remove", "Remove the selected steps", () => RemoveSelected());
         left.AddChild(sel);
+        left.AddChild(BuildFilter());
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; _rows.AddThemeConstantOverride("separation", 5);
         _scroll = scroll; scroll.AddChild(_rows); left.AddChild(scroll);
@@ -142,6 +146,7 @@ internal sealed partial class QueueWindow
         _target = Drop(new OptionButton());
         _target.ItemSelected += _ => { _pendingGoals.Clear(); ShowPending(); FillRules(); if (_loadoutPick != null) FillLoadouts(); RefreshForm(); };
         _whatBox = Line("Do", _skill, _target);
+        _addBox.AddChild(BuildRecent());
         _addBox.AddChild(_whatBox);
 
         _itemSearch = new LineEdit { PlaceholderText = "search item…", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(60, 0) };
@@ -260,13 +265,17 @@ internal sealed partial class QueueWindow
             RefreshGuardForm();
         };
         _guardAct = Drop(new OptionButton()); _guardAct.AddItem("pause the queue"); _guardAct.AddItem("skip the step, carry on");
+        _guardJunk = new CheckBox { Text = "sell the junk list first", TooltipText = "Before it pauses or skips: sell everything on the junk list (below). Only when that does not free enough slots does it stop anything." };
         _guardForm.AddChild(Line("When", _guardKind));
         _guardItemBox = Line("Item", _gItemSearch, _gItemPick); _guardForm.AddChild(_guardItemBox);
         _guardForm.AddChild(Line("drops below", _guardValue, _guardUnit));
         _guardForm.AddChild(Line("then", _guardAct));
+        _guardForm.AddChild(Line("", _guardJunk));
         var addG = gs.Button(new Button { Text = "+ Add safety rule", CustomMinimumSize = new Vector2(0, 34) }); addG.Pressed += AddGuard; _guardForm.AddChild(addG);
         RefreshGuardForm();
         guardBody.AddChild(_guardForm);
+        guardBody.AddChild(new HSeparator());
+        guardBody.AddChild(BuildJunk());
 
         // ======== section: when the queue ends
         var idleBody = new VBoxContainer(); idleBody.AddThemeConstantOverride("separation", 6);
@@ -274,7 +283,7 @@ internal sealed partial class QueueWindow
         var idleClear = gs.Button(new Button { Text = "Do nothing", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Stand still once the queue has finished" }); idleClear.Pressed += () => { _model.Idle = null; _model.Touch(); };
         var idleRow = new HBoxContainer(); idleRow.AddThemeConstantOverride("separation", 8); idleRow.AddChild(_idleLabel); idleRow.AddChild(idleClear);
         idleBody.AddChild(Card(idleRow));
-        _idleSkill = Drop(new OptionButton()); foreach (var n in Skills.Names.Where(n => n is not ("Sell" or "Equip"))) _idleSkill.AddItem(n);
+        _idleSkill = Drop(new OptionButton()); foreach (var n in Skills.Names.Where(n => n is not ("Sell" or "Equip" or "Wait"))) _idleSkill.AddItem(n);
         _idleSkill.ItemSelected += _ => FillIdleTargets();
         _idleTarget = Drop(new OptionButton());
         idleBody.AddChild(Line("Then do", _idleSkill, _idleTarget));
@@ -297,7 +306,7 @@ internal sealed partial class QueueWindow
         FillSaved();
 
         _secs.Clear();
-        foreach (var (title, body) in new (string, Control)[] { ("Add a step", addBody), ("Safety rules", guardBody), ("When the queue ends", idleBody), ("Saved queues & sharing", savedBody) })
+        foreach (var (title, body) in new (string, Control)[] { ("Add a step", addBody), ("Safety rules", guardBody), ("When the queue ends", idleBody), ("Saved queues & sharing", savedBody), ("History", BuildHistory()) })
             paneBox.AddChild(SectionFold(title, body));
 
         // toast: what just happened, with Undo when it can be undone
@@ -319,7 +328,7 @@ internal sealed partial class QueueWindow
         box.AddChild(bottom);
         ApplySize(holder, _size);
         _formReady = true; RefreshForm();
-        OpenSection(_startSec is >= 0 and <= SecSaved ? _startSec : SecAdd);
+        OpenSection(_startSec is >= 0 and <= SecHistory ? _startSec : SecAdd);
         ApplyCompactChrome();
         margin.AddChild(box); panel.AddChild(margin); back.AddChild(panel); holder.AddChild(back);
     }

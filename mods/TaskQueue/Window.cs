@@ -82,7 +82,7 @@ internal sealed partial class QueueWindow
     {
         // short: they sit in a narrow drop-down after "Until"; the hint line under it spells the rule out
         (RuleType.Gain, "Gain more"), (RuleType.OwnAtLeast, "Own a total of"),
-        (RuleType.ItemAtLeast, "Own (other item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach level"), (RuleType.KnowledgeGain, "Gain knowledge"), (RuleType.Knowledge, "Reach knowledge"), (RuleType.Nodes, "Reach minor nodes"), (RuleType.Minutes, "Run for"), (RuleType.Forever, "Keep going"),
+        (RuleType.ItemAtLeast, "Own (other item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach level"), (RuleType.KnowledgeGain, "Gain knowledge"), (RuleType.Knowledge, "Reach knowledge"), (RuleType.Nodes, "Reach minor nodes"), (RuleType.Minutes, "Run for"), (RuleType.XpGain, "Gain XP"), (RuleType.GoldAtLeast, "Have gold"), (RuleType.Clock, "Until time (HHMM)"), (RuleType.Forever, "Keep going"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
@@ -149,7 +149,9 @@ internal sealed partial class QueueWindow
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
         RuleType? keepRule = _shownRules.Count > 0 && _rule.Selected >= 0 ? PickedRule() : null;
         if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); if (_formReady) RefreshForm(); return; }
-        _shownRules = Rules.Where(r => r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
+        _shownRules = Rules.Where(r => t?.Skill == "Wait" ? r.Rule is RuleType.Minutes or RuleType.Clock
+            : r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule is RuleType.LevelReach or RuleType.XpGain ? t?.IsCombat != true
+            : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast or RuleType.GoldAtLeast or RuleType.Clock).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
         int ri = keepRule == null ? -1 : _shownRules.FindIndex(r => r.Rule == keepRule);

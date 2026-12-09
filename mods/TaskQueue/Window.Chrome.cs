@@ -8,7 +8,7 @@ namespace TaskQueue;
 internal sealed partial class QueueWindow
 {
     /// <summary>Old tab numbers (dev driver, older callers): 0 = steps / add form, 1 = rules, 2 = saved queues.</summary>
-    public void ShowTab(int i) => OpenSection(i switch { 1 => SecSafety, 2 => SecSaved, 3 => SecIdle, _ => SecAdd });
+    public void ShowTab(int i) => OpenSection(i switch { 1 => SecSafety, 2 => SecSaved, 3 => SecIdle, 4 => SecHistory, _ => SecAdd });
 
     /// <summary>Open one section of the side pane and fold the others.</summary>
     public void OpenSection(int i)
@@ -31,7 +31,8 @@ internal sealed partial class QueueWindow
     /// <summary>The short text on the right of each section header, so the folded ones still say what they hold.</summary>
     private void RefreshSummaries()
     {
-        if (_secs.Count < 4) return;
+        if (_secs.Count < 5) return;
+        var today = History?.Today(); _secs[SecHistory].Sum.Text = today is { Runs: > 0 } tt ? $"today {tt.Runs} runs, {Pace.Format(tt.Ms)}" : "";
         int on = _model.Guards.Count(g => g.Enabled), all = _model.Guards.Count;
         _secs[SecAdd].Sum.Text = _addGroup != null ? "into a group" : _selected.Count > 1 ? $"{_selected.Count} selected" : "";
         _secs[SecSafety].Sum.Text = all == 0 ? "none yet" : on == all ? $"{all} on" : $"{on} of {all} on";
@@ -116,7 +117,8 @@ internal sealed partial class QueueWindow
     {
         int open = _model.Entries.Count(e => e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running);
         var left = TotalLeft().Trim().TrimStart('(').TrimEnd(')');
-        return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
+        var at = QueueDoneAt();
+        return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + (at != "" ? $" (at {at})" : "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
     }
 
     // ---- toast with undo
@@ -184,7 +186,7 @@ internal sealed partial class QueueWindow
         var keep = _idleShown.Count > 0 && _idleTarget.Selected >= 0 && _idleTarget.Selected < _idleShown.Count ? _idleShown[_idleTarget.Selected].Id : null;
         _idleTarget.Clear();
         string sk = _idleSkill.Selected >= 0 ? _idleSkill.GetItemText(_idleSkill.Selected) : "";
-        _idleShown = _targets.Where(t => t.Unlocked && t.Skill == sk && t.Instant == null).ToList();
+        _idleShown = _targets.Where(t => t.Unlocked && t.Skill == sk && t.Instant == null && t.Id != Skills.BestId).ToList();
         foreach (var t in _idleShown) _idleTarget.AddItem(t.Name);
         int again = keep == null ? -1 : _idleShown.FindIndex(t => t.Id == keep); if (again >= 0) _idleTarget.Select(again);
     }
