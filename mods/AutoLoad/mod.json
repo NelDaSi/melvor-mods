@@ -1,0 +1,7 @@
+{
+  "id": "auto-load",
+  "name": "Auto Load",
+  "version": "0.1.0",
+  "assembly": "AutoLoad.dll",
+  "dependencies": []
+}
