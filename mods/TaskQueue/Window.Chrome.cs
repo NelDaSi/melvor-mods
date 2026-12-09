@@ -4,16 +4,59 @@ using MelvorMods;
 
 namespace TaskQueue;
 
-/// <summary>The Task Queue window: header, tabs, footer, toast and undo, shared styling helpers.</summary>
+/// <summary>The Task Queue window: header, side-pane sections, compact switch, toast and undo, shared styling helpers.</summary>
 internal sealed partial class QueueWindow
 {
-    private List<Control> _pages = new();
+    /// <summary>Old tab numbers (dev driver, older callers): 0 = steps / add form, 1 = rules, 2 = saved queues.</summary>
+    public void ShowTab(int i) => OpenSection(i switch { 1 => SecSafety, 2 => SecSaved, 3 => SecIdle, _ => SecAdd });
 
-    private List<Button> _tabs = new();
-
-    public void ShowTab(int i)
+    /// <summary>Open one section of the side pane and fold the others.</summary>
+    public void OpenSection(int i)
     {
-        for (int k = 0; k < _pages.Count; k++) { _pages[k].Visible = k == i; _tabs[k].SetPressedNoSignal(k == i); _tabs[k].Modulate = k == i ? Colors.White : new Color(0.75f, 0.75f, 0.75f); }
+        if (_secs.Count == 0) return;
+        _openSec = Math.Clamp(i, 0, _secs.Count - 1);
+        for (int k = 0; k < _secs.Count; k++)
+        {
+            var (head, _, body, title) = _secs[k]; bool open = k == _openSec;
+            body.Visible = open;
+            body.GetParent<Control>().SizeFlagsVertical = open ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin;
+            if (open) { _paneScroll = (ScrollContainer)body; _paneScroll.ScrollVertical = 0; }
+            head.Text = (open ? "▾  " : "▸  ") + (k == SecAdd && _selected.Count == 1 ? "Edit step" : title);
+            head.Modulate = open ? Colors.White : new Color(0.82f, 0.82f, 0.82f);
+        }
+        RefreshSummaries();
+    }
+
+    /// <summary>The short text on the right of each section header, so the folded ones still say what they hold.</summary>
+    private void RefreshSummaries()
+    {
+        if (_secs.Count < 4) return;
+        int on = _model.Guards.Count(g => g.Enabled), all = _model.Guards.Count;
+        _secs[SecAdd].Sum.Text = _addGroup != null ? "into a group" : _selected.Count > 1 ? $"{_selected.Count} selected" : "";
+        _secs[SecSafety].Sum.Text = all == 0 ? "none yet" : on == all ? $"{all} on" : $"{on} of {all} on";
+        _secs[SecSafety].Sum.Modulate = all == 0 ? new Color(1f, 0.75f, 0.6f) : Colors.White;
+        _secs[SecIdle].Sum.Text = _model.Idle == null ? "stand still" : _model.Idle.TargetName;
+        int saved = Saved.Names.Count();
+        _secs[SecSaved].Sum.Text = saved == 0 ? "none" : $"{saved} saved";
+        var head0 = _secs[SecAdd].Head; head0.Text = (_openSec == SecAdd ? "▾  " : "▸  ") + (_selected.Count == 1 ? "Edit step" : "Add a step");
+    }
+
+    /// <summary>Switch the compact view (one line per step) on or off and remember it.</summary>
+    public void SetCompact(bool on)
+    {
+        _compact = on; SaveSize();
+        if (_compactBtn != null) { _compactBtn.SetPressedNoSignal(on); _compactBtn.Modulate = on ? new Color(0.7f, 1f, 0.7f) : Colors.White; }
+        ApplyCompactChrome(); _dirty = true;
+    }
+
+    /// <summary>The parts outside the list that change with the compact view: a slimmer header strip.</summary>
+    private void ApplyCompactChrome()
+    {
+        if (_startPause == null) return;
+        _startPause.CustomMinimumSize = new Vector2(_compact ? 96 : 116, _compact ? 40 : 56);
+        _totalLine.Visible = !_compact;
+        if (_compactBtn != null) _compactBtn.Modulate = _compact ? new Color(0.7f, 1f, 0.7f) : Colors.White;
+        _rows.AddThemeConstantOverride("separation", _compact ? 3 : 5);
     }
 
     private static readonly Color Muted = new(0.70f, 0.67f, 0.60f);
@@ -99,32 +142,6 @@ internal sealed partial class QueueWindow
         _undoBtn.Visible = _undoSnap != null && text == _undoText;
     }
 
-    /// <summary>The footer: one chip per safety rule (click to switch it on/off), and shortcuts.</summary>
-    private void RefreshFooter()
-    {
-        if (_footer == null) return;
-        foreach (var c in _footer.GetChildren()) { _footer.RemoveChild(c); c.QueueFree(); }
-        var gs = _ctx.GameStyle;
-        var cap = new Label { Text = "SAFETY" }; cap.AddThemeFontSizeOverride("font_size", 11); cap.AddThemeColorOverride("font_color", Muted); _footer.AddChild(cap);
-        Button Chip(string text, Action act, string tip, Color? tint = null)
-        {
-            var b = gs.Button(new Button { Text = text, TooltipText = tip });
-            b.AddThemeFontSizeOverride("font_size", 12); if (tint is Color c) b.Modulate = c;
-            b.Pressed += act; _footer.AddChild(b); return b;
-        }
-        var guards = _model.Guards.ToList();
-        if (guards.Count == 0) { var none = new Label { Text = "no safety rules" }; none.AddThemeFontSizeOverride("font_size", 12); none.AddThemeColorOverride("font_color", Muted); _footer.AddChild(none); }
-        foreach (var gd in guards.Take(3))
-        {
-            var g2 = gd;
-            Chip((g2.SkipStep ? "Skip step if " : "Pause if ") + g2.Describe(), () => { g2.Enabled = !g2.Enabled; _model.Touch(); }, g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on.", g2.Enabled ? new Color(0.7f, 1f, 0.7f) : new Color(0.6f, 0.6f, 0.6f));
-        }
-        if (guards.Count > 3) Chip($"+{guards.Count - 3} more", () => ShowTab(1), "See all rules");
-        Chip($"Saved queues: {Saved.Names.Count()}", () => ShowTab(2), "Open the Saved tab");
-        _footer.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        Chip("+ Add rule", () => ShowTab(1), "Open the Rules tab to add a safety rule");
-    }
-
     /// <summary>A heading inside a tab, in the cream of the game's ribbons.</summary>
     private static Label Section(string text)
     {
@@ -198,6 +215,72 @@ internal sealed partial class QueueWindow
         var bold = GameFont("Bold"); if (bold != null) l.AddThemeFontOverride("font", bold);
         l.AddThemeFontSizeOverride("font_size", 14); l.AddThemeColorOverride("font_color", fg);
         p.AddChild(l); return p;
+    }
+
+    /// <summary>Compact view: one step on one short line (badge, name, goal, a thin bar, time left, state, Run/Retry, ✕).
+    /// Conditions, loadout, extra goals and notes move into the tooltip; a failed step shows its note in the line.</summary>
+    private PanelContainer StepRow(QueueEntry entry, int n, string? product, string when, string left, SkillTarget? tgt, bool child = false)
+    {
+        var gs = _ctx.GameStyle;
+        var (word, col) = entry.State switch
+        {
+            EntryState.Running => ("Running", Gold), EntryState.Done => ("Done", Green), EntryState.Failed => ("Failed", Salmon),
+            EntryState.Skipped => ("Skipped", Muted), _ => ("Waiting", Muted),
+        };
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
+        if (child) row.AddChild(new Control { CustomMinimumSize = new Vector2(14, 0), MouseFilter = Control.MouseFilterEnum.Ignore });
+        row.AddChild(Grip());
+        var badge = Badge(entry.Skill); badge.CustomMinimumSize = new Vector2(26, 26); badge.GetChild<Label>(0).AddThemeFontSizeOverride("font_size", 11); row.AddChild(badge);
+        var bold = GameFont("Bold");
+        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, CustomMinimumSize = new Vector2(60, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
+        if (bold != null) name.AddThemeFontOverride("font", bold); name.AddThemeFontSizeOverride("font_size", 14);
+        row.AddChild(name);
+        var goal = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, CustomMinimumSize = new Vector2(40, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 0.7f, VerticalAlignment = VerticalAlignment.Center };
+        goal.AddThemeFontSizeOverride("font_size", 12); goal.AddThemeColorOverride("font_color", Muted);
+        row.AddChild(goal);
+        var bar = Bar(5); bar.CustomMinimumSize = new Vector2(60, 5); bar.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; bar.SizeFlagsStretchRatio = 0.9f; bar.Value = _runner.FractionFor(entry, tgt);
+        BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
+        row.AddChild(bar);
+        var prog = entry.State == EntryState.Running ? _runner.Progress : "";
+        var rightText = entry.State == EntryState.Failed && entry.Note != "" ? entry.Note : (prog + (left != "" ? (prog != "" ? " · " : "") + left : "")).Trim();
+        var right = new Label { Text = rightText, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true, CustomMinimumSize = new Vector2(78, 0), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+        right.AddThemeColorOverride("font_color", entry.State == EntryState.Failed ? Salmon : Muted); right.AddThemeFontSizeOverride("font_size", 12);
+        row.AddChild(right);
+        var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(54, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        st.AddThemeColorOverride("font_color", col); st.AddThemeFontSizeOverride("font_size", 12); if (bold != null) st.AddThemeFontOverride("font", bold);
+        row.AddChild(st);
+        Button Small(string text, string tip) { var b = gs.Button(new Button { Text = text, TooltipText = tip, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(30, 24) }); b.AddThemeFontSizeOverride("font_size", 12); return b; }
+        if (entry.State is EntryState.Failed or EntryState.Skipped)
+        {
+            var retry = Small("Retry", "Try this step again"); retry.Modulate = new Color(1f, 0.85f, 0.5f);
+            retry.Pressed += () => { entry.State = EntryState.Pending; entry.Note = ""; _model.Touch(); if (_runner.State != RunnerState.Running) { PrepareRestart(); _runner.Start(); } };
+            row.AddChild(retry);
+        }
+        else if (entry.State == EntryState.Pending && !entry.IsKeep())
+        {
+            var go = Small("Run", "Run from here: skip the steps before, start this one and carry on"); go.Pressed += () => _runner.RunFrom(entry); row.AddChild(go);
+        }
+        else row.AddChild(new Control { CustomMinimumSize = new Vector2(40, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // keep the ✕ column lined up
+        var del = Small("✕", "Remove this step");
+        del.Pressed += () => { var snap = _model.SnapshotFile(); if (_runner.Current == entry) _runner.Pause(); _selected.Remove(entry); _model.Remove(entry); ShowToast($"Removed '{entry.TargetName}'.", snap); };
+        row.AddChild(del);
+
+        var tip = new List<string> { $"{entry.Skill}: {entry.TargetName}  ·  {entry.Describe(product)}" };
+        if (when != "") tip.Add(when);
+        if (entry.Loadout != "") tip.Add("loadout " + entry.LoadoutName);
+        if (entry.Extra.Count > 0) tip.Add("+" + entry.Extra.Count + " more goal" + (entry.Extra.Count == 1 ? "" : "s"));
+        if (entry.Note != "") tip.Add(entry.Note);
+        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = string.Join("\n", tip) };
+        bool sel = _selected.Contains(entry);
+        var bg = entry.State == EntryState.Running ? new Color(0.14f, 0.12f, 0.07f, 0.95f) : new Color(0.05f, 0.05f, 0.05f, 0.85f);
+        var border = sel ? new Color(0.93f, 0.84f, 0.6f) : entry.State == EntryState.Failed ? new Color(0.55f, 0.29f, 0.23f) : entry.State == EntryState.Running ? new Color(0.55f, 0.43f, 0.18f) : new Color(0.22f, 0.22f, 0.22f);
+        var sb = Round(bg, border, 5, 0); sb.ContentMarginLeft = 8; sb.ContentMarginRight = 6; sb.ContentMarginTop = 2; sb.ContentMarginBottom = 2;
+        if (sel) sb.SetBorderWidthAll(2);
+        card.AddThemeStyleboxOverride("panel", sb);
+        if (entry.State is EntryState.Done or EntryState.Skipped) card.Modulate = new Color(1, 1, 1, 0.72f);
+        card.AddChild(row);
+        card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left } mb) SelectClick(entry, mb.CtrlPressed || mb.MetaPressed, mb.ShiftPressed); };
+        return card;
     }
 
     /// <summary>One step of the queue: skill badge, name, goal, state, a progress bar and what is left.</summary>

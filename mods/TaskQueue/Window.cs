@@ -27,7 +27,6 @@ internal sealed partial class QueueWindow
     private string? _undoSnap;
     private string _undoText = "", _lastToast = "";
     private ulong _toastAt;
-    private HBoxContainer _footer = null!;
     private MenuButton _queuesMenu = null!;
     public SavedQueues Saved { get; }
     private LineEdit _saveName = null!, _codeBox = null!;
@@ -49,12 +48,22 @@ internal sealed partial class QueueWindow
     public Label? SampleLabel => _selLabel;
     private int _frames;
     // editor pane
-    private const float PaneW = 380;
+    private const float PaneW = 440, CapW = 58;
+    private const int SecAdd = 0, SecSafety = 1, SecIdle = 2, SecSaved = 3;
+    private readonly List<(Button Head, Label Sum, Control Body, string Title)> _secs = new();
+    private int _openSec = -1;
+    private ScrollContainer _paneScroll = null!;
+    private PanelContainer _stripCard = null!;
+    private readonly List<Button> _selBtns = new();
+    // compact view: one line per step (remembered in window.json)
+    private bool _compact;
+    private Button _compactBtn = null!;
     private bool _formReady;
-    private VBoxContainer _addBox = null!, _editBox = null!, _whatBox = null!, _itemBox = null!, _loadoutBox = null!, _stepForm = null!, _guardForm = null!, _editValueRow = null!;
+    private VBoxContainer _addBox = null!, _editBox = null!, _stepForm = null!, _guardForm = null!, _editValueRow = null!;
+    private BoxContainer _whatBox = null!, _itemBox = null!, _loadoutBox = null!;
     private PanelContainer _ingrBox = null!, _previewBox = null!;
     private Button _ingr = null!;
-    private Label _previewLbl = null!, _editTitle = null!, _editName = null!, _editGoal = null!, _editInfo = null!;
+    private Label _previewLbl = null!, _editName = null!, _editGoal = null!, _editInfo = null!;
     private Button _addStepBtn = null!, _editRun = null!, _moreBtn = null!;
     private Label _valueUnit = null!, _whenUnit = null!, _ruleHint = null!, _whenHint = null!;
     private VBoxContainer _moreBox = null!, _editWhenRow = null!;
@@ -62,7 +71,7 @@ internal sealed partial class QueueWindow
     private SpinBox _editWhenVal = null!;
     private Label _guardUnit = null!;
     private OptionButton _guardAct = null!;
-    private VBoxContainer _guardItemBox = null!;
+    private BoxContainer _guardItemBox = null!;
     private OptionButton _idleSkill = null!, _idleTarget = null!; private List<SkillTarget> _idleShown = new();
     private LineEdit _gItemSearch = null!; private OptionButton _gItemPick = null!; private List<(string Id, string Name)> _gItemMatches = new();
     private SpinBox _editValue = null!;
@@ -146,15 +155,15 @@ internal sealed partial class QueueWindow
 
     // ---- resizing: a handle in the bottom-right corner; the window is centred, so each pixel the corner moves is two pixels of size
     private const float MinW = 1000, MinH = 600;
-    private Vector2 _size = new(MinW, MinH);
+    private Vector2 _size = new(1180, 780);   // first open; clamped to the screen
     private string SizePath => System.IO.Path.Combine(_ctx.DataDirectory, "window.json");
 
     private void LoadSize()
     {
-        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: 2 }) _size = new(a[0], a[1]); } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
+        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: >= 2 }) _size = new(a[0], a[1]); _compact = a is { Length: >= 3 } && a[2] > 0; } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
     }
 
-    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
+    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y, _compact ? 1f : 0f })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
 
     /// <summary>Clamp to the minimum and to the screen, then set.</summary>
     private void ApplySize(Control holder, Vector2 want)
