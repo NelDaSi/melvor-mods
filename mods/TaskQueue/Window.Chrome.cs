@@ -94,7 +94,7 @@ internal sealed partial class QueueWindow
     {
         var text = _msg.Text;
         if (text != _lastToast) { _lastToast = text; _toastAt = Godot.Time.GetTicksMsec(); }
-        if (text != "" && Godot.Time.GetTicksMsec() - _toastAt > 9000) { _msg.Text = ""; _undoSnap = null; text = ""; _lastToast = ""; }
+        if (text != "" && Godot.Time.GetTicksMsec() - _toastAt > _ctx.Settings.GetNumber("toast") * 1000) { _msg.Text = ""; _undoSnap = null; text = ""; _lastToast = ""; }
         _toast.Visible = text != "";
         _undoBtn.Visible = _undoSnap != null && text == _undoText;
     }

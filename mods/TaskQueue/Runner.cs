@@ -38,7 +38,7 @@ internal sealed class Runner
     public Runner(IModContext ctx, QueueModel model, Pace pace)
     {
         _ctx = ctx; _model = model; _pace = pace; ctx.Frame += OnFrame; Skills.Log = ctx.Log.Info;
-        _resumePending = model.WasRunning;
+        _resumePending = model.WasRunning && ctx.Settings.GetBool("resume");
         model.BeforeSave += () =>
         {
             if (_current == null || State != RunnerState.Running) return;
@@ -284,7 +284,7 @@ internal sealed class Runner
     private void Reject(QueueEntry e, string note, bool asDone = false)
     {
         e.Resume = false;
-        if (e.IsKeep()) { e.State = EntryState.Pending; e.Note = note; _cooldown[e] = Godot.Time.GetTicksMsec() + 120000; }
+        if (e.IsKeep()) { e.State = EntryState.Pending; e.Note = note; _cooldown[e] = Godot.Time.GetTicksMsec() + (ulong)(_ctx.Settings.GetNumber("retry") * 60000); }
         else { e.State = asDone ? EntryState.Done : EntryState.Failed; e.Note = note; }
     }
 

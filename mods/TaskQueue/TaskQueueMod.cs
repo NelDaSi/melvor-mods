@@ -14,6 +14,9 @@ public sealed class TaskQueueMod : IMod
     public void Initialize(IModContext context)
     {
         Diag.Init(context.Log);
+        context.Settings.Toggle("resume", "Carry on after a restart", "If the queue was running when the game closed, start it again after the character loads.", true);
+        context.Settings.Number("retry", "Retry a keep-stocked step after", "When a keep-stocked step cannot run (for example, missing materials), wait this long before trying it again.", 2, 1, 30, 1, " min");
+        context.Settings.Number("toast", "Undo message stays for", "How long the message with the Undo button stays on screen after you change the queue.", 9, 3, 30, 1, " s");
         _model = new QueueModel(context.DataDirectory);
         _model.Load();
         _pace = new Pace(context.DataDirectory);
