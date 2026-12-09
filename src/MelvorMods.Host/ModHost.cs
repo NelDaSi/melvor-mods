@@ -17,6 +17,7 @@ internal sealed class ModHost
     private readonly List<Loaded> _loaded = new();
     private Assembly? _game;
     private readonly WindowRegistry _windows;
+    private readonly SettingsStore _settings;
     private readonly ModsMenu _menu;
     private readonly TopBar _topBar;
     private readonly ControlChannel _control;
@@ -26,7 +27,8 @@ internal sealed class ModHost
     {
         _modsDir = modsDir; _log = log; _parent = parent;
         _windows = new WindowRegistry(Paths.Home, log);
-        _menu = new ModsMenu(_windows, () => Reload((string?)null), () => AllMods(), SetEnabled, id => Reload(id));
+        _settings = new SettingsStore(Paths.Home, log);
+        _menu = new ModsMenu(_windows, _settings, () => Reload((string?)null), () => AllMods(), SetEnabled, id => Reload(id));
         _windows.Add("host", "Mods", _menu.Toggle, Godot.Key.F1, topBar: true);
         _topBar = new TopBar(_windows);
         _control = new ControlChannel(Path.Combine(Paths.Home, "control"), log, this, _windows, _topBar, _menu);
@@ -107,6 +109,7 @@ internal sealed class ModHost
         try { l.Mod.Shutdown(); } catch (Exception ex) { _log.Error($"Shutdown of '{l.Manifest.Id}' threw", ex); }
         l.Ctx.Dispose();
         _windows.RemoveMod(l.Manifest.Id);
+        _settings.Find(l.Manifest.Id)?.ClearDefs();
         _loaded.Remove(l);
         try { l.Alc.Unload(); } catch (Exception ex) { _log.Error("ALC unload failed", ex); }
         _log.Info($"Unloaded mod {l.Manifest.Id}");
@@ -141,7 +144,7 @@ internal sealed class ModHost
                 ?? throw new InvalidOperationException("No IMod implementation found");
             var data = Path.Combine(Paths.Home, "data", m.Id);
             Directory.CreateDirectory(data);
-            var ctx = new ModContext(m, dir, data, new FileLog(Path.Combine(Paths.Home, "loader.log"), m.Id), _game, _windows);
+            var ctx = new ModContext(m, dir, data, new FileLog(Path.Combine(Paths.Home, "loader.log"), m.Id), _game, _windows, _settings.For(m.Id));
             var mod = (IMod)Activator.CreateInstance(type)!;
             var entry = new Loaded(m, dir, alc, mod, ctx);
             _loaded.Add(entry);
@@ -189,9 +192,10 @@ internal sealed class ModAlc : System.Runtime.Loader.AssemblyLoadContext
 internal sealed class ModContext : IModContext
 {
     private readonly WindowRegistry _windows;
-    public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows)
-    { Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
+    public ModContext(ModManifest m, string dir, string data, IModLog log, Assembly? game, WindowRegistry windows, ModSettings settings)
+    { Settings = settings; Manifest = m; ModDirectory = dir; DataDirectory = data; Log = log; GameAssembly = game; _windows = windows; }
     public IGameStyle GameStyle { get; } = new GameStyleApi();
+    public IModSettings Settings { get; }
     public IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false) => _windows.Add(Manifest.Id, title, toggle, defaultKey, topBarButton, Manifest.PinTopBar);
     public ModManifest Manifest { get; }
     public string ModDirectory { get; }

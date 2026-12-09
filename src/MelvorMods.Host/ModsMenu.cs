@@ -17,6 +17,7 @@ internal sealed class ModsMenu
     private static readonly Color Salmon = new(0.93f, 0.60f, 0.50f);
 
     private readonly WindowRegistry _reg;
+    private readonly SettingsStore _settings;
     private readonly Action _reload;
     private readonly Action<string> _reloadOne;
     private readonly Func<List<ModInfo>> _mods;
@@ -43,9 +44,9 @@ internal sealed class ModsMenu
     private bool _session = true;  // only since the game started
     private string _tag = "";      // "" = every source
 
-    public ModsMenu(WindowRegistry reg, Action reload, Func<List<ModInfo>> mods, Action<string, bool> setEnabled, Action<string> reloadOne)
+    public ModsMenu(WindowRegistry reg, SettingsStore settings, Action reload, Func<List<ModInfo>> mods, Action<string, bool> setEnabled, Action<string> reloadOne)
     {
-        _reg = reg; _reload = reload; _mods = mods; _setEnabled = setEnabled; _reloadOne = reloadOne;
+        _reg = reg; _settings = settings; _reload = reload; _mods = mods; _setEnabled = setEnabled; _reloadOne = reloadOne;
         reg.Changed += () => _dirty = true;
     }
 
@@ -59,7 +60,7 @@ internal sealed class ModsMenu
     }
 
     /// <summary>Dev control channel: show a tab (0 Mods, 1 Hotkeys, 2 Log).</summary>
-    public string ShowTabCmd(int i) { Ensure(); ShowTab(i); if (!IsOpen) Toggle(); return $"tab {i}"; }
+    public string ShowTabCmd(int i, string? mod = null) { Ensure(); if (mod != null) { _selected = mod; _dirty = true; } ShowTab(i); if (!IsOpen) Toggle(); return $"tab {i}"; }
 
     /// <summary>Per-frame: refresh what is visible if something changed.</summary>
     public void Frame()
@@ -231,7 +232,7 @@ internal sealed class ModsMenu
         BuildDetail(mods.FirstOrDefault(m => m.Id == _selected));
 
         Clear(_keyList!);
-        foreach (var w in _reg.Windows.Where(x => x.Id != "host/Mods")) _keyList!.AddChild(Card(WindowRow(w, withOpen: true)));
+        foreach (var w in _reg.Windows.Where(x => x.Id != "host/Mods")) _keyList!.AddChild(Card(WindowRow(w, keys: true)));
         if (_reg.Windows.Count(x => x.Id != "host/Mods") == 0) _keyList!.AddChild(Text("No mod windows installed.", 14, Muted));
     }
 
@@ -281,11 +282,20 @@ internal sealed class ModsMenu
         if (m.On) actions.AddChild(Btn("Reload this mod", () => { _reloadOne(id); _dirty = true; }, "Unload it and load it again from disk"));
         d.AddChild(actions);
 
+        var st = m.On && m.Loaded ? _settings.Find(id) : null;
+        if (st != null && st.Defs.Count > 0)
+        {
+            d.AddChild(new HSeparator());
+            var head = new HBoxContainer(); head.AddChild(Section("Settings")); head.AddChild(Spacer());
+            head.AddChild(Btn("Reset all", () => { st.ResetAll(); _dirty = true; }, "Put every setting of this mod back to its default"));
+            d.AddChild(head);
+            foreach (var def in st.Defs) d.AddChild(SettingRow(st, def));
+        }
         d.AddChild(new HSeparator());
         d.AddChild(Section("Windows"));
         var wins = _reg.Windows.Where(w => w.Id.StartsWith(id + "/")).ToList();
         if (wins.Count == 0) d.AddChild(Text(m.On ? "This mod has no window." : "Switch the mod on to see its windows.", 13, Muted));
-        foreach (var w in wins) d.AddChild(Card(WindowRow(w, withOpen: true)));
+        foreach (var w in wins) d.AddChild(Card(WindowRow(w, keys: false)));
 
         if (m.Dependencies.Count > 0) { d.AddChild(new HSeparator()); d.AddChild(Section("Needs")); d.AddChild(Text(string.Join(", ", m.Dependencies), 13, Muted, wrap: true)); }
         d.AddChild(new HSeparator());
@@ -293,13 +303,19 @@ internal sealed class ModsMenu
         d.AddChild(Btn("Open its folder", () => OS.ShellOpen(m.Dir), "Show the mod's files in Finder"));
     }
 
-    /// <summary>One window: its title, then Open, its key, Off (no key), and Pin (own top-bar button).</summary>
-    private Control WindowRow(ModWindow w, bool withOpen)
+    /// <summary>One window. On the Mods tab: its title, Open and the key it uses. On the Hotkeys tab: its key, No key and Pin.</summary>
+    private Control WindowRow(ModWindow w, bool keys)
     {
         var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 6);
-        col.AddChild(Text(w.Title, 15, null, bold: true));
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 6);
-        if (withOpen) row.AddChild(Btn("Open", () => { Toggle(); w.Toggle(); }, "Open this window"));
+        if (!keys)
+        {
+            row.AddChild(Text(w.Title, 15, null, bold: true)); row.AddChild(Spacer());
+            row.AddChild(Text(w.Chord.IsNone ? "no key" : w.KeyLabel, 12, Muted));
+            row.AddChild(Btn("Open", () => { Toggle(); w.Toggle(); }, "Open this window. Change its key in the Hotkeys tab."));
+            col.AddChild(row); return col;
+        }
+        col.AddChild(Text(w.Title, 15, null, bold: true));
         var cap = _reg.Capturing == w;
         row.AddChild(Btn(cap ? "press a key…" : w.KeyLabel, () => _reg.BeginCapture(w), "Click, then press the key you want", 96, cap ? new Color(1f, 0.85f, 0.5f) : null));
         row.AddChild(Btn("No key", () => _reg.SetKey(w, default), "Remove the hotkey"));
@@ -309,6 +325,54 @@ internal sealed class ModsMenu
         var others = _reg.Sharing(w).Select(o => o.Title).ToList();
         if (others.Count > 0) col.AddChild(Text("Same key as " + string.Join(", ", others), 12, Gold, wrap: true));
         return col;
+    }
+
+    /// <summary>One option: title and description, then the control (ON/OFF, or slider and number) and Reset. A gold edge marks a value that is not the default.</summary>
+    private Control SettingRow(ModSettings st, SettingDef d)
+    {
+        var col = new VBoxContainer(); col.AddThemeConstantOverride("separation", 6);
+        var title = Text(d.Title, 15, null, bold: true);
+        col.AddChild(title);
+        if (d.Description != "") col.AddChild(Text(d.Description, 12, Muted, wrap: true));
+        var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
+        var card = Card(col);
+        Button? reset = null; Button? sw = null; HSlider? slider = null; SpinBox? spin = null;
+        void Refresh()
+        {
+            bool def = st.IsDefault(d);
+            var sb = Round(def ? new Color(0.05f, 0.05f, 0.05f, 0.85f) : new Color(0.10f, 0.09f, 0.05f, 0.95f), def ? new Color(0.22f, 0.22f, 0.22f) : new Color(0.55f, 0.43f, 0.18f), 6);
+            sb.ContentMarginLeft = 10; sb.ContentMarginRight = 10; sb.ContentMarginTop = 8; sb.ContentMarginBottom = 8;
+            if (!def) sb.BorderWidthLeft = 3;
+            card.AddThemeStyleboxOverride("panel", sb);
+            title.AddThemeColorOverride("font_color", def ? Cream : Gold);
+            if (reset != null) reset.Disabled = def;
+            if (sw != null) { bool on = st.GetBool(d.Key); sw.Text = on ? "ON" : "OFF"; sw.SetPressedNoSignal(on); sw.Modulate = on ? new Color(0.7f, 1f, 0.7f) : new Color(0.75f, 0.75f, 0.75f); }
+            if (slider != null) slider.SetValueNoSignal(st.Get(d.Key));
+            if (spin != null) spin.SetValueNoSignal(st.Get(d.Key));
+        }
+        if (d.IsToggle)
+        {
+            sw = GameStyle.Style(new Button { ToggleMode = true, CustomMinimumSize = new Vector2(90, 0), FocusMode = Control.FocusModeEnum.None });
+            sw.Toggled += on => { st.Set(d, on ? 1 : 0); Refresh(); };
+            row.AddChild(sw); row.AddChild(Spacer());
+        }
+        else
+        {
+            slider = new HSlider { MinValue = d.Min, MaxValue = d.Max, Step = d.Step, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None };
+            StyleBoxFlat Track(Color c) { var t = Round(c, null, 3); t.ContentMarginTop = 3; t.ContentMarginBottom = 3; return t; }
+            slider.CustomMinimumSize = new Vector2(80, 22);
+            slider.AddThemeStyleboxOverride("slider", Track(new Color(0.23f, 0.20f, 0.16f)));
+            slider.AddThemeStyleboxOverride("grabber_area", Track(Gold)); slider.AddThemeStyleboxOverride("grabber_area_highlight", Track(Gold));
+            spin = new SpinBox { MinValue = d.Min, MaxValue = d.Max, Step = d.Step, Suffix = d.Suffix.Trim(), CustomMinimumSize = new Vector2(96, 0), UpdateOnTextChanged = true };
+            slider.ValueChanged += v => { st.Set(d, v); Refresh(); };
+            spin.ValueChanged += v => { st.Set(d, v); Refresh(); };
+            row.AddChild(slider); row.AddChild(spin);
+        }
+        reset = Btn("Reset", () => { st.Reset(d); Refresh(); }, "Back to the default");
+        row.AddChild(reset);
+        col.AddChild(row);
+        Refresh();
+        return card;
     }
 
     // ---------------------------------------------------------------- Log tab

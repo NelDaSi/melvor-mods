@@ -31,6 +31,8 @@ public interface IModContext
     /// </summary>
     /// <summary>The game's own UI look (panel, ribbon title, buttons) so mod windows blend in. Styles are borrowed from the game's Settings panel; plain fallbacks are used if it is not available.</summary>
     IGameStyle GameStyle { get; }
+    /// <summary>This mod's options. Declare them in Initialize; the Mods window draws them in the mod's pane (with Reset), and the loader saves the values.</summary>
+    IModSettings Settings { get; }
     IModWindow AddWindow(string title, Action toggle, Godot.Key defaultKey = Godot.Key.None, bool topBarButton = false);
 }
 
@@ -69,4 +71,15 @@ public interface IGameStyle
 
     /// <summary>Gives the control the game's own tooltip (instead of Godot's plain one). Tooltips inside mod windows are converted automatically; use this for controls outside them.</summary>
     void Tooltip(Godot.Control control, string text);
+}
+
+/// <summary>A mod's user-editable options. Declare each once in <c>Initialize</c> (same key = same option after a reload), then read the current value whenever you need it.</summary>
+public interface IModSettings
+{
+    /// <summary>An ON/OFF option.</summary>
+    void Toggle(string key, string title, string description, bool defaultValue);
+    /// <summary>A number between <paramref name="min"/> and <paramref name="max"/>, shown as a slider with a number box. <paramref name="suffix"/> is shown after the value (" s", " %", " x").</summary>
+    void Number(string key, string title, string description, double defaultValue, double min, double max, double step = 1, string suffix = "");
+    bool GetBool(string key);
+    double GetNumber(string key);
 }
