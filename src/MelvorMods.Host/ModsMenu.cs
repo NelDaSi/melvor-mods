@@ -50,6 +50,43 @@ internal sealed class ModsMenu
         reg.Changed += () => _dirty = true;
     }
 
+    // ---- resizing: a handle in the bottom-right corner; the window is centred, so each pixel the corner moves is two pixels of size
+    private const float MinW = 980, MinH = 560;
+    private Vector2 _size = new(1160, 720);
+    private static string SizePath => Path.Combine(Paths.Home, "mods-window.json");
+
+    private void LoadSize()
+    {
+        try { if (File.Exists(SizePath) && System.Text.Json.JsonSerializer.Deserialize<float[]>(File.ReadAllText(SizePath)) is { Length: 2 } a) _size = new(a[0], a[1]); } catch { }
+    }
+    private void SaveSize() { try { File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y })); } catch { } }
+
+    /// <summary>Clamp to the minimum and to the screen, then set.</summary>
+    private void ApplySize(Control holder, Vector2 want)
+    {
+        var vp = holder.GetViewport()?.GetVisibleRect().Size ?? new Vector2(1920, 1080);
+        _size = new Vector2(Math.Clamp(want.X, MinW, Math.Max(MinW, vp.X - 40)), Math.Clamp(want.Y, MinH, Math.Max(MinH, vp.Y - 40)));
+        holder.CustomMinimumSize = _size; holder.Size = _size;
+    }
+
+    private Control ResizeHandle(Control holder)
+    {
+        var h = new Control { CustomMinimumSize = new Vector2(20, 20), MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.Fdiagsize };
+        GameStyle.AttachGameTooltip(h, "", "Drag to resize");
+        var col = new Color(0.886f, 0.859f, 0.804f, 0.7f);
+        h.Draw += () => { for (int i = 1; i <= 3; i++) h.DrawLine(new Vector2(20, 20 - i * 6), new Vector2(20 - i * 6, 20), col, 2f); };
+        bool down = false;
+        h.GuiInput += ev =>
+        {
+            if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { down = mb.Pressed; if (!down) SaveSize(); }
+            else if (ev is InputEventMouseMotion mm && down) ApplySize(holder, _size + mm.Relative * 2f);
+        };
+        return h;
+    }
+
+    /// <summary>Dev control channel: set the window size (as if dragged).</summary>
+    public string SetSizeCmd(float w, float h) { Ensure(); ApplySize(_holder!, new Vector2(w, h)); SaveSize(); return $"size {_size.X}x{_size.Y}"; }
+
     public bool IsOpen => _holder != null && GameModal.IsOpen(_holder);
 
     public void Toggle()
@@ -137,12 +174,13 @@ internal sealed class ModsMenu
     {
         if (_holder != null && GodotObject.IsInstanceValid(_holder)) return;
         _pages.Clear(); _tabs.Clear();
-        var holder = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(980, 0) };
+        LoadSize();
+        var holder = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(MinW, 0) };
         _holder = holder; holder.Theme = MakeTheme();
         holder.AddThemeConstantOverride("separation", -18); // the ribbon overlaps the panel's top edge
         var ribbonRow = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; ribbonRow.AddChild(GameStyle.Ribbon("Mods"));
         holder.AddChild(ribbonRow);
-        var back = new PanelContainer(); back.AddThemeStyleboxOverride("panel", GameStyle.Backing());
+        var back = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; back.AddThemeStyleboxOverride("panel", GameStyle.Backing());
         var panel = new PanelContainer(); panel.AddThemeStyleboxOverride("panel", GameStyle.Panel());
         var margin = new MarginContainer();
         foreach (var side in new[] { "left", "right", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 18);
@@ -173,9 +211,12 @@ internal sealed class ModsMenu
         }
         var modsPage = Page("Mods"); var keysPage = Page("Hotkeys"); var logPage = Page("Log");
         box.AddChild(tabBar);
-        var pageHost = new MarginContainer { CustomMinimumSize = new Vector2(0, 470), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        var pageHost = new MarginContainer { CustomMinimumSize = new Vector2(0, 300), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         foreach (var pg in _pages) pageHost.AddChild(pg);
         box.AddChild(pageHost);
+        var sizeRow = new HBoxContainer(); sizeRow.AddChild(Spacer()); sizeRow.AddChild(ResizeHandle(holder));
+        box.AddChild(sizeRow);
+        ApplySize(holder, _size);
 
         // Mods: the list on the left, the selected mod on the right
         // listRight: the list is a narrow column on the right (listW wide) and the pane takes the rest on the left
