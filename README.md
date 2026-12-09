@@ -84,6 +84,12 @@ Add steps (a skill, a target, and a rule for when the step is done) and press **
 - **Plan an item:** pick an item and it adds the steps needed to make it.
 - **Also:** saved queues and share codes, per-monster loadouts, drag to reorder, copy and paste, undo, "run from here".
 
+The window has no tabs: the steps stay on the left, and the right pane has four folding sections (add or edit a step, safety rules, what happens when the queue ends, saved queues). **Compact** puts each step on one line, which suits long queues.
+
+<p align="center">
+  <img src="docs/images/task-queue-compact.png" alt="The Task Queue in Compact view with the Safety rules section open" width="720">
+</p>
+
 Details: [docs/task-queue.md](docs/task-queue.md).
 
 ### Auto Farm
