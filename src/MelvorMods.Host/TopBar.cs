@@ -44,8 +44,9 @@ internal sealed class TopBar
         var b = new Button { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, TooltipText = w.Title + (w.Chord.IsNone ? "" : $" ({w.KeyLabel})"), Flat = false };
         FillNav(b, w.Title);
         var win = w; b.Pressed += () => { HideTip(); win.Toggle(); };
-        b.MouseEntered += () => ShowTip(b, w.Title + (w.Chord.IsNone ? "" : $"\nHotkey: {w.KeyLabel}"));
-        b.MouseExited += HideTip;
+        var tipText = w.Chord.IsNone ? "" : $"Hotkey: {w.KeyLabel}";
+        if (GameStyle.AttachGameTooltip(b, w.Title, tipText)) b.TooltipText = "";
+        else { b.MouseEntered += () => ShowTip(b, w.Title + (w.Chord.IsNone ? "" : $"\nHotkey: {w.KeyLabel}")); b.MouseExited += HideTip; }
         return b;
     }
 
@@ -100,8 +101,7 @@ internal sealed class TopBar
             var list = _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods").ToList();
             if (id >= 0 && id < list.Count) list[(int)id].Toggle();
         };
-        b.MouseEntered += () => ShowTip(b, "Mods\nOpen a mod window");
-        b.MouseExited += HideTip;
+        if (!GameStyle.AttachGameTooltip(b, "Mods", "Open a mod window")) { b.MouseEntered += () => ShowTip(b, "Mods\nOpen a mod window"); b.MouseExited += HideTip; }
         return b;
     }
 
@@ -120,6 +120,7 @@ internal sealed class TopBar
         col.AddThemeConstantOverride("separation", 4);
         var lines = text.Split('\n', 2);
         var t = new Label { Text = lines[0], MouseFilter = Control.MouseFilterEnum.Ignore }; t.AddThemeFontSizeOverride("font_size", 18);
+        if (ResourceLoader.Exists("res://Assets/Fonts/Default/Static/Default_Bold.ttf")) t.AddThemeFontOverride("font", ResourceLoader.Load<Font>("res://Assets/Fonts/Default/Static/Default_Bold.ttf"));
         col.AddChild(t);
         var d = new Label { Text = lines.Length > 1 ? lines[1] : "", MouseFilter = Control.MouseFilterEnum.Ignore, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(260, 0) };
         d.AddThemeFontSizeOverride("font_size", 14); d.AddThemeColorOverride("font_color", new Color(0.8f, 0.8f, 0.8f));

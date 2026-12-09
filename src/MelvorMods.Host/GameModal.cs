@@ -58,6 +58,8 @@ internal static class GameModal
             e.Layer.AddChild(dim); e.Layer.AddChild(box);
             ((SceneTree)Engine.GetMainLoop()).Root.AddChild(e.Layer);
         }
+        content.Theme ??= GameStyle.ModTheme();
+        GameStyle.ThemeTooltips();
         center.AddChild(content);
         _cur = e;
         Animate(content);

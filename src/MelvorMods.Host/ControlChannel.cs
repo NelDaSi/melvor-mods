@@ -91,6 +91,26 @@ internal sealed class ControlChannel
         return sb.ToString().TrimEnd();
     }
 
+    /// <summary>Dev: every node under the first node whose C# type name is <paramref name="type"/>, hidden ones too, with scene files and textures.</summary>
+    private static string DumpType(string type)
+    {
+        Node? Find(Node n) { if (n.GetType().Name == type) return n; foreach (var c in n.GetChildren()) { var r = Find(c); if (r != null) return r; } return null; }
+        var hit = Find(((SceneTree)Engine.GetMainLoop()).Root);
+        if (hit == null) return $"no node of type {type}";
+        var sb = new System.Text.StringBuilder();
+        void Walk(Node n, int d)
+        {
+            var extra = (n.SceneFilePath != "" ? " scene=" + n.SceneFilePath : "") + (n is CanvasItem ci ? " vis=" + ci.Visible : "")
+                + (n is NinePatchRect np ? " tex=" + np.Texture?.ResourcePath : "") + (n is TextureRect tr ? " tex=" + tr.Texture?.ResourcePath : "")
+                + (n is Control g ? $" rect={g.Position}/{g.Size} anch=({g.AnchorLeft},{g.AnchorTop},{g.AnchorRight},{g.AnchorBottom}) off=({g.OffsetLeft},{g.OffsetTop},{g.OffsetRight},{g.OffsetBottom}) layout={g.LayoutMode} pivot={g.PivotOffset} z={g.ZIndex} toplevel={g.TopLevel}" : "")
+                + (n is Control c && c.HasThemeStylebox("panel") ? " panel=" + c.GetThemeStylebox("panel").GetType().Name : "");
+            sb.AppendLine(new string(' ', d * 2) + n.GetType().Name + "(" + n.Name + ")" + extra);
+            if (d < 7) foreach (var ch in n.GetChildren()) Walk(ch, d + 1);
+        }
+        Walk(hit, 0);
+        return sb.ToString().TrimEnd();
+    }
+
     private string Run(string line)
     {
         var parts = line.Split(' ', 2, StringSplitOptions.TrimEntries);
@@ -99,6 +119,7 @@ internal sealed class ControlChannel
         {
             case "reload": return _host.Reload(string.IsNullOrEmpty(arg) ? null : arg);
             case "mods": return string.Join(", ", _host.LoadedIds);
+            case "subtree": return arg == null ? "usage: subtree <TypeName>" : DumpType(arg);
             case "modsmenu": return _topBar.OpenModsMenu();
             case "tree": return arg == null ? "usage: tree <text>" : DumpAround(arg);
             case "modsmenushot": return _topBar.SaveModsMenuImage(Path.Combine(_dir, "modsmenu.png"));

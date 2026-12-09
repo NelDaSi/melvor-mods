@@ -55,15 +55,126 @@ internal static class GameStyle
     /// <summary>Hover/pressed look of the header navigation buttons (the normal state is frameless).</summary>
     public static void NavButton(Button b)
     {
-        Load();
+        Load(); ThemeTooltips();
         b.AddThemeStyleboxOverride("normal", new StyleBoxEmpty());
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         var h = Dup(_navH, new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.08f) });
         b.AddThemeStyleboxOverride("hover", h);
-        b.AddThemeStyleboxOverride("pressed", Dup(_navP, h));
+        var pr = Dup(_navP, h);
+        b.AddThemeStyleboxOverride("pressed", pr);
+        b.AddThemeStyleboxOverride("hover_pressed", (StyleBox)pr.Duplicate());
+        b.AddThemeStyleboxOverride("disabled", new StyleBoxEmpty());
     }
 
-    public static StyleBox Tooltip() { Load(); return Dup(_tip, Ui.Solid()); }
+
+    private static Theme? _modTheme;
+    private static bool _tipsDone;
+    private static readonly Color Cream = new(0.93f, 0.89f, 0.78f);
+    private static readonly Color Edge = new(0.30f, 0.27f, 0.20f);
+
+    private static StyleBoxFlat Field(Color border) => new()
+    {
+        BgColor = new Color(0.07f, 0.07f, 0.07f, 1f), BorderColor = border,
+        BorderWidthLeft = 1, BorderWidthTop = 1, BorderWidthRight = 1, BorderWidthBottom = 1,
+        ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5,
+    };
+
+    private static ImageTexture BoxIcon(bool on, bool hover)
+    {
+        const int n = 22;
+        var img = Image.CreateEmpty(n, n, false, Image.Format.Rgba8);
+        var edge = hover ? Cream : new Color(0.55f, 0.50f, 0.38f);
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+        {
+            bool border = x < 2 || y < 2 || x >= n - 2 || y >= n - 2;
+            img.SetPixel(x, y, border ? edge : new Color(0.07f, 0.07f, 0.07f));
+            if (on && !border && x >= 5 && y >= 5 && x < n - 5 && y < n - 5) img.SetPixel(x, y, new Color(0.35f, 0.80f, 0.35f));
+        }
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    /// <summary>One theme for everything inside a mod window: check boxes, text fields and number fields in the game's dark/cream look.</summary>
+    public static Theme ModTheme()
+    {
+        if (_modTheme != null) return _modTheme;
+        Load();
+        var t = new Theme();
+        var font = ResourceLoader.Exists("res://Assets/Fonts/Default/Static/Default_Regular.ttf") ? ResourceLoader.Load<Font>("res://Assets/Fonts/Default/Static/Default_Regular.ttf") : null;
+        foreach (var type in new[] { "LineEdit", "SpinBox" })
+        {
+            if (type == "LineEdit")
+            {
+                t.SetStylebox("normal", type, Field(Edge)); t.SetStylebox("focus", type, Field(Cream)); t.SetStylebox("read_only", type, Field(Edge));
+                t.SetColor("font_color", type, Cream); t.SetColor("caret_color", type, Cream); t.SetColor("selection_color", type, new Color(0.35f, 0.55f, 0.35f, 0.6f));
+                t.SetColor("font_placeholder_color", type, new Color(0.55f, 0.53f, 0.48f)); t.SetColor("font_uneditable_color", type, new Color(0.6f, 0.58f, 0.52f));
+                t.SetFontSize("font_size", type, 14); if (font != null) t.SetFont("font", type, font);
+            }
+        }
+        t.SetColor("font_color", "SpinBox", Cream);
+        foreach (var type in new[] { "CheckBox" })
+        {
+            t.SetIcon("unchecked", type, BoxIcon(false, false)); t.SetIcon("checked", type, BoxIcon(true, false));
+            t.SetIcon("unchecked_disabled", type, BoxIcon(false, false)); t.SetIcon("checked_disabled", type, BoxIcon(true, false));
+            foreach (var st in new[] { "normal", "pressed", "hover", "hover_pressed", "focus", "disabled" }) t.SetStylebox(st, type, new StyleBoxEmpty());
+            foreach (var c in new[] { "font_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color" }) t.SetColor(c, type, Cream);
+            t.SetColor("font_hover_color", type, Colors.White);
+            t.SetConstant("h_separation", type, 8); t.SetFontSize("font_size", type, 14); if (font != null) t.SetFont("font", type, font);
+        }
+        return _modTheme = t;
+    }
+
+    /// <summary>Godot's plain grey tooltip becomes the game's dark tooltip panel with cream text (all tooltips, including the ones outside mod windows).</summary>
+    public static void ThemeTooltips()
+    {
+        if (_tipsDone || !Load()) return;
+        var panel = (StyleBox)Tooltip().Duplicate();
+        foreach (var side in new[] { Side.Left, Side.Top, Side.Right, Side.Bottom }) if (panel.GetContentMargin(side) < 8) panel.SetContentMargin(side, 8);
+        foreach (var theme in new[] { ThemeDB.GetDefaultTheme(), ((SceneTree)Engine.GetMainLoop()).Root.Theme })
+        {
+            if (theme == null) continue;
+            theme.SetStylebox("panel", "TooltipPanel", panel);
+            theme.SetColor("font_color", "TooltipLabel", Cream);
+            theme.SetFontSize("font_size", "TooltipLabel", 14);
+        }
+        _tipsDone = true;
+    }
+
+    /// <summary>
+    /// A tooltip made by the game's own TextTooltip scene (torn-edge panel, pointer arrow, bold title), attached to <paramref name="host"/> so it shows on hover
+    /// exactly like the header buttons' tooltips. False when the scene is not available (the caller keeps its own tooltip).
+    /// </summary>
+    public static bool AttachGameTooltip(Control host, string title, string text)
+    {
+        try
+        {
+            if (!ResourceLoader.Exists("res://Tooltips/text_tooltip.tscn")) return false;
+            var tip = ResourceLoader.Load<PackedScene>("res://Tooltips/text_tooltip.tscn").Instantiate();
+            tip.Name = "Tooltip";
+            var t = tip.GetType();
+            foreach (var (name, val) in new[] { ("DefaultTitle", title), ("DefaultText", text), ("Title", title), ("Text", text) })
+                if (t.GetProperty(name) is { PropertyType: var pt } pi && pt == typeof(string) && pi.CanWrite) pi.SetValue(tip, val);
+            host.AddChild(tip);
+            // the game's own buttons show it by making it visible while the mouse is over them
+            if (tip is CanvasItem ci)
+            {
+                host.MouseEntered += () => { if (GodotObject.IsInstanceValid(ci)) ci.Visible = true; };
+                host.MouseExited += () => { if (GodotObject.IsInstanceValid(ci)) ci.Visible = false; };
+            }
+            // the scene may only read the text on _Ready: also push it through the game's own setters
+            if (t.GetMethod("SetTitle", new[] { typeof(string) }) is { } st) st.Invoke(tip, new object[] { title });
+            if (t.GetMethod("SetContent", new[] { typeof(string) }) is { } sc) sc.Invoke(tip, new object[] { text });
+            return true;
+        }
+        catch { return false; }
+    }
+
+    public static StyleBox Tooltip()
+    {
+        Load();
+        if (_tip == null && ((SceneTree)Engine.GetMainLoop()).Root is { } r && FindByType(r, "SimpleNavigationButton") is Control nb)
+            _tip = Copy(nb.GetNodeOrNull<Control>("Tooltip/TextPanel"), "panel");
+        return Dup(_tip, new StyleBoxFlat { BgColor = new Color(20 / 255f, 19 / 255f, 18 / 255f, 0.96f), ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 10, ContentMarginBottom = 10 });
+    }
 
     /// <summary>Opaque dark base for the (semi-transparent) game panel texture, for windows that are not shown over a dimmed backdrop.</summary>
     public static StyleBox Backing() => new StyleBoxFlat { BgColor = new Color(0.10f, 0.10f, 0.10f, 1f) };
@@ -128,7 +239,7 @@ internal static class GameStyle
     /// <summary>Make a button look like the game's menu buttons (and style its drop-down list when it has one).</summary>
     public static Button Style(Button b)
     {
-        Load();
+        Load(); ThemeTooltips();
         Apply(b, _btnN, _btnH, _btnP);
         if (b is MenuButton mb) PopupStyle(mb.GetPopup()); else if (b is OptionButton ob) PopupStyle(ob.GetPopup());
         b.FocusMode = Control.FocusModeEnum.None;
@@ -142,6 +253,8 @@ internal static class GameStyle
         b.AddThemeStyleboxOverride("normal", (StyleBox)n.Duplicate());
         b.AddThemeStyleboxOverride("hover", (StyleBox)(h ?? n).Duplicate());
         b.AddThemeStyleboxOverride("pressed", (StyleBox)(p ?? n).Duplicate());
+        b.AddThemeStyleboxOverride("hover_pressed", (StyleBox)(p ?? h ?? n).Duplicate());
+        b.AddThemeStyleboxOverride("disabled", (StyleBox)n.Duplicate());
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
     }
 }
