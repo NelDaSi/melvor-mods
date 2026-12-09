@@ -32,7 +32,7 @@ internal sealed partial class QueueWindow
 
     public void DevSelect(List<int> idx) { _selected.Clear(); foreach (var i in idx) _selected.Add(_model.Entries[i]); Rebuild(); }
 
-    public string DevMetrics() => _panel == null ? "none" : $"panel size={_panel.Size} min={_panel.GetCombinedMinimumSize()} want={_size} footer={_footer.GetCombinedMinimumSize()} toast={_toast.GetCombinedMinimumSize()} rows={_rows.GetCombinedMinimumSize()} pane={_addBox.GetCombinedMinimumSize()} edit={_editBox.GetCombinedMinimumSize()}";
+    public string DevMetrics() => _panel == null ? "none" : $"panel size={_panel.Size} min={_panel.GetCombinedMinimumSize()} want={_size} pane2={_paneScroll.GetCombinedMinimumSize()} sel={_selLabel.GetParent<Control>().GetCombinedMinimumSize()} compact={_compact} toast={_toast.GetCombinedMinimumSize()} rows={_rows.GetCombinedMinimumSize()} pane={_addBox.GetCombinedMinimumSize()} edit={_editBox.GetCombinedMinimumSize()}";
 
     public string DevUndo() { if (_undoSnap == null) return "nothing to undo"; UndoLast(); return "undone"; }
 

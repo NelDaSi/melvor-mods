@@ -117,7 +117,7 @@ internal sealed partial class QueueWindow
         return (ru, rh, wu, wh);
     }
 
-    /// <summary>The safety-rule form (Rules tab): the item picker only for item rules, and the unit next to the number.</summary>
+    /// <summary>The safety-rule form (Safety rules section): the item picker only for item rules, and the unit next to the number.</summary>
     private void RefreshGuardForm()
     {
         if (_guardKind == null) return;
@@ -228,7 +228,7 @@ internal sealed partial class QueueWindow
         _model.InsertAfter(into is { Count: > 0 } ? into[^1] : null, steps); _pendingGoals.Clear(); ShowPending(); _addGroup = null;
         ShowToast($"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "  " + note : ""), snapAdd);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
-        {   // fights get a safety net by default; remove it on the Rules tab if you don't want it
+        {   // fights get a safety net by default; remove it in the Safety rules section if you don't want it
             _model.AddGuard(new Guard { Kind = GuardKind.HpBelow, Value = 40 });
             ShowToast("Added the steps and a safety rule: the queue stops if HP drops below 40%.", snapAdd);
         }
@@ -247,6 +247,7 @@ internal sealed partial class QueueWindow
         if (!ReferenceEquals(one, _editShown))
         {
             _editShown = one; _editSync = true; _editValue.SetValueNoSignal(one.Value); _editWhenVal.SetValueNoSignal(one.WhenValue); _editSync = false;
+            if (_openSec != SecAdd) OpenSection(SecAdd);   // clicking a step shows its editor, whatever section was open
         }
         _editValueRow.Visible = one.Rule != RuleType.Forever;
         _editName.Text = $"{one.Skill}: {one.TargetName}";

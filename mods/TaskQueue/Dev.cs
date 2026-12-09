@@ -110,6 +110,8 @@ internal sealed class Dev
                 }
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
+            case "compact": _window.SetCompact(arg != "off"); return "compact " + (arg != "off" ? "on" : "off");
+            case "section": _window.OpenSection(int.Parse(arg)); return "section " + arg;
             case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
             case "select": { var ix = arg.Split(',').Select(x => int.Parse(x) - 1).ToList(); _window.DevSelect(ix); return "selected " + arg; }
             case "plan": { var p = arg.Split('|'); var it = Skills.AllItems(g!).First(i => i.Name.Equals(p[0], StringComparison.OrdinalIgnoreCase)); return _window.RunPlan(g!, it.Id, int.Parse(p[1]), p.Length > 2 && p[2] == "add"); }

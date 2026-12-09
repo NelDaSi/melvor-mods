@@ -11,7 +11,7 @@ internal sealed partial class QueueWindow
     {
         foreach (var c in _savedRows.GetChildren()) { _savedRows.RemoveChild(c); c.QueueFree(); }
         var names = Saved.Names.ToList();
-        if (names.Count == 0) _savedRows.AddChild(new Label { Text = "  Nothing saved yet. Name your queue on the right and press Save." });
+        if (names.Count == 0) _savedRows.AddChild(new Label { Text = "Nothing saved yet. Type a name below and press Save." });
         var bold = GameFont("Bold");
         foreach (var n in names)
         {
@@ -26,6 +26,7 @@ internal sealed partial class QueueWindow
             var del = _ctx.GameStyle.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Delete this saved queue" }); del.Pressed += () => { Saved.Delete(name); FillSaved(); _msg.Text = $"Deleted '{name}'."; };
             row.AddChild(info); row.AddChild(load); row.AddChild(del); _savedRows.AddChild(Card(row));
         }
+        RefreshSummaries();
     }
 
     private void SaveCurrent()

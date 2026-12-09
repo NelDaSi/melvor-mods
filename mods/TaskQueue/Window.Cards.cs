@@ -31,23 +31,28 @@ internal sealed partial class QueueWindow
         if (_rows.GetViewport()?.GuiGetFocusOwner() is LineEdit fe && _rows.IsAncestorOf(fe)) { _dirty = true; return; }   // renaming a group: leave the field alone until it loses focus
         _dirty = false; _cardOf.Clear();
         foreach (var c in _rows.GetChildren()) { _rows.RemoveChild(c); c.QueueFree(); }
-        if (_model.Entries.Count == 0) _rows.AddChild(new Label { Text = "Queue is empty. Use the Add form on the right to put something in it." });
+        if (_model.Entries.Count == 0) { var empty = new Label { Text = "The queue is empty. Pick what to do in \"Add a step\" on the right and press Add step.", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0) }; empty.AddThemeColorOverride("font_color", Muted); _rows.AddChild(empty); }
         foreach (var c in _guardRows.GetChildren()) { _guardRows.RemoveChild(c); c.QueueFree(); }
-        if (_model.Guards.Count == 0) _guardRows.AddChild(new Label { Text = "  No safety rules yet." });
+        if (_model.Guards.Count == 0) { var none = new Label { Text = "No safety rules yet. Add one below." }; none.AddThemeColorOverride("font_color", Salmon); _guardRows.AddChild(none); }
         foreach (var gd in _model.Guards.ToList())
         {
             var g2 = gd; var grow = new HBoxContainer();
-            var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = g2.Enabled, Text = g2.Enabled ? "On" : "Off", Modulate = g2.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(48, 0) });
+            var on = _ctx.GameStyle.Button(new Button { ToggleMode = true, ButtonPressed = g2.Enabled, Text = g2.Enabled ? "On" : "Off", Modulate = g2.Enabled ? new Color(0.6f, 1f, 0.6f) : new Color(1f, 0.6f, 0.5f), CustomMinimumSize = new Vector2(44, 0), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = g2.Enabled ? "On. Click to switch it off." : "Off. Click to switch it on." });
             on.Toggled += v => { g2.Enabled = v; _model.Touch(); };
             grow.AddChild(on);
-            grow.AddChild(new Label { Text = g2.Verb() + " if " + g2.Describe() + ".", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(440, 0) });
-            var del = _ctx.GameStyle.Button(new Button { Text = "✕" }); del.Pressed += () => _model.RemoveGuard(g2);
+            grow.AddThemeConstantOverride("separation", 8);
+            var gl = new Label { Text = g2.Verb() + " if " + g2.Describe() + ".", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(60, 0), VerticalAlignment = VerticalAlignment.Center };
+            gl.AddThemeFontSizeOverride("font_size", 13); if (!g2.Enabled) gl.AddThemeColorOverride("font_color", Muted); grow.AddChild(gl);
+            var del = _ctx.GameStyle.Button(new Button { Text = "✕", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Remove this rule" }); del.Pressed += () => _model.RemoveGuard(g2);
             grow.AddChild(del); _guardRows.AddChild(Card(grow));
         }
-        _idleLabel.Text = _model.Idle == null ? "Nothing: your character stands still once the queue finishes." : $"Then do {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
+        _idleLabel.Text = _model.Idle == null ? "Your character stands still once the queue has finished." : $"Then {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
-        UpdatePane(); RefreshFooter();
-        _selLabel.Text = _selected.Count == 0 ? "Click a step to select (Ctrl/Shift for several)" : $"{_selected.Count} selected";
+        UpdatePane(); RefreshSummaries();
+        _selLabel.Text = _selected.Count == 0 ? $"Steps ({_model.Entries.Count})" : $"{_selected.Count} selected";
+        _selLabel.TooltipText = "Click a step to select it; Ctrl-click or Shift-click selects several. Drag a step to move it.";
+        _selLabel.MouseFilter = Control.MouseFilterEnum.Pass;
+        foreach (var b in _selBtns) { b.Disabled = _selected.Count == 0; b.Modulate = b.Disabled ? new Color(1, 1, 1, 0.4f) : Colors.White; }
         int n = 0; _heads.Clear();
         var list = _model.Entries.ToList();
         for (int idx = 0; idx < list.Count; idx++)
@@ -71,7 +76,7 @@ internal sealed partial class QueueWindow
             var est = _runner.Estimate(e, tgt);
             var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
             _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
-            var card = StepCard(entry, n, product, when, left, tgt, inGroup);
+            var card = _compact ? StepRow(entry, n, product, when, left, tgt, inGroup) : StepCard(entry, n, product, when, left, tgt, inGroup);
             if (folded) card.Visible = false;
             // drag a step: the rest slide apart to open a gap where it will land (a selected step drags the whole selection)
             _cardOf[entry] = card;
@@ -101,7 +106,7 @@ internal sealed partial class QueueWindow
         var (word, col) = off ? ("Off", Muted) : keep ? (m.Any(x => x.State == EntryState.Running) ? ("Topping up", Gold) : ("Keeping stocked", Green)) : m.Any(x => x.State == EntryState.Running) ? ("Running", Gold) : m.Any(x => x.State == EntryState.Failed) ? ("Failed", Salmon) : done == m.Count ? ("Done", Green) : done > 0 ? ("Started", Gold) : ("Waiting", Muted);
 
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 10);
-        var tog = gs.Button(new Button { Text = folded ? "▶" : "▼", CustomMinimumSize = new Vector2(34, 34), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = folded ? "Show the steps" : "Hide the steps" });
+        var tog = gs.Button(new Button { Text = folded ? "▶" : "▼", CustomMinimumSize = _compact ? new Vector2(28, 26) : new Vector2(34, 34), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = folded ? "Show the steps" : "Hide the steps" });
         tog.ButtonDown += () => { if (!_collapsed.Remove(gid)) _collapsed.Add(gid); _dirty = true; };   // on press, not release: the list can redraw in between and swallow the click
         row.AddChild(tog);
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 4);
@@ -117,10 +122,11 @@ internal sealed partial class QueueWindow
         var bar = Bar(7); bar.Visible = !keep; bar.Value = frac; BarColor(bar, done == m.Count ? new Color(0.37f, 0.68f, 0.35f) : Gold);
         var info = new Label { Text = keep ? $"{m.Count} step{(m.Count == 1 ? "" : "s")} kept stocked" : $"{done} of {m.Count} steps done" + (total > 0 ? $"  ·  {Pace.Format(total)}{(unknown ? "+" : "")} left" : ""), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(190, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         info.AddThemeColorOverride("font_color", Muted); info.AddThemeFontSizeOverride("font_size", 12);
-        l2.AddChild(bar); l2.AddChild(info); mid.AddChild(l2);
+        if (_compact) { bar.CustomMinimumSize = new Vector2(70, 5); l1.AddChild(bar); l1.AddChild(info); info.CustomMinimumSize = new Vector2(0, 0); name.AddThemeFontSizeOverride("font_size", 14); }
+        else { l2.AddChild(bar); l2.AddChild(info); mid.AddChild(l2); }
         row.AddChild(mid);
         var plus = gs.Button(new Button { Text = "+", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(34, 0), TooltipText = "Add a step to this group: fill in the Add form, then press its button" });
-        plus.Pressed += () => { _addGroup = gid; _selected.Clear(); ShowTab(0); Rebuild(); _msg.Text = $"The next step you add goes into \"{m[0].GroupName}\"."; }; row.AddChild(plus);
+        plus.Pressed += () => { _addGroup = gid; _selected.Clear(); OpenSection(SecAdd); Rebuild(); _msg.Text = $"The next step you add goes into \"{m[0].GroupName}\"."; }; row.AddChild(plus);
         var mode = gs.Button(new Button { Text = "Keep stocked", ToggleMode = true, ButtonPressed = keep, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             TooltipText = "Off: the steps run once, in order.\nOn: the steps are not run in order. Whenever one of them is needed (you own less than its \"only if\" amount) the queue does it until its goal is met, then carries on." });
         if (keep) mode.Modulate = new Color(0.6f, 1f, 0.6f);
@@ -143,8 +149,9 @@ internal sealed partial class QueueWindow
         var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         bool sel = m.All(_selected.Contains);
         var sb = Round(new Color(0.10f, 0.085f, 0.045f, 0.95f), sel ? new Color(0.93f, 0.84f, 0.6f) : new Color(0.50f, 0.40f, 0.18f), 6, 0);
-        sb.ContentMarginLeft = 10; sb.ContentMarginRight = 10; sb.ContentMarginTop = 8; sb.ContentMarginBottom = 8; if (sel) sb.SetBorderWidthAll(2);
+        sb.ContentMarginLeft = 10; sb.ContentMarginRight = 10; sb.ContentMarginTop = _compact ? 3 : 8; sb.ContentMarginBottom = _compact ? 3 : 8; if (sel) sb.SetBorderWidthAll(2);
         card.AddThemeStyleboxOverride("panel", sb); card.AddChild(row);
+        if (_compact) foreach (var b in row.GetChildren().OfType<Button>()) b.AddThemeFontSizeOverride("font_size", 12);
         card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) { bool same = _selected.Count == m.Count && m.All(_selected.Contains); _selected.Clear(); if (!same) foreach (var x in m) _selected.Add(x); _anchor = m[0]; Rebuild(); } };
         // dragging the header moves the whole plan; dropping something on it puts it before the plan
         card.SetDragForwarding(
