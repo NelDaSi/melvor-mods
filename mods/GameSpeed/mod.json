@@ -1,0 +1,8 @@
+{
+  "id": "game-speed",
+  "name": "Game Speed",
+  "version": "0.1.0",
+  "description": "Runs the game at 1x, 4x or 16x speed with a button in the top bar.",
+  "assembly": "GameSpeed.dll",
+  "dependencies": []
+}

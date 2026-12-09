@@ -93,7 +93,7 @@ internal sealed class Runner
         if (_frames % 4 == 0) { try { if (CheckGuards()) return; } catch (Exception ex) { _ctx.Log.Error("guard check failed", ex); } }
         if (_frames % 600 == 0) _model.Save(); // keeps the saved progress fresh in case the game is closed without a clean shutdown
         if (_frames % 12 != 0) return;
-        try { Tick(); } catch (Exception ex) { _ctx.Log.Error("queue tick failed", ex); Fail("error: " + ex.Message); }
+        try { Tick(); } catch (InvalidOperationException ex) { _ctx.Log.Warn("queue step cannot run: " + ex.Message); Fail("error: " + ex.Message); } catch (Exception ex) { _ctx.Log.Error("queue tick failed", ex); Fail("error: " + ex.Message); }
     }
 
     /// <summary>Dev only: forget the in-memory run the way a restart would (the game's action keeps going) and resume from the saved state.</summary>

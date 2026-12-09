@@ -4,6 +4,7 @@
     <Project Path="mods/PhoneRemote/PhoneRemote.csproj" />
     <Project Path="mods/AutoFarm/AutoFarm.csproj" />
     <Project Path="mods/AutoLoad/AutoLoad.csproj" />
+    <Project Path="mods/GameSpeed/GameSpeed.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MelvorMods.Abstractions/MelvorMods.Abstractions.csproj" />
