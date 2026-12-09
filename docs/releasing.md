@@ -11,13 +11,27 @@ the `natives` workflow (`.github/workflows/natives.yml`) compiles them on real W
 
 ## Steps
 
-```
-gh workflow run natives.yml          # only needed when native/ changed; wait until it is green (gh run watch)
-scripts/release.sh v0.1.0            # builds dist/release/* (zips + SHA256SUMS.txt) and stops
-scripts/release.sh v0.1.0 --publish --prerelease   # same, then creates the GitHub Release (drop --prerelease for a real one)
-```
+1. **Natives** (only when `native/` changed since the last green run; `release.sh` refuses otherwise):
+   ```
+   gh workflow run natives.yml && gh run watch
+   ```
+   The workflow also runs on every push that touches `native/` or the workflow file.
+2. **Build the zips** (needs the game installed and `gh` logged in, on the Mac):
+   ```
+   scripts/release.sh v0.2.0
+   ```
+   Output: `dist/release/` (`dist/` is git-ignored) with the three packages and `SHA256SUMS.txt`.
+3. **Send it** to a friend (private repo, see Sharing), and/or **publish** the same build to the repo's Releases page as an archive:
+   ```
+   scripts/release.sh v0.2.0 --publish              # real release
+   scripts/release.sh v0.2.0-test --publish --prerelease
+   ```
+   `--publish` rebuilds first, then runs `gh release create` with all four files. Builds are not byte-for-byte reproducible, so the checksums
+   differ on every run: send/publish files from the **same** run, and don't hand out a zip from an earlier run as if it were the release.
+4. Pick the version tag as `vMAJOR.MINOR.PATCH` (`-test` suffix for trial builds). It is stamped into `VERSION.txt` and the macOS `Info.plist`.
+   Release tags are not git tags in the repo's history until `gh release create` makes them; commit and push your changes first so the tag points at the code that was built.
 
-`release.sh` refuses to run when `native/` changed since the last green natives run.
+Fix a bad release: `gh release delete vX --cleanup-tag --yes`, then run step 3 again.
 
 ## Sharing with someone (private repo)
 
@@ -42,4 +56,4 @@ ship in the package are replaced, other folders in `mods/` stay).
 - The repo stays private, so GitHub Release download links only work for accounts with access. Share the zip itself instead (see Sharing).
 - macOS is Apple Silicon only (the game's data folder is `macos_arm64`).
 - The loader hooks game internals, so a game update can break it. Tested: Windows game v0.11.8-alpha.1, Linux 0.11.7 (Bazzite), macOS current.
-- Windows and Linux packaging has been built but not run on a clean machine from here: the first real run is the test.
+- Windows and Linux packaging has been built (v0.1.0-test) but not run on a clean machine from here: the first real run is the test.

@@ -3,3 +3,5 @@ obj/
 *.log
 scratch-logs/
 .vs/
+dist/
+.DS_Store
