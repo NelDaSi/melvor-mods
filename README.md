@@ -38,7 +38,7 @@ carries on after a restart. Highlights:
 - **Keep-stocked groups:** "keep 500 logs in the bank" style groups that top themselves up whenever you drop below the amount.
 - **Safety rules:** pause or skip a step when HP or food runs low, the bank or bag is full, or gold, prayer points, ammo or runes run out. Combat pauses at once if the character dies.
 - **Plan an item:** pick an item and it adds the steps needed to make it.
-- **Also:** interrupt rules, saved queues and share codes, per-monster loadouts, drag to reorder, copy and paste, undo, "run from here".
+- **Also:** keep-stocked groups, safety rules, saved queues and share codes, per-monster loadouts, drag to reorder, copy and paste, undo, "run from here".
 
 Open it with **F7** (rebindable) or the **Task Queue** button in the top bar. Everything is described in `docs/task-queue.md`.
 

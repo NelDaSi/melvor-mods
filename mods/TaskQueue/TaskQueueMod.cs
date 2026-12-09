@@ -13,6 +13,7 @@ public sealed class TaskQueueMod : IMod
 
     public void Initialize(IModContext context)
     {
+        Diag.Init(context.Log);
         _model = new QueueModel(context.DataDirectory);
         _model.Load();
         _pace = new Pace(context.DataDirectory);

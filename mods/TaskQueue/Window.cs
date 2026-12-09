@@ -151,10 +151,10 @@ internal sealed class QueueWindow
 
     private void LoadSize()
     {
-        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: 2 }) _size = new(a[0], a[1]); } } catch { }
+        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: 2 }) _size = new(a[0], a[1]); } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
     }
 
-    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y })); } catch { } }
+    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
 
     /// <summary>Clamp to the minimum and to the screen, then set.</summary>
     private void ApplySize(Control holder, Vector2 want)

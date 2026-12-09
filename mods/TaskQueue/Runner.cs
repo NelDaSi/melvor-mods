@@ -63,7 +63,7 @@ internal sealed class Runner
     {
         if (_ctx.CurrentGame is not Game) { Status = "Open a character first."; Changed?.Invoke(); return; }
         int idx = _model.Entries.IndexOf(entry); if (idx < 0) return;
-        try { _target?.Stop(); } catch { }
+        try { _target?.Stop(); } catch (Exception ex) { Diag.Swallowed("Runner.Stop", ex); }
         _current = null; _target = null; _idling = false;
         for (int i = 0; i < _model.Entries.Count; i++)
         {
@@ -80,7 +80,7 @@ internal sealed class Runner
         State = RunnerState.Paused; Status = "Paused";
         _idling = false;
         if (_current != null) _current.State = EntryState.Pending;
-        try { _target?.Stop(); } catch { }
+        try { _target?.Stop(); } catch (Exception ex) { Diag.Swallowed("Runner.Stop", ex); }
         _current = null; _target = null;
         _model.Touch(); Changed?.Invoke();
     }
@@ -168,7 +168,7 @@ internal sealed class Runner
             _ctx.Log.Warn($"queue: guard tripped: {why}");
             if (gd.SkipStep && _current != null)
             {
-                var sk = _current; try { _target?.Stop(); } catch { }
+                var sk = _current; try { _target?.Stop(); } catch (Exception ex) { Diag.Swallowed("Runner.Stop", ex); }
                 _current = null; _target = null;
                 if (sk.IsKeep()) Reject(sk, "safety: " + why); else { sk.State = EntryState.Skipped; sk.Note = "skipped by safety rule: " + why; sk.Resume = false; }
                 Status = "Skipped a step (safety rule): " + why;
@@ -190,7 +190,7 @@ internal sealed class Runner
             if (_frames % 60 == 0 && HasWork()) Advance();   // idling: look for work once a second
             return;
         }
-        if (_current.IsOff()) { try { _target.Stop(); } catch { } _current.State = EntryState.Pending; _current = null; _target = null; Advance(); return; }
+        if (_current.IsOff()) { try { _target.Stop(); } catch (Exception ex) { Diag.Swallowed("Runner.Stop", ex); } _current.State = EntryState.Pending; _current = null; _target = null; Advance(); return; }
         // the player (or the game) stopped our action: pause instead of fighting them
         if (!_target.IsRunning())
         {
@@ -207,7 +207,7 @@ internal sealed class Runner
                         _current = null; _target = null; _model.Touch(); Advance(); return;
                     }
                 }
-                catch { }
+                catch (Exception ex) { Diag.Swallowed("Runner.GoalReachedCheck", ex); }
             }
             if (++_notRunningChecks >= 8 && _target.Consumes)
             {
@@ -376,7 +376,7 @@ internal sealed class Runner
                     case RuleType.Minutes when running: f = (Godot.Time.GetTicksMsec() - _startedMs) / (value * 60000.0); break;
                 }
             }
-            catch { }
+            catch (Exception ex) { Diag.Swallowed("Runner.Fraction", ex); }
             best = Math.Max(best, f);
         }
         return Math.Clamp(best, 0, 1);
@@ -435,7 +435,7 @@ internal sealed class Runner
             else next = _model.Entries.FirstOrDefault(e => e.IsOrdered() && e.State == EntryState.Pending);
             if (next == null)
             {
-                try { _target?.Stop(); } catch { }
+                try { _target?.Stop(); } catch (Exception ex) { Diag.Swallowed("Runner.Stop", ex); }
                 _target = null; _current = null;
                 bool keeping = _model.Entries.Any(e => e.IsKeep() && !e.IsOff());
                 _waitForKeep = !keeping && _model.Entries.Any(e => e.IsKeep());   // keep-stocked groups exist but are all off: switching one on wakes the queue

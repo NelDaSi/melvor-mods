@@ -22,7 +22,7 @@ internal sealed class SavedQueues
 
     public IEnumerable<string> Names => Items.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase);
 
-    private void Write() { try { File.WriteAllText(_path, JsonSerializer.Serialize(Items, new JsonSerializerOptions { WriteIndented = true })); } catch { } }
+    private void Write() { try { File.WriteAllText(_path, JsonSerializer.Serialize(Items, new JsonSerializerOptions { WriteIndented = true })); } catch (Exception ex) { Diag.Swallowed("Saved.Write", ex); } }
 
     /// <summary>A copy of the live queue without run state, so it can be stored or shared.</summary>
     private QueueFile Snapshot()

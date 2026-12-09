@@ -30,7 +30,7 @@ internal sealed class Pace
     public void Save()
     {
         if (!_dirty) return;
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(_rates)); _dirty = false; _lastSave = Godot.Time.GetTicksMsec(); } catch { }
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(_rates)); _dirty = false; _lastSave = Godot.Time.GetTicksMsec(); } catch (Exception ex) { Diag.Swallowed("Pace.Save", ex); }
     }
 
     public static string Format(double ms)

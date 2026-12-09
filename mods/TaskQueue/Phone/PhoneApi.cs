@@ -26,9 +26,9 @@ internal sealed class PhoneApi : IPhoneBridge
         SkillTarget? running = null;
         // the game reports one running action per skill, not per target: prefer what the queue or the phone started
         var known = cur != null ? targets.FirstOrDefault(t => t.Skill == cur.Skill && t.Id == cur.TargetId) : _manual;
-        if (known != null) { try { if (known.IsRunning()) running = known; } catch { } }
+        if (known != null) { try { if (known.IsRunning()) running = known; } catch (Exception ex) { Diag.Swallowed("Phone.IsRunning", ex); } }
         if (running == null)
-            foreach (var t in targets) { if (t.Instant != null || t.NeedsItem) continue; bool on = false; try { on = t.IsRunning(); } catch { } if (on) { running = t; break; } }
+            foreach (var t in targets) { if (t.Instant != null || t.NeedsItem) continue; bool on = false; try { on = t.IsRunning(); } catch (Exception ex) { Diag.Swallowed("Phone.IsRunning", ex); } if (on) { running = t; break; } }
         bool guessed = running != null && !ReferenceEquals(running, known);
         bool fighting = running?.IsCombat == true;
         double? hp = Skills.PlayerHpPercent(g); int food = Skills.FoodCount(g); int free = Skills.BankFreeSlots(g); long gold = Skills.Gold(g);
@@ -91,7 +91,7 @@ internal sealed class PhoneApi : IPhoneBridge
             {
                 case "start": _manual = null; _runner.Start(); return Reply(true, _runner.Status);
                 case "pause": _runner.Pause(); return Reply(true, "Paused");
-                case "stop": { _runner.Pause(); try { _manual?.Stop(); } catch { } _manual = null; StopAny(g); return Reply(true, "Stopped"); }
+                case "stop": { _runner.Pause(); try { _manual?.Stop(); } catch (Exception ex) { Diag.Swallowed("Phone.Stop", ex); } _manual = null; StopAny(g); return Reply(true, "Stopped"); }
                 case "runfrom": { var e = Entry(); if (e == null) return Reply(false, "No such step."); _runner.RunFrom(e); return Reply(true, "Running from this step"); }
                 case "remove": { var e = Entry(); if (e == null) return Reply(false, "No such step."); _model.Remove(e); return Reply(true, "Removed"); }
                 case "move": { var e = Entry(); if (e == null) return Reply(false, "No such step."); _model.Move(e, Int("d", 1) < 0 ? -1 : 1); return Reply(true, "Moved"); }
@@ -153,7 +153,7 @@ internal sealed class PhoneApi : IPhoneBridge
     /// <summary>Stop whatever the game is doing.</summary>
     private void StopAny(Game g)
     {
-        foreach (var t in _runner.TargetsFor(g)) { if (t.Instant != null || t.NeedsItem) continue; try { if (t.IsRunning()) t.Stop(); } catch { } }
+        foreach (var t in _runner.TargetsFor(g)) { if (t.Instant != null || t.NeedsItem) continue; try { if (t.IsRunning()) t.Stop(); } catch (Exception ex) { Diag.Swallowed("Phone.StopAny", ex); } }
     }
 
     private object Catalog(Game g) =>

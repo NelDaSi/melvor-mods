@@ -197,10 +197,10 @@ internal sealed class QueueModel
 
     public void Save()
     {
-        try { BeforeSave?.Invoke(); } catch { }
+        try { BeforeSave?.Invoke(); } catch (Exception ex) { Diag.Swallowed("Model.BeforeSave", ex); }
         SavedUtc = DateTime.UtcNow;
         try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Guards = Guards, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
-        catch { }
+        catch (Exception ex) { Diag.Swallowed("Model.Save", ex); }
     }
 
     /// <summary>The queue as text, for undo.</summary>

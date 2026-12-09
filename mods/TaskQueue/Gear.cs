@@ -129,7 +129,7 @@ public static class Gear
                     if (p.GetValue(o) is GamesByMalcs.Melvor2.Components.Actions.ActionComponent a && a.IsStarted)
                     { var t = a.ActionTimer; if (t != null && t.IsRunning) return new { f = t.Progress, d = t.WaitTime }; }
         }
-        catch { }
+        catch (Exception ex) { Diag.Swallowed("Gear.ActionProgress", ex); }
         return null;
     }
     private static readonly Dictionary<Type, System.Reflection.PropertyInfo[]> _props = new();
