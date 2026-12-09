@@ -54,7 +54,8 @@ internal sealed partial class QueueWindow
         return map;
     }
 
-    private static string Clock(DateTime t) => t.Date == DateTime.Now.Date ? t.ToString("HH:mm") : t.Date == DateTime.Now.Date.AddDays(1) ? "tomorrow " + t.ToString("HH:mm") : t.ToString("ddd HH:mm");
+    /// <summary>"23:40" within the next 24 hours, else "Thu 06:53".</summary>
+    private static string Clock(DateTime t) => t - DateTime.Now < TimeSpan.FromHours(24) ? t.ToString("HH:mm") : t.ToString("ddd HH:mm");
 
     private string QueueDoneAt()
     {

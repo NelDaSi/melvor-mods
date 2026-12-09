@@ -247,7 +247,7 @@ internal sealed partial class QueueWindow
         row.AddChild(bar);
         var prog = entry.State == EntryState.Running ? _runner.Progress : "";
         var rightText = entry.State == EntryState.Failed && entry.Note != "" ? entry.Note : (prog + (left != "" ? (prog != "" ? " · " : "") + left : "")).Trim();
-        var right = new Label { Text = rightText, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(78, 0), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+        var right = new Label { Text = rightText, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(112, 0), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
         right.AddThemeColorOverride("font_color", entry.State == EntryState.Failed ? Salmon : Muted); right.AddThemeFontSizeOverride("font_size", 12);
         row.AddChild(right);
         var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(54, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -316,7 +316,7 @@ internal sealed partial class QueueWindow
         var bar = Bar(7); bar.Value = _runner.FractionFor(entry, tgt);
         BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
         var prog = entry.State == EntryState.Running ? _runner.Progress : entry.State == EntryState.Done ? entry.Note : "";
-        var right = new Label { Text = (prog + (left != "" ? (prog != "" ? "  ·  " : "") + left + " left" : "")).Trim(), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(130, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var right = new Label { Text = (prog + (left != "" ? (prog != "" ? "  ·  " : "") + left : "")).Trim(), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(130, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         right.AddThemeColorOverride("font_color", Muted); right.AddThemeFontSizeOverride("font_size", 12);
         l2.AddChild(bar); l2.AddChild(right); mid.AddChild(l2);
         var extra = new List<string>();

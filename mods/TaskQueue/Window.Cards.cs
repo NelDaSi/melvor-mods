@@ -76,7 +76,7 @@ internal sealed partial class QueueWindow
             var tgt = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, tgt);
-            var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) + (finish.TryGetValue(e, out var fin) ? $" → {Clock(fin)}" : "") : "";
+            var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) + (_compact ? "" : " left") + (finish.TryGetValue(e, out var fin) ? $" → {Clock(fin)}" : "") : "";
             _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
             var card = _compact ? StepRow(entry, n, product, when, left, tgt, inGroup) : StepCard(entry, n, product, when, left, tgt, inGroup);
             if (folded) card.Visible = false;

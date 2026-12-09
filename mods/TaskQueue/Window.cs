@@ -150,6 +150,7 @@ internal sealed partial class QueueWindow
         RuleType? keepRule = _shownRules.Count > 0 && _rule.Selected >= 0 ? PickedRule() : null;
         if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); if (_formReady) RefreshForm(); return; }
         _shownRules = Rules.Where(r => t?.Skill == "Wait" ? r.Rule is RuleType.Minutes or RuleType.Clock
+            : t?.Id == Skills.BestId ? r.Rule is RuleType.LevelReach or RuleType.XpGain or RuleType.Minutes or RuleType.Clock or RuleType.Forever
             : r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule is RuleType.LevelReach or RuleType.XpGain ? t?.IsCombat != true
             : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast or RuleType.GoldAtLeast or RuleType.Clock).ToList();
         _rule.Clear();
