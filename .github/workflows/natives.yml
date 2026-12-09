@@ -1,0 +1,35 @@
+# Compiles the OS-specific native pieces (no game files needed) and uploads them as artifacts.
+# The managed code (src/, mods/) references the game's own DLLs, which cannot be in the repo or on GitHub's
+# runners, so it is built locally: scripts/release.sh downloads these artifacts and assembles the release zips.
+name: natives
+on:
+  workflow_dispatch:
+  push:
+    paths: ['native/**', '.github/workflows/natives.yml']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - name: Build (static CRT, same flags as scripts/deploy.ps1)
+        shell: cmd
+        run: |
+          mkdir out
+          cl /nologo /O1 /W3 /MT /LD native\shim_win.c /Fe:out\melvormods.dll /link /NOLOGO || exit /b 1
+          cl /nologo /O1 /W3 /MT native\launcher_win.c /Fe:out\MelvorModsLauncher.exe /link /NOLOGO /SUBSYSTEM:WINDOWS user32.lib || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with: { name: natives-windows, path: out/*, if-no-files-found: error }
+
+  linux:
+    # the oldest runner image: a library built against an older glibc also runs on newer systems (Steam Deck, Bazzite, Ubuntu...)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir out
+          gcc -shared -fPIC -O1 -o out/libmelvormods.so native/shim.c -ldl -lpthread
+      - uses: actions/upload-artifact@v4
+        with: { name: natives-linux, path: out/*, if-no-files-found: error }

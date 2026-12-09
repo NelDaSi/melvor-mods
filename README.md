@@ -99,3 +99,7 @@ Only a few parts are platform-specific: the injection shim (`native/shim.c`, whi
 ## Notes
 
 A personal project, not affiliated with the game's makers. Mods are for single-player use only.
+
+## Releases
+
+Prebuilt downloads for Windows, macOS and Linux (no tools needed): see [docs/releasing.md](docs/releasing.md).
