@@ -14,7 +14,9 @@ internal sealed class Notifier
     private PanelContainer? _banner;
     private Label? _title, _text;
     private ulong _shownAt;
-    private int _nextId;
+    /// <summary>Seeded from the clock so ids keep rising across game restarts and mod reloads: an open phone page remembers the
+    /// last id it saw and would otherwise skip the first event after a restart (its id would be lower again).</summary>
+    private int _nextId = (int)Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1_700_000_000);
     /// <summary>Recent events for the phone page (it shows the ones newer than the last it saw).</summary>
     public readonly List<(int Id, DateTime At, string Title, string Text, bool Bad)> Recent = new();
 
