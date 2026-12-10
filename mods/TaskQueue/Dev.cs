@@ -290,6 +290,28 @@ internal sealed class Dev
                     Walk(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root); return sb.ToString();
                 }
             case "ui-search": _window.Search(arg); return "ok";
+            case "choose":
+                {   // choose <optionButtonPath> <index>: pick an item the way the drop-down's popup does (Select + item_selected)
+                    var a = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    var ob = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull<Godot.OptionButton>(a[0]);
+                    if (ob == null) return "no option button"; int i = int.Parse(a[1]);
+                    ob.Select(i); ob.EmitSignal(Godot.OptionButton.SignalName.ItemSelected, (long)i); return $"chose {i}: {ob.GetItemText(i)}";
+                }
+            case "mouse":
+                {   // mouse move|down|up|click <nodePath> [dx dy]: real mouse input through Godot's input pipeline at a node's centre
+                    // (+ offset in canvas px), so hover, tooltips, clicks and buttons run exactly as for the player's mouse
+                    var a = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (a.Length < 2) return "usage: mouse move|down|up|click <nodePath> [dx dy]";
+                    var c = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull<Godot.Control>(a[1]);
+                    if (c == null) return "no control";
+                    var at = c.GetGlobalRect().GetCenter();
+                    if (a.Length >= 4) at += new Godot.Vector2(float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture), float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture));
+                    var win = c.GetViewport().GetScreenTransform() * at;   // canvas -> window pixels, what an OS mouse event carries
+                    void Motion() => Godot.Input.ParseInputEvent(new Godot.InputEventMouseMotion { Position = win, GlobalPosition = win });
+                    void Button(bool down) => Godot.Input.ParseInputEvent(new Godot.InputEventMouseButton { Position = win, GlobalPosition = win, ButtonIndex = Godot.MouseButton.Left, Pressed = down, ButtonMask = down ? Godot.MouseButtonMask.Left : 0 });
+                    switch (a[0]) { case "move": Motion(); break; case "down": Motion(); Button(true); break; case "up": Button(false); break; case "click": Motion(); Button(true); Button(false); break; default: return "move|down|up|click"; }
+                    return $"{a[0]} at canvas {at} window {win}";
+                }
             case "add":
                 {
                     var p = arg.Split('|');
