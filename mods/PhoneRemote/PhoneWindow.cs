@@ -96,7 +96,7 @@ internal sealed class PhoneWindow
         _qr = new TextureRect { CustomMinimumSize = new Vector2(190, 190), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspect, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
         var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; right.AddThemeConstantOverride("separation", 6);
         _scanTitle = Text("Scan with your phone's camera", 17); _scanHint = Text("", 13, Muted); _tlsLine = Text("", 13, Muted);
-        _url = Text("", 15, Gold); _code = Text("", 15, Gold);
+        _url = Text("", 12, Gold); _code = Text("", 15, Gold);
         _newCode = gs.Button(new Button { Text = "New code", CustomMinimumSize = new Vector2(0, 32) }); _newCode.Pressed += () => _web.NewCode();
         _copyRow = new HBoxContainer(); _copyRow.AddThemeConstantOverride("separation", 8);
         var copyCode = gs.Button(new Button { Text = "Copy code", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Copy the pairing code, to paste it on the phone (message it to yourself, or type it in the app)" });

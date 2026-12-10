@@ -55,7 +55,17 @@ internal static class TailscaleCert
         string crt = Path.Combine(dir, host + ".crt"), key = Path.Combine(dir, host + ".key");
         X509Certificate2? cert = Load(crt, key);
         if (cert != null && cert.NotAfter > DateTime.Now.AddDays(14)) return new(cert, host, null);
-        var (code, outp) = Run(FindCli()!, new[] { "cert", "--cert-file", crt, "--key-file", key, host }, dir, 60000);
+        // plain file names: the App Store build of Tailscale on a Mac runs its command-line tool in a sandbox that ignores directories and writes into its own container, so look there too
+        var (code, outp) = Run(FindCli()!, new[] { "cert", "--cert-file", host + ".crt", "--key-file", host + ".key", host }, dir, 60000);
+        if (code == 0)
+            foreach (var name in new[] { host + ".crt", host + ".key" })
+            {
+                string want = Path.Combine(dir, name);
+                if (File.Exists(want) && File.GetLastWriteTimeUtc(want) > DateTime.UtcNow.AddMinutes(-2)) continue;
+                string box = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Containers", "io.tailscale.ipn.macos", "Data", name);
+                if (OperatingSystem.IsMacOS() && File.Exists(box)) { try { File.Move(box, want, true); } catch { } }
+            }
+        if (code == 0 && !OperatingSystem.IsWindows() && File.Exists(key)) { try { File.SetUnixFileMode(key, UnixFileMode.UserRead | UnixFileMode.UserWrite); } catch { } }
         if (code != 0 || !File.Exists(crt) || !File.Exists(key))
         {
             cert?.Dispose();
