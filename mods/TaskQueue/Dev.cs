@@ -88,12 +88,13 @@ internal sealed class Dev
                 }
             case "hp": return $"hp%={Skills.PlayerHpPercent(g!)} food={Skills.FoodCount(g!)}";
             case "guard":
-                {   // guard hp|food|item value [item name]   (or: guard clear)
+                {   // guard [sell-][skip-]hp|food|bag|item value [item name]   (or: guard clear); sell- = sell the junk list first (bag)
                     if (arg == "clear") { _model.Guards.Clear(); _model.Touch(); return "guards cleared"; }
-                    var p = arg.Split(' ', 3); bool skip = p[0].StartsWith("skip-"); p[0] = p[0].Replace("skip-", ""); var k = p[0] switch { "hp" => GuardKind.HpBelow, "food" => GuardKind.FoodBelow, "bag" => GuardKind.BagSlotsBelow, "ammo" => GuardKind.AmmoBelow, "prayer" => GuardKind.PrayerBelow, "gold" => GuardKind.GoldBelow, _ => GuardKind.ItemBelow };
+                    var p = arg.Split(' ', 3); bool sell = p[0].StartsWith("sell-"); p[0] = p[0].Replace("sell-", ""); bool skip = p[0].StartsWith("skip-"); p[0] = p[0].Replace("skip-", ""); var k = p[0] switch { "hp" => GuardKind.HpBelow, "food" => GuardKind.FoodBelow, "bag" => GuardKind.BagSlotsBelow, "ammo" => GuardKind.AmmoBelow, "prayer" => GuardKind.PrayerBelow, "gold" => GuardKind.GoldBelow, _ => GuardKind.ItemBelow };
                     var it = k == GuardKind.ItemBelow ? Skills.AllItems(g!).First(i => i.Name.Equals(p[2], StringComparison.OrdinalIgnoreCase)) : default;
-                    _model.AddGuard(new Guard { Kind = k, SkipStep = skip, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
+                    _model.AddGuard(new Guard { Kind = k, SkipStep = skip, SellJunk = sell, Value = int.Parse(p[1]), ItemId = it.Id ?? "", ItemName = it.Name ?? "" }); return "guard added";
                 }
+            case "elapsed": _runner.DevSetElapsed(double.Parse(arg, System.Globalization.CultureInfo.InvariantCulture) * 60000); return _runner.Status;   // elapsed <minutes>: the running step has been going this long
             case "restart-sim": _runner.SimulateRestart(); return "simulated";
             case "save": _window.Saved.Save(arg); return "saved " + arg;
             case "load": if (_runner.State == RunnerState.Running) _runner.Pause(); return _window.Saved.Load(arg) ? "loaded" : "no such queue";
@@ -290,6 +291,13 @@ internal sealed class Dev
                     Walk(((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root); return sb.ToString();
                 }
             case "ui-search": _window.Search(arg); return "ok";
+            case "junk":
+                {   // junk add <item name> | junk clear: the junk list sold by a "sell junk" bank rule
+                    if (arg == "clear") { _model.Junk.Clear(); _model.Touch(); return "junk list cleared"; }
+                    var name = arg.StartsWith("add ") ? arg[4..] : arg;
+                    var it = Skills.AllItems(g!).First(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+                    _model.Junk.Add(new JunkItem { ItemId = it.Id, ItemName = it.Name }); _model.Touch(); return "junk: " + it.Name;
+                }
             case "choose":
                 {   // choose <optionButtonPath> <index>: pick an item the way the drop-down's popup does (Select + item_selected)
                     var a = arg.Split(' ', StringSplitOptions.RemoveEmptyEntries);

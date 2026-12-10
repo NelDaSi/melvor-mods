@@ -103,6 +103,9 @@ internal sealed class Runner
     }
 
     /// <summary>Dev only: forget the in-memory run the way a restart would (the game's action keeps going) and resume from the saved state.</summary>
+    /// <summary>Dev/test: set how long the running step has been going (timed steps, and to put back progress after a test).</summary>
+    public void DevSetElapsed(double ms) { if (_current != null) { _startedMs = Godot.Time.GetTicksMsec() - (ulong)Math.Max(0, ms); _model.Touch(); } }
+
     public void SimulateRestart() { _model.Save(); _current = null; _target = null; _idling = false; _state = RunnerState.Idle; _resumePending = true; _resumeGame = null; _resumeFrames = 175; _baseline = 0; _killBaseline = 0; }
 
     /// <summary>After a restart: carry on with what was running. Waits until a character has been open for a moment.</summary>
