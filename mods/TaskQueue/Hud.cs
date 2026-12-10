@@ -82,13 +82,13 @@ internal sealed class Hud
         var semi = ResourceLoader.Load<LabelSettings>("res://Assets/Styles/LabelSettings/fs12_semibold_shop_quantity.tres");
 
         _block = new HBoxContainer { Name = "TaskQueueTracker" };
-        _block.AddThemeConstantOverride("separation", 4);
+        _block.AddThemeConstantOverride("separation", 10);
         var stripe = new Panel { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         stripe.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Stripe });
         var pc = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         pc.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
         var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 4);
+        row.AddThemeConstantOverride("separation", 10);
 
         var icon = new TextureRect
         {
@@ -98,9 +98,9 @@ internal sealed class Hud
         };
         // label with the time under it in a 4 px bar, like the experience block's level bar
         var mid = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        mid.AddThemeConstantOverride("separation", 2);
+        mid.AddThemeConstantOverride("separation", 4);
         var top = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        top.AddThemeConstantOverride("separation", 4);
+        top.AddThemeConstantOverride("separation", 8);
         _bName = new Label { LabelSettings = bold, MouseFilter = Control.MouseFilterEnum.Ignore };
         _bLeft = new Label { LabelSettings = semi, MouseFilter = Control.MouseFilterEnum.Ignore };
         top.AddChild(_bName); top.AddChild(_bLeft);
@@ -119,7 +119,7 @@ internal sealed class Hud
         _bGo.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else _runner.Start(); };
 
         row.AddChild(icon); row.AddChild(mid); row.AddChild(sep); row.AddChild(_bGo);
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // gap before the music button
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(24, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // gap before the music button
         pc.AddChild(row); _block.AddChild(stripe); _block.AddChild(pc);
         pc.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
         _ctx.GameStyle.Tooltip(pc, Tip);
