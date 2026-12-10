@@ -13,6 +13,7 @@ internal sealed class WebServer
     private readonly Func<string> _state;
     private readonly Func<string, Task<string>> _command;
     private readonly string _page;
+    private readonly IReadOnlyDictionary<string, (string Type, byte[] Data)> _assets;
     private TcpListener? _listener; private CancellationTokenSource? _cts;
     private readonly ConcurrentDictionary<string, long> _seen = new();   // token hash -> last request (ticks ms)
     private int _badTries; private long _lockUntil;
@@ -23,7 +24,7 @@ internal sealed class WebServer
     public int Port { get; private set; }
     public Action? Changed;
 
-    public WebServer(Settings s, string page, Func<string> state, Func<string, Task<string>> command) { _s = s; _page = page; _state = state; _command = command; NewCode(); }
+    public WebServer(Settings s, string page, IReadOnlyDictionary<string, (string Type, byte[] Data)> assets, Func<string> state, Func<string, Task<string>> command) { _s = s; _page = page; _assets = assets; _state = state; _command = command; NewCode(); }
 
     public void NewCode()
     {
@@ -82,6 +83,13 @@ internal sealed class WebServer
             while (have < contentLen) { int n = await stream.ReadAsync(buf.AsMemory(len, Math.Min(buf.Length - len, contentLen - have)), ct); if (n <= 0) break; len += n; have += n; }
             string body = Encoding.UTF8.GetString(buf, headEnd + 4, Math.Min(have, contentLen));
 
+            if (method == "GET" && _assets.TryGetValue(path, out var asset))
+            {   // the app files: manifest, service worker, icons
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {asset.Type}\r\nContent-Length: {asset.Data.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"), ct);
+                await stream.WriteAsync(asset.Data, ct); return;
+            }
+            if (method == "GET" && path == "/api/stream") { await Stream(stream, headers, ct); return; }
+
             (int status, string type, string text) res;
             if (method == "GET" && (path == "/" || path == "/index.html")) res = (200, "text/html; charset=utf-8", _page);
             else if (method == "POST" && path == "/api/pair") res = Pair(body);
@@ -114,6 +122,34 @@ internal sealed class WebServer
             await stream.WriteAsync(Encoding.ASCII.GetBytes(hdr), ct); await stream.WriteAsync(bytes, ct);
         }
         catch { }
+    }
+
+    /// <summary>Server-Sent Events: the page keeps one connection open and the game's state is pushed to it when it changes (at most about once a second), with a ping every 15 s so a dead connection is noticed.</summary>
+    private async Task Stream(NetworkStream stream, Dictionary<string, string> headers, CancellationToken ct)
+    {
+        string? tok = null;
+        if (headers.TryGetValue("authorization", out var auth) && auth.StartsWith("Bearer ")) tok = auth[7..];
+        string h = tok == null ? "" : Hash(tok);
+        if (h == "" || !_s.Sessions.Contains(h))
+        {
+            const string msg = "{\"ok\":false,\"msg\":\"Not paired. Scan the code on the PC again.\"}";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {msg.Length}\r\nConnection: close\r\n\r\n{msg}"), ct);
+            return;
+        }
+        await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\nretry: 2000\n\n"), ct);
+        string last = ""; long lastSend = 0, lastBeat = Environment.TickCount64;
+        while (!ct.IsCancellationRequested)
+        {
+            long now = Environment.TickCount64; _seen[h] = now;
+            string st = WithFlags(_state()).Replace("\r", "").Replace("\n", " ");
+            if (st != last && now - lastSend >= 700)
+            {
+                await stream.WriteAsync(Encoding.UTF8.GetBytes("data: " + st + "\n\n"), ct);
+                last = st; lastSend = lastBeat = now;
+            }
+            else if (now - lastBeat >= 15000) { await stream.WriteAsync(Encoding.ASCII.GetBytes(": ping\n\n"), ct); lastBeat = now; }
+            await Task.Delay(250, ct);
+        }
     }
 
     /// <summary>Adds the pairing facts the page needs (controls on or off) to the game's state text.</summary>

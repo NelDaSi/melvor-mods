@@ -23,12 +23,25 @@ public sealed class PhoneRemoteMod : IMod
         _s = Settings.Load(context.DataDirectory); _s.Declare(context.Settings);
         string page;
         using (var st = typeof(PhoneRemoteMod).Assembly.GetManifestResourceStream("page.html")!) using (var r = new StreamReader(st)) page = r.ReadToEnd();
-        _web = new WebServer(_s, page, () => _state, Enqueue);
+        _web = new WebServer(_s, page, LoadAssets(), () => _state, Enqueue);
         _win = new PhoneWindow(context, _s, _web);
         context.AddWindow("Phone", _win.Toggle, Key.None, topBarButton: true);
         context.Frame += OnFrame;
         if (_s.AutoStart) { var err = _win.StartServer(); context.Log.Info(err ?? $"Phone Remote on port {_web.Port}"); }
         context.Log.Info("Phone Remote loaded");
+    }
+
+    /// <summary>The files that make the page an installable app (embedded in the DLL).</summary>
+    private static Dictionary<string, (string Type, byte[] Data)> LoadAssets()
+    {
+        var map = new Dictionary<string, (string, byte[])>();
+        var asm = typeof(PhoneRemoteMod).Assembly;
+        void Add(string url, string res, string type) { using var st = asm.GetManifestResourceStream(res); if (st == null) return; using var ms = new MemoryStream(); st.CopyTo(ms); map[url] = (type, ms.ToArray()); }
+        Add("/manifest.webmanifest", "manifest.webmanifest", "application/manifest+json");
+        Add("/sw.js", "sw.js", "text/javascript; charset=utf-8");
+        Add("/icon-192.png", "icon-192.png", "image/png"); Add("/icon-512.png", "icon-512.png", "image/png");
+        Add("/icon-maskable.png", "icon-maskable.png", "image/png"); Add("/apple-touch-icon.png", "apple-touch-icon.png", "image/png");
+        return map;
     }
 
     private Task<string> Enqueue(string json) { var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); _jobs.Enqueue((json, tcs)); return tcs.Task; }

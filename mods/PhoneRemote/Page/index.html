@@ -6,6 +6,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Melvor">
 <meta name="theme-color" content="#12100d">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Melvor Remote</title>
 <style>
 :root{--bg:#110f0d;--s1:#1a1713;--s2:#25201a;--s3:#322b21;--inset:#0c0a08;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
@@ -97,8 +102,34 @@ header{padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
 nav button i{font-size:22px}
 nav button.on:before{left:30%;right:30%;height:2px}
 nav button .nd{position:absolute;top:6px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--red)}
+/* ---- app feel: no tap delay, no text selection or callouts on controls, no pull-to-refresh bounce, press feedback */
+html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+button,[data-c],[data-t],[data-o],[data-fn],.sk,.row2{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btn,.sk,nav button,.bell,.sw{transition:transform .08s ease,filter .08s ease}
+.btn:active,.sk:active,nav button:active,.bell:active{transform:scale(.96);filter:brightness(1.18)}
+header{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px + env(safe-area-inset-right))}
+/* ---- reconnecting banner and error screen */
+#conn{position:fixed;left:0;right:0;top:calc(58px + env(safe-area-inset-top));z-index:19;text-align:center;font-size:13.5px;padding:6px 12px;background:#33260f;color:#f2c66d;border-bottom:1px solid #6a5326;display:none}
+#conn.on{display:block}
+.fail{margin:40px 18px;padding:18px;border-radius:14px;background:var(--redBg);border:1px solid #6b2c25;color:var(--redT)}
+.fail pre{white-space:pre-wrap;font-size:12px;color:var(--dim);margin:10px 0 0}
+/* ---- tablets and landscape: side rail instead of the bottom bar, wider content */
+@media (min-width:820px){
+  body{padding-bottom:0;padding-left:96px}
+  nav{top:0;bottom:0;right:auto;left:0;width:96px;flex-direction:column;justify-content:center;gap:6px;border-top:0;border-right:1px solid var(--hair);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  nav button{flex:none;padding:14px 0}
+  nav button.on:before{left:0;right:auto;top:20%;bottom:20%;width:3px;height:auto;border-radius:0 3px 3px 0}
+  header{margin-left:0}
+  main{max-width:1040px}
+  .grid{grid-template-columns:repeat(3,1fr)}
+  .toast{bottom:24px}
+}
+@media (min-width:820px) and (max-width:1100px){.grid{grid-template-columns:1fr 1fr}}
+@media (max-height:480px) and (orientation:landscape){header{min-height:44px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}}
 </style></head><body>
 <header><span class="dot" id="dot"></span><div class="who"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
+<div id="conn"></div>
 <main id="main"><div class="center">Connecting…</div></main>
 <nav id="nav"></nav>
 <div id="toast" class="toast" style="display:none"></div>
@@ -152,13 +183,47 @@ function B(label,cls,c,args,ask){return '<button class="btn '+cls+'" data-c="'+c
 function SW(on,c,args){return '<button class="sw'+(on?' on':'')+'" data-c="'+c+'" data-a="'+esc(JSON.stringify(args))+'"></button>'}
 function pair(code){
   return fetch("/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})}).then(function(r){return r.json()}).then(function(r){
-    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll()}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
+    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll();openStream()}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
   })
+}
+function applyState(s){
+  S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;
+  if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()
 }
 function poll(){
   if(!token)return render();
-  return api("/api/state").then(function(s){S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
+  return api("/api/state").then(applyState).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
 }
+/* live connection: the computer pushes the state when it changes (Server-Sent Events over fetch, so the pairing token stays in a header).
+   If the browser cannot stream, or the connection keeps failing, the page falls back to asking every 1.5 s. */
+var stream={on:false,try:0,ctl:null,last:0,canStream:!!(window.ReadableStream&&window.TextDecoder&&window.AbortController)};
+function setConn(t){var c=document.getElementById("conn");if(!c)return;c.textContent=t||"";c.className=t?"on":""}
+function openStream(){
+  if(!token||stream.on||!stream.canStream)return;
+  stream.on=true;stream.ctl=new AbortController();stream.last=Date.now();
+  fetch("/api/stream",{headers:{"Authorization":"Bearer "+token},cache:"no-store",signal:stream.ctl.signal}).then(function(r){
+    if(r.status==401){token="";localStorage.removeItem("pr_token");stream.on=false;render();return}
+    if(!r.ok||!r.body)throw new Error("stream "+r.status);
+    var rd=r.body.getReader(),dec=new TextDecoder(),buf="";
+    function pump(){return rd.read().then(function(x){
+      if(x.done)throw new Error("closed");
+      stream.last=Date.now();stream.try=0;setConn("");
+      buf+=dec.decode(x.value,{stream:true});var i;
+      while((i=buf.indexOf("\n\n"))>=0){var blk=buf.slice(0,i);buf=buf.slice(i+2);
+        blk.split("\n").forEach(function(l){if(l.indexOf("data: ")==0){try{applyState(JSON.parse(l.slice(6)))}catch(e){console.error(e)}}})}
+      return pump()})}
+    return pump()
+  }).catch(function(e){
+    stream.on=false;if(!token)return;
+    stream.try++;offline=true;setConn("Reconnecting to your computer…");render();
+    setTimeout(openStream,Math.min(8000,500*Math.pow(2,Math.min(stream.try,4))))
+  });
+}
+/* a silent connection (phone slept, Wi-Fi changed): restart it when the page comes back, and when nothing arrived for 25 s */
+function restartStream(){if(stream.ctl){try{stream.ctl.abort()}catch(e){}}stream.on=false;openStream()}
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&token){poll();if(Date.now()-stream.last>20000)restartStream()}});
+window.addEventListener("online",function(){if(token)restartStream()});
+setInterval(function(){if(token&&stream.on&&Date.now()-stream.last>25000)restartStream()},5000);
 /* events from the Task Queue (queue finished, step failed, safety pause): a banner, a buzz, and a phone notification when the browser allows it */
 var lastEv=-1;
 function events(ev){
@@ -361,7 +426,14 @@ function moreView(){
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar</small></div></div></div>';
   return h;
 }
-function render(){
+/* a bug in drawing a screen must never leave a black page: show what went wrong, with a reload button */
+function showFail(e){
+  var m=document.getElementById("main");if(!m)return;
+  m.innerHTML='<div class="fail"><b>Something went wrong on this page.</b><br><button class="btn gold sm" style="margin-top:12px" onclick="location.reload()">Reload</button><pre>'+esc(e&&e.stack?e.stack:String(e))+'</pre></div>'
+}
+window.addEventListener("error",function(ev){if(!S&&token)showFail(ev.error||ev.message)});
+function render(){try{renderInner()}catch(e){console.error(e);showFail(e)}}
+function renderInner(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
   document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||(tab=="queue"&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
   dot.className="dot"+(token&&S&&!offline?" ok":"");
@@ -370,7 +442,7 @@ function render(){
   document.getElementById("live").textContent=!token?"Not paired":offline?"No connection":"Live";
   if(S&&S.ready&&S.combat&&S.combat.name)document.getElementById("who").textContent=S.combat.name;
   if(!token){m.innerHTML='<div class="center"><div class="h">Not paired</div><p>Scan the QR code shown in the game (Phone window) with your phone camera.</p></div>';return}
-  if(!S){m.innerHTML='<div class="center">Connecting…</div>';return}
+  if(!S){m.innerHTML=offline?'<div class="center"><div class="h">Your computer is not reachable</div><p>Is the game running, and is this phone on the same network (or Tailscale)? This page keeps trying.</p></div>':'<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
   var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
   var top=window.scrollY;
@@ -380,9 +452,10 @@ function render(){
 }
 (function(){
   var q=new URLSearchParams(location.search).get("c");
-  if(q)pair(q);else poll();
+  if(q)pair(q).catch(function(){document.getElementById("main").innerHTML='<div class="center"><div class="h">Cannot reach your computer</div><p>Check that the game is running and the phone is on the same network (or Tailscale).</p></div>'});else{poll();openStream()}
   requestAnimationFrame(tickBars);
-  setInterval(function(){if(token&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
+  if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("/sw.js").catch(function(){});
+  setInterval(function(){if(token&&!stream.on&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
   if(tab=="skills"||tab=="combat"||tab=="queue")loadCatalog();if(tab=="skills")loadSkills();if(tab=="bank")loadBank();if(tab=="combat"&&csub!="fight")loadGear();
 })();
 </script></body></html>

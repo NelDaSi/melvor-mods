@@ -12,6 +12,12 @@
     <Reference Include="GodotSharp"><HintPath>$(GameDataDir)/GodotSharp.dll</HintPath><Private>false</Private></Reference>
     <None Include="mod.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Page\index.html" LogicalName="page.html" />
+    <EmbeddedResource Include="Page\manifest.webmanifest" LogicalName="manifest.webmanifest" />
+    <EmbeddedResource Include="Page\sw.js" LogicalName="sw.js" />
+    <EmbeddedResource Include="Page\icon-192.png" LogicalName="icon-192.png" />
+    <EmbeddedResource Include="Page\icon-512.png" LogicalName="icon-512.png" />
+    <EmbeddedResource Include="Page\icon-maskable.png" LogicalName="icon-maskable.png" />
+    <EmbeddedResource Include="Page\apple-touch-icon.png" LogicalName="apple-touch-icon.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />

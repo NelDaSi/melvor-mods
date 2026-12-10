@@ -152,6 +152,8 @@ Play and manage the game from your phone's browser while the game keeps running 
 - **Controls can be switched off** ("Allow phone controls", in the Mods window): the phone then only watches.
 - **Anywhere:** install [Tailscale](https://tailscale.com) on the computer and the phone, pick the Tailscale address in the network list, and it works away from home. The server only listens on the address you chose.
 - **Auto-start** turns the server on when the game starts. Paired phones stay paired.
+- **Live:** the computer pushes changes to the phone as they happen (about once a second while something runs, nothing while idle), instead of the phone asking over and over. If the connection drops (phone asleep, Wi-Fi change) the page shows *Reconnecting to your computer…* and picks up again by itself; browsers that cannot stream fall back to asking every 1.5 s.
+- **Like an app:** use the browser's *Add to Home Screen* and it opens full screen with its own icon. Buttons answer at once (no tap delay), and on a tablet or a phone held sideways the tabs move to a side rail. Over HTTPS (coming with the alerts update) the app shell is also kept on the phone, so it opens instantly even when the computer is off.
 - If the phone cannot reach the page, your firewall may block port 48731 (macOS asks once; on Linux open the port).
 
 | Tab | Contents |
