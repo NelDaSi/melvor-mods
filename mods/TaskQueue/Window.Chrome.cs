@@ -8,7 +8,7 @@ namespace TaskQueue;
 internal sealed partial class QueueWindow
 {
     /// <summary>Old tab numbers (dev driver, older callers): 0 = steps / add form, 1 = rules, 2 = saved queues.</summary>
-    public void ShowTab(int i) => OpenSection(i switch { 1 => SecSafety, 2 => SecSaved, 3 => SecIdle, _ => SecAdd });
+    public void ShowTab(int i) => OpenSection(i switch { 1 => SecSafety, 2 => SecSaved, 3 => SecIdle, 4 => SecHistory, _ => SecAdd });
 
     /// <summary>Open one section of the side pane and fold the others.</summary>
     public void OpenSection(int i)
@@ -24,13 +24,15 @@ internal sealed partial class QueueWindow
             head.Text = (open ? "▾  " : "▸  ") + (k == SecAdd && _selected.Count == 1 ? "Edit step" : title);
             head.Modulate = open ? Colors.White : new Color(0.82f, 0.82f, 0.82f);
         }
+        if (_formReady) SaveSize();   // remember which section was open
         RefreshSummaries();
     }
 
     /// <summary>The short text on the right of each section header, so the folded ones still say what they hold.</summary>
     private void RefreshSummaries()
     {
-        if (_secs.Count < 4) return;
+        if (_secs.Count < 5) return;
+        var today = History?.Today(); _secs[SecHistory].Sum.Text = today is { Runs: > 0 } tt ? $"today {tt.Runs} runs, {Pace.Format(tt.Ms)}" : "";
         int on = _model.Guards.Count(g => g.Enabled), all = _model.Guards.Count;
         _secs[SecAdd].Sum.Text = _addGroup != null ? "into a group" : _selected.Count > 1 ? $"{_selected.Count} selected" : "";
         _secs[SecSafety].Sum.Text = all == 0 ? "none yet" : on == all ? $"{all} on" : $"{on} of {all} on";
@@ -38,6 +40,7 @@ internal sealed partial class QueueWindow
         _secs[SecIdle].Sum.Text = _model.Idle == null ? "stand still" : _model.Idle.TargetName;
         int saved = Saved.Names.Count();
         _secs[SecSaved].Sum.Text = saved == 0 ? "none" : $"{saved} saved";
+        RefreshSafetyChip();
         var head0 = _secs[SecAdd].Head; head0.Text = (_openSec == SecAdd ? "▾  " : "▸  ") + (_selected.Count == 1 ? "Edit step" : "Add a step");
     }
 
@@ -114,12 +117,14 @@ internal sealed partial class QueueWindow
     {
         int open = _model.Entries.Count(e => e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running);
         var left = TotalLeft().Trim().TrimStart('(').TrimEnd(')');
-        return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
+        var at = QueueDoneAt();
+        return open == 0 ? _runner.Status : $"{(left == "" ? "" : "Whole queue done in " + left.Replace(" left", "") + (at != "" ? $" (at {at})" : "") + "  ·  ")}{open} step{(open == 1 ? "" : "s")} left";
     }
 
     // ---- toast with undo
     private void ShowToast(string text, string? snapshot)
     {
+        if (_msg == null || _toast == null) { _ctx.Log.Info("task queue: " + text); return; }   // window not built yet (dev commands): log it instead
         _msg.Text = text; _undoSnap = snapshot; _undoText = text; UpdateToast();
     }
 
@@ -182,7 +187,7 @@ internal sealed partial class QueueWindow
         var keep = _idleShown.Count > 0 && _idleTarget.Selected >= 0 && _idleTarget.Selected < _idleShown.Count ? _idleShown[_idleTarget.Selected].Id : null;
         _idleTarget.Clear();
         string sk = _idleSkill.Selected >= 0 ? _idleSkill.GetItemText(_idleSkill.Selected) : "";
-        _idleShown = _targets.Where(t => t.Unlocked && t.Skill == sk && t.Instant == null).ToList();
+        _idleShown = _targets.Where(t => t.Unlocked && t.Skill == sk && t.Instant == null && t.Id != Skills.BestId).ToList();
         foreach (var t in _idleShown) _idleTarget.AddItem(t.Name);
         int again = keep == null ? -1 : _idleShown.FindIndex(t => t.Id == keep); if (again >= 0) _idleTarget.Select(again);
     }
@@ -232,18 +237,18 @@ internal sealed partial class QueueWindow
         row.AddChild(Grip());
         var badge = Badge(entry.Skill); badge.CustomMinimumSize = new Vector2(26, 26); badge.GetChild<Label>(0).AddThemeFontSizeOverride("font_size", 11); row.AddChild(badge);
         var bold = GameFont("Bold");
-        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(60, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
+        var name = new Label { Text = $"{n}. {entry.TargetName}", MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(130, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, VerticalAlignment = VerticalAlignment.Center };
         if (bold != null) name.AddThemeFontOverride("font", bold); name.AddThemeFontSizeOverride("font_size", 14);
         row.AddChild(name);
-        var goal = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(40, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.4f, VerticalAlignment = VerticalAlignment.Center };
+        var goal = new Label { Text = entry.Describe(product), MouseFilter = Control.MouseFilterEnum.Ignore, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(40, 0), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsStretchRatio = 1.1f, VerticalAlignment = VerticalAlignment.Center };
         goal.AddThemeFontSizeOverride("font_size", 12); goal.AddThemeColorOverride("font_color", Muted);
         row.AddChild(goal);
-        var bar = Bar(5); bar.CustomMinimumSize = new Vector2(60, 5); bar.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; bar.SizeFlagsStretchRatio = 0.6f; bar.Value = _runner.FractionFor(entry, tgt);
+        var bar = Bar(5); bar.CustomMinimumSize = new Vector2(36, 5); bar.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; bar.SizeFlagsStretchRatio = 0.6f; bar.Value = _runner.FractionFor(entry, tgt);
         BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
         row.AddChild(bar);
         var prog = entry.State == EntryState.Running ? _runner.Progress : "";
         var rightText = entry.State == EntryState.Failed && entry.Note != "" ? entry.Note : (prog + (left != "" ? (prog != "" ? " · " : "") + left : "")).Trim();
-        var right = new Label { Text = rightText, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(78, 0), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
+        var right = new Label { Text = rightText, HorizontalAlignment = HorizontalAlignment.Right, ClipText = true, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(112, 0), MouseFilter = Control.MouseFilterEnum.Ignore, VerticalAlignment = VerticalAlignment.Center };
         right.AddThemeColorOverride("font_color", entry.State == EntryState.Failed ? Salmon : Muted); right.AddThemeFontSizeOverride("font_size", 12);
         row.AddChild(right);
         var st = new Label { Text = word, MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(54, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -312,7 +317,7 @@ internal sealed partial class QueueWindow
         var bar = Bar(7); bar.Value = _runner.FractionFor(entry, tgt);
         BarColor(bar, entry.State == EntryState.Failed ? new Color(0.77f, 0.38f, 0.29f) : entry.State == EntryState.Done ? new Color(0.37f, 0.68f, 0.35f) : Gold);
         var prog = entry.State == EntryState.Running ? _runner.Progress : entry.State == EntryState.Done ? entry.Note : "";
-        var right = new Label { Text = (prog + (left != "" ? (prog != "" ? "  ·  " : "") + left + " left" : "")).Trim(), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(130, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var right = new Label { Text = (prog + (left != "" ? (prog != "" ? "  ·  " : "") + left : "")).Trim(), HorizontalAlignment = HorizontalAlignment.Right, CustomMinimumSize = new Vector2(130, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         right.AddThemeColorOverride("font_color", Muted); right.AddThemeFontSizeOverride("font_size", 12);
         l2.AddChild(bar); l2.AddChild(right); mid.AddChild(l2);
         var extra = new List<string>();

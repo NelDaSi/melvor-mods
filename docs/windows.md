@@ -43,7 +43,8 @@ The Steam Play button still starts the game **without** mods.
    (so `Directory.Build.props` keeps its macOS default), compiles the two C files into a temp folder, installs
    everything into the runtime home and writes the game folder to `game.txt`.
 2. `MelvorModsLauncher.exe` sets `SteamAppId`/`SteamGameId`, `MELVOR_MODS_HOME` and `MELVOR_GAME_DATA_DIR` like
-   `launch.sh`, starts `Melvor2.exe` from its own folder, waits until the process has `kernel32.dll` mapped, and
+   `launch.sh`, starts `Melvor2.exe` from its own folder with `--rendering-driver d3d12` (what Steam passes; under
+   Godot's default Vulkan the picture freezes after the window is minimized and restored), waits until the process has `kernel32.dll` mapped, and
    loads `melvormods.dll` into it. It refuses to start when Steam is not running or the game already runs.
 3. `melvormods.dll` does exactly what `shim.c` does: a thread waits for `coreclr.dll`, waits 3 s, gets
    `hostfxr.dll`, gets `load_assembly_and_get_function_pointer` from the active context (`0x80008093` from

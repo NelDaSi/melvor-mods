@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace TaskQueue;
 
-public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever, ItemAtLeast, Kills, Once, Knowledge, Nodes, KnowledgeGain }
+/// <summary>XpGain: gain N skill XP. GoldAtLeast: until you have N gold. Clock: until the clock says HH:MM (value = HHMM, e.g. 2330).</summary>
+public enum RuleType { OwnAtLeast, Gain, LevelReach, Minutes, Forever, ItemAtLeast, Kills, Once, Knowledge, Nodes, KnowledgeGain, XpGain, GoldAtLeast, Clock }
 
 public enum EntryState { Pending, Running, Done, Failed, Skipped }
 
@@ -30,6 +31,9 @@ public sealed class QueueEntry
     public bool GroupKeep { get; set; }
     /// <summary>Group setting: the group is switched off and is ignored by the runner.</summary>
     public bool GroupOff { get; set; }
+    /// <summary>Group setting: how many times the group's steps run in order (0 or 1 = once, -1 = until stopped). GroupRound counts the rounds done.</summary>
+    public int GroupRepeat { get; set; }
+    public int GroupRound { get; set; }
     /// <summary>Set while the step was parked so a keep-stocked step could run; the saved progress is picked up again when it restarts.</summary>
     public bool Resume { get; set; }
     public string Skill { get; set; } = "";
@@ -51,6 +55,7 @@ public sealed class QueueEntry
     public int RunBase { get; set; }
     public int RunKills { get; set; }
     public double RunElapsedMs { get; set; }
+    public double RunXpBase { get; set; }
 
     public bool IsKeep() => GroupId != "" && GroupKeep;
     public bool IsOff() => GroupId != "" && GroupOff;
@@ -80,6 +85,9 @@ public sealed class QueueEntry
         RuleType.Knowledge => $"until knowledge {value:N0}",
         RuleType.Nodes => $"until {value} minor nodes available",
         RuleType.Once => skill == "Sell" ? (value <= 0 ? "sell all" : $"sell all but {value:N0}") : "once",
+        RuleType.XpGain => $"gain {value:N0} XP",
+        RuleType.GoldAtLeast => $"until {value:N0} gold",
+        RuleType.Clock => $"until {value / 100 % 24:00}:{value % 100 % 60:00}",
         _ => "until stopped",
     };
 
@@ -111,6 +119,8 @@ public sealed class Guard
     public int Value { get; set; } = 30;
     /// <summary>False: pause the whole queue. True: skip only the running step and carry on with the next.</summary>
     public bool SkipStep { get; set; }
+    /// <summary>Bank-slot rules only: first sell the items on the junk list; the rule only pauses / skips when that did not free enough slots.</summary>
+    public bool SellJunk { get; set; }
     public string ItemId { get; set; } = "";
     public string ItemName { get; set; } = "";
     /// <summary>The trigger in plain words, to follow "Pause the queue if ".</summary>
@@ -124,7 +134,7 @@ public sealed class Guard
         GuardKind.GoldBelow => $"my gold drops below {Value:N0}",
         _ => $"I own fewer than {Value:N0} {ItemName}",
     };
-    public string Verb() => SkipStep ? "Skip the running step" : "Pause the queue";
+    public string Verb() => (SellJunk ? "Sell junk, else " : "") + (SkipStep ? (SellJunk ? "skip the running step" : "Skip the running step") : (SellJunk ? "pause the queue" : "Pause the queue"));
 }
 
 /// <summary>What to do when the queue has finished: start this target and keep it going.</summary>
@@ -135,9 +145,14 @@ public sealed class IdleAction
     public string TargetName { get; set; } = "";
 }
 
+/// <summary>An item on the junk list (sold by "sell junk" bank rules).</summary>
+public sealed class JunkItem { public string ItemId { get; set; } = ""; public string ItemName { get; set; } = ""; }
+
 public sealed class QueueFile
 {
     public IdleAction? Idle { get; set; }
+    public List<JunkItem> Junk { get; set; } = new();
+    public List<QueueEntry> Recent { get; set; } = new();
     public List<Guard> Guards { get; set; } = new();
     public bool WasRunning { get; set; }
     public DateTime SavedUtc { get; set; }
@@ -172,6 +187,9 @@ internal sealed class QueueModel
     private readonly string _path;
     public List<QueueEntry> Entries { get; private set; } = new();
     public List<Guard> Guards { get; private set; } = new();
+    public List<JunkItem> Junk { get; private set; } = new();
+    /// <summary>The last few different steps added from the form (newest last), offered as one-click buttons.</summary>
+    public List<QueueEntry> Recent { get; private set; } = new();
     public IdleAction? Idle { get; set; }
     /// <summary>The runner was running when last saved: carry on once a character is open.</summary>
     public bool WasRunning { get; set; }
@@ -188,7 +206,7 @@ internal sealed class QueueModel
         {
             if (!File.Exists(_path)) return;
             var f = JsonSerializer.Deserialize<QueueFile>(File.ReadAllText(_path)); f?.Migrate(); Entries = f?.Entries ?? new();
-            Guards = f?.Guards ?? new(); Idle = f?.Idle; WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
+            Guards = f?.Guards ?? new(); Junk = f?.Junk ?? new(); Recent = f?.Recent ?? new(); Idle = f?.Idle; WasRunning = f?.WasRunning ?? false; SavedUtc = f?.SavedUtc ?? default;
             // a Running entry is kept only when the runner was running: it is picked up again once a character is open
             if (!WasRunning) foreach (var e in Entries.Where(e => e.State == EntryState.Running)) e.State = EntryState.Pending;
         }
@@ -199,7 +217,7 @@ internal sealed class QueueModel
     {
         try { BeforeSave?.Invoke(); } catch (Exception ex) { Diag.Swallowed("Model.BeforeSave", ex); }
         SavedUtc = DateTime.UtcNow;
-        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Guards = Guards, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
+        try { File.WriteAllText(_path, JsonSerializer.Serialize(new QueueFile { Entries = Entries, Guards = Guards, Junk = Junk, Recent = Recent, Idle = Idle, WasRunning = WasRunning, SavedUtc = SavedUtc }, new JsonSerializerOptions { WriteIndented = true })); }
         catch (Exception ex) { Diag.Swallowed("Model.Save", ex); }
     }
 
@@ -239,12 +257,29 @@ internal sealed class QueueModel
     public static void RemapGroups(IEnumerable<QueueEntry> es)
     {
         var map = new Dictionary<string, string>();
-        foreach (var e in es) if (e.GroupId != "") { if (!map.TryGetValue(e.GroupId, out var g)) map[e.GroupId] = g = Guid.NewGuid().ToString("N")[..8]; e.GroupId = g; }
+        foreach (var e in es) if (e.GroupId != "") { if (!map.TryGetValue(e.GroupId, out var g)) map[e.GroupId] = g = Guid.NewGuid().ToString("N")[..8]; e.GroupId = g; e.GroupRound = 0; }
     }
+    /// <summary>A fresh copy of a step (waiting, no run data, no group).</summary>
+    public static QueueEntry Clone(QueueEntry e)
+    {
+        var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!;
+        c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; c.RunXpBase = 0; c.Resume = false;
+        c.GroupId = ""; c.GroupName = ""; c.GroupKeep = false; c.GroupOff = false; c.GroupRepeat = 0; c.GroupRound = 0;
+        return c;
+    }
+
+    /// <summary>Remember a step for the "Recent" buttons (max 6, same step only once).</summary>
+    public void Remember(QueueEntry e)
+    {
+        var c = Clone(e);
+        Recent.RemoveAll(r => r.Skill == c.Skill && r.TargetId == c.TargetId && r.Rule == c.Rule && r.Value == c.Value && r.When == c.When && r.WhenValue == c.WhenValue && r.ItemId == c.ItemId);
+        Recent.Add(c); if (Recent.Count > 6) Recent.RemoveAt(0);
+    }
+
     public List<QueueEntry> Duplicate(IEnumerable<QueueEntry> es)
     {
         var src = Entries.Where(es.ToHashSet().Contains).ToList(); if (src.Count == 0) return new();
-        var copies = src.Select(e => { var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!; c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; return c; }).ToList();
+        var copies = src.Select(e => { var c = JsonSerializer.Deserialize<QueueEntry>(JsonSerializer.Serialize(e))!; c.State = EntryState.Pending; c.Note = ""; c.RunBase = 0; c.RunKills = 0; c.RunElapsedMs = 0; c.RunXpBase = 0; return c; }).ToList();
         RemapGroups(copies);
         Entries.InsertRange(Entries.IndexOf(src[^1]) + 1, copies); Touch(); return copies;
     }
@@ -286,12 +321,12 @@ internal sealed class QueueModel
         string target = joinGroup ?? (above != "" && above == below ? above : "");
         var anchor = target == "" ? null : Entries.FirstOrDefault(x => x.GroupId == target && !set.Contains(x));
         if (anchor == null) target = "";
-        string tName = anchor?.GroupName ?? ""; bool tKeep = anchor?.GroupKeep ?? false, tOff = anchor?.GroupOff ?? false;
+        string tName = anchor?.GroupName ?? ""; bool tKeep = anchor?.GroupKeep ?? false, tOff = anchor?.GroupOff ?? false; int tRep = anchor?.GroupRepeat ?? 0, tRound = anchor?.GroupRound ?? 0;
         foreach (var e in set)
         {
             bool whole = e.GroupId != "" && Entries.Where(x => x.GroupId == e.GroupId).All(set.Contains);
             if (whole) continue;   // a whole group being moved keeps its identity
-            e.GroupId = target; e.GroupName = tName; e.GroupKeep = tKeep; e.GroupOff = tOff;
+            e.GroupId = target; e.GroupName = tName; e.GroupKeep = tKeep; e.GroupOff = tOff; e.GroupRepeat = tRep; e.GroupRound = tRound;
         }
         // a group that is no longer one unbroken run: later runs become groups of their own
         var seen = new HashSet<string>(); string prev = "";
@@ -318,13 +353,13 @@ internal sealed class QueueModel
         int at = Entries.IndexOf(all[0]);
         Entries.RemoveAll(all.Contains); Entries.InsertRange(Math.Min(at, Entries.Count), all);
         var like = all.FirstOrDefault(e => e.GroupId == gid);
-        bool keep = like?.GroupKeep ?? false, off = like?.GroupOff ?? false;
-        foreach (var e in all) { e.GroupId = gid; e.GroupName = name; e.GroupKeep = keep; e.GroupOff = off; }
+        bool keep = like?.GroupKeep ?? false, off = like?.GroupOff ?? false; int rep = like?.GroupRepeat ?? 0, round = like?.GroupRound ?? 0;
+        foreach (var e in all) { e.GroupId = gid; e.GroupName = name; e.GroupKeep = keep; e.GroupOff = off; e.GroupRepeat = rep; e.GroupRound = round; }
         Touch(); return gid;
     }
 
     /// <summary>Take the entries out of their group; the steps stay where they are.</summary>
-    public void Ungroup(IEnumerable<QueueEntry> es) { foreach (var e in es) { e.GroupId = ""; e.GroupName = ""; e.GroupKeep = false; e.GroupOff = false; } Touch(); }
+    public void Ungroup(IEnumerable<QueueEntry> es) { foreach (var e in es) { e.GroupId = ""; e.GroupName = ""; e.GroupKeep = false; e.GroupOff = false; e.GroupRepeat = 0; e.GroupRound = 0; } Touch(); }
 
     /// <summary>Switch a group between "run in order" and "keep stocked".</summary>
     public void SetGroupKeep(string gid, bool keep) { foreach (var e in Entries.Where(e => e.GroupId == gid)) { e.GroupKeep = keep; if (!keep) e.Note = ""; if (e.State is EntryState.Done or EntryState.Skipped or EntryState.Failed) e.State = EntryState.Pending; } Touch(); }
@@ -332,5 +367,7 @@ internal sealed class QueueModel
     public void SetGroupOff(string gid, bool off) { foreach (var e in Entries.Where(e => e.GroupId == gid)) e.GroupOff = off; Touch(); }
     public void RenameGroup(string gid, string name) { foreach (var e in Entries.Where(e => e.GroupId == gid)) e.GroupName = name; Touch(); }
     public void ClearFinished() { Entries.RemoveAll(e => e.State is EntryState.Done or EntryState.Failed or EntryState.Skipped); Touch(); }
-    public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; } Touch(); }
+    public void ResetAll() { foreach (var e in Entries) { e.State = EntryState.Pending; e.Note = ""; e.GroupRound = 0; } Touch(); }
+    /// <summary>How often a group runs: 1 = once, N times, -1 = until stopped. Starts counting again.</summary>
+    public void SetGroupRepeat(string gid, int times) { foreach (var e in Entries.Where(e => e.GroupId == gid)) { e.GroupRepeat = times; e.GroupRound = 0; } Touch(); }
 }

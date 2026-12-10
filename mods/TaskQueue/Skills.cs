@@ -31,6 +31,8 @@ internal sealed class SkillTarget
     public required Action Stop { get; init; }
     /// <summary>Usable right now: the game's requirements are met and it is a normal (not quest-only) target.</summary>
     public bool Unlocked { get; init; } = true;
+    /// <summary>The game has this exact recipe/enemy selected (several targets of one skill share IsRunning). Null = unknown.</summary>
+    public Func<bool>? IsSelected { get; init; }
     /// <summary>Uses up ingredients, so the game stops the action by itself when they run out.</summary>
     public bool Consumes { get; init; }
     /// <summary>A fighting target: offers the "kill N" rule, and has no skill level to watch.</summary>
@@ -55,9 +57,9 @@ internal sealed class SkillTarget
 }
 
 /// <summary>Enumerates targets from the live Game. Add a skill here to make it available in the queue.</summary>
-internal static class Skills
+internal static partial class Skills
 {
-    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Astrology", "Combat", "Sell", "Equip" };
+    public static readonly string[] Names = { "Woodcutting", "Mining", "Fishing", "Firemaking", "Cooking", "Smithing", "Crafting", "Fletching", "Runecrafting", "Herblore", "Thieving", "Astrology", "Combat", "Wait", "Sell", "Equip" };
 
     public static Action<string>? Log;
 
@@ -150,6 +152,7 @@ internal static class Skills
                 Level = level, Count = i => comp.Inventory.GetQuantity(i),
                 Start = () => StartAction(comp, () => comp.SelectRecipe(active)),
                 IsRunning = () => comp.IsStarted, Stop = () => comp.TryStop(true), Unlocked = unlocked(rec), Consumes = true,
+                IsSelected = () => ReferenceEquals(comp.CreatingRecipe ?? comp.SelectedRecipe, active),
                 Ingredients = () => ingredients(rec)?.Items.Select(q => (q.Item, q.Quantity)).ToList() ?? new(),
                 ProductQty = Math.Max(1, product(rec)?.Quantity ?? 1),
             });
@@ -353,6 +356,7 @@ internal static class Skills
                     Level = () => wc.Experience.Level, Count = i => wc.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(wc.Action, () => wc.Action.SelectTree(t)),
                     IsRunning = () => wc.Action.IsStarted, Stop = () => wc.Action.TryStop(true), Unlocked = t.Recipe.Requirements.AreMet && t.Recipe.ShowInMilestones,
+                    IsSelected = () => ReferenceEquals(wc.Action.CuttingTree, t),
                 });
             }
 
@@ -367,6 +371,7 @@ internal static class Skills
                     Level = () => mn.Experience.Level, Count = i => mn.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(mn.Action, () => mn.Action.SelectRock(r)),
                     IsRunning = () => mn.Action.IsStarted, Stop = () => mn.Action.TryStop(true), Unlocked = r.Recipe.Requirements.AreMet && r.Recipe.ShowInMilestones,
+                    IsSelected = () => ReferenceEquals(mn.Action.CurrentRock, r),
                 });
             }
 
@@ -382,6 +387,7 @@ internal static class Skills
                     Level = () => fs.Experience.Level, Count = i => fs.Action.Inventory.GetQuantity(i),
                     Start = () => StartAction(fs.Action, () => { fs.Action.SetCurrentLocation(active.ActiveLocation); fs.Action.SelectRecipe(active); }),
                     IsRunning = () => fs.Action.IsStarted, Stop = () => fs.Action.TryStop(true), Unlocked = kv.Key.Requirements.AreMet && kv.Key.ShowInMilestones,
+                    IsSelected = () => ReferenceEquals(fs.Action.CurrentRecipe, active),
                 });
             }
 
@@ -412,7 +418,7 @@ internal static class Skills
                         th.Action.SelectRecipe(active);
                         if (!th.Action.IsStarted) th.Action.TryStartActiveRecipe(active);
                     }),
-                    IsRunning = () => th.Action.IsStarted, Stop = () => th.Action.TryStop(true),
+                    IsRunning = () => th.Action.IsStarted, Stop = () => th.Action.TryStop(true), IsSelected = () => ReferenceEquals(th.Action.CurrentRecipe ?? th.Action.SelectedRecipe, active),
                     Unlocked = th.Action.CanThieveRecipe(active) && rec.ShowInMilestones,
                 });
             }
@@ -451,6 +457,7 @@ internal static class Skills
                             Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
                             Start = () => StartAction(cb.Action, () => cb.Areas.SelectEnemy(area, en)),
                             IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen && en.Requirements.AreMet,
+                            IsSelected = () => ReferenceEquals(cb.Areas.CurrentArea?.Area, area) && ReferenceEquals(cb.Areas.SelectedEnemy, en),
                         });
                     }
                 else if (active.Area is Dungeon dg)
@@ -461,6 +468,7 @@ internal static class Skills
                         Level = () => 0, Count = i => cb.Areas.Inventory.GetQuantity(i),
                         Start = () => StartAction(cb.Action, () => cb.Areas.SelectDungeon(dg)),
                         IsRunning = () => cb.Action.IsStarted, Stop = () => cb.Action.TryStop(true), Unlocked = areaOpen,
+                        IsSelected = () => ReferenceEquals(cb.Areas.CurrentArea?.Area, dg),
                     });
             }
         }
@@ -475,6 +483,7 @@ internal static class Skills
         if (fl != null) Artisan("Fletching", fl.Action, () => fl.Experience.Level);
         var rc = ents.OfType<GamesByMalcs.Melvor2.Entities.Runecrafting.RunecraftingEntity>().FirstOrDefault();
         if (rc != null) Artisan("Runecrafting", rc.Action, () => rc.Experience.Level);
+        AddExtras(g, list);
         return list;
     }
 }
