@@ -86,13 +86,16 @@ internal sealed class Notifier
             ProcessStartInfo psi;
             if (OperatingSystem.IsWindows())
             {
+                // XML-escaped for the toast, then '' for PowerShell's single-quoted string. The script goes in as
+                // -EncodedCommand (UTF-16 base64): passed as -Command its double quotes were stripped on the way.
                 static string X(string s) => System.Security.SecurityElement.Escape(s).Replace("'", "''");
-                var script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;" +
-                    "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;" +
-                    $"$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>{X(title)}</text><text>{X(text)}</text></binding></visual></toast>');" +
+                var script = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n" +
+                    "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null\n" +
+                    "$x = New-Object Windows.Data.Xml.Dom.XmlDocument\n" +
+                    $"$x.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>Melvor: {X(title)}</text><text>{X(text)}</text></binding></visual></toast>')\n" +
                     "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))";
                 psi = new ProcessStartInfo("powershell.exe") { CreateNoWindow = true, UseShellExecute = false };
-                foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script }) psi.ArgumentList.Add(a);
+                foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script)) }) psi.ArgumentList.Add(a);
             }
             else if (OperatingSystem.IsMacOS())
             {
