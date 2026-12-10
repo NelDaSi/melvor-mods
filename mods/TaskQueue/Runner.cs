@@ -13,6 +13,8 @@ internal sealed class Runner
     private QueueEntry? _current;
     private SkillTarget? _target;
     private int _baseline, _killBaseline, _deathBaseline;
+    /// <summary>For targets without one main product (a fishing spot): how many of everything it provides was in the bank at the start, for the history's item count.</summary>
+    private int _provBaseline = -1;
     private double _xpBaseline;
     /// <summary>A step has started since the queue was last started (so "queue finished" is worth telling).</summary>
     private bool _ranSomething;
@@ -470,6 +472,13 @@ internal sealed class Runner
         return t <= start ? t.AddDays(1) : t;
     }
 
+    /// <summary>All of a target's side products (a fishing spot's catch) in the bank right now.</summary>
+    private static int ProvidedCount(SkillTarget t)
+    {
+        try { return t.Provides == null ? 0 : t.Provides().Distinct().Sum(i => t.Count(i)); }
+        catch (Exception ex) { Diag.Swallowed("Runner.ProvidedCount", ex); return 0; }
+    }
+
     /// <summary>Write the run of a step to the history: time, XP and items it brought in.</summary>
     private void Record(QueueEntry e, SkillTarget? t, string outcome, string note)
     {
@@ -478,8 +487,10 @@ internal sealed class Runner
         {
             double ms = Godot.Time.GetTicksMsec() - _startedMs;
             double xp = _xpBaseline >= 0 && _ctx.CurrentGame is Game g ? Skills.SkillXp(g, t.Skill) - _xpBaseline : 0;
-            int items = t.Product != null ? Math.Max(0, t.Count(t.Product) - _baseline) : 0;
-            History.Add(new HistoryItem { At = DateTime.Now, Skill = e.Skill, Target = t.Name, Outcome = outcome, Note = note, Ms = ms, Xp = Math.Max(0, xp), Items = items, Product = t.Product?.DisplayName.ToString() ?? "" });
+            int items = t.Product != null ? Math.Max(0, t.Count(t.Product) - _baseline)
+                : t.Provides != null && _provBaseline >= 0 ? Math.Max(0, ProvidedCount(t) - _provBaseline) : 0;
+            string product = t.Product?.DisplayName.ToString() ?? (t.Provides != null ? "items" : "");
+            History.Add(new HistoryItem { At = DateTime.Now, Skill = e.Skill, Target = t.Name, Outcome = outcome, Note = note, Ms = ms, Xp = Math.Max(0, xp), Items = items, Product = product });
         }
         catch (Exception ex) { Diag.Swallowed("Runner.Record", ex); }
     }
@@ -585,6 +596,7 @@ internal sealed class Runner
                 _baseline = t.Product != null ? t.Count(t.Product) : t.Knowledge != null ? (int)t.Knowledge() : 0; _killBaseline = Skills.KillCount; _xpBaseline = Skills.SkillXp(g, t.Skill);
                 _startedMs = Godot.Time.GetTicksMsec();
             }
+            _provBaseline = t.Product == null && t.Provides != null ? ProvidedCount(t) : -1;
             _ctx.Log.Info($"queue: started {t.Name} ({next.Describe(t.Product?.DisplayName.ToString())}){(next.IsKeep() ? " [keep stocked]" : "")}");
             _model.Touch(); Changed?.Invoke(); return;
         }
