@@ -4,41 +4,133 @@ using MelvorMods;
 
 namespace TaskQueue;
 
-/// <summary>A small bar at the bottom of the game while the Task Queue window is closed: the running step, its progress and
-/// time left, a pause/start button, and "+ Queue" which adds what the character is doing right now as a step.</summary>
+/// <summary>
+/// The mini bar: the running step, its time left and a pause button while the Task Queue window is closed.
+/// By default it is a block in the game's own bottom bar (built like the game's tracker blocks, right after the
+/// current-action block); the setting "Where the mini bar goes" can put it in a floating card instead.
+/// </summary>
 internal sealed class Hud
 {
+    private const string FooterBlocks = "/root/Main/ApplicationViewContainer/GameView/MainContainer/VBoxContainer/Footer/HBoxContainer/TrackerView/HBoxContainer/MainScrollContainer/MainHBoxContainer";
+    private const string Tip = "Task Queue: the running step and when it is done. Click to open the Task Queue (F7).";
+    /// <summary>The Task Queue's gold, so the block reads as ours next to the game's green/blue/bronze ones.</summary>
+    private static readonly Color Stripe = new(0.85f, 0.64f, 0.25f);
+
     private readonly IModContext _ctx;
     private readonly QueueModel _model;
     private readonly Runner _runner;
     private readonly QueueWindow _window;
+    private int _frames;
+
+    // floating card
     private CanvasLayer? _layer;
-    private PanelContainer _card = null!;
     private Label _name = null!, _left = null!;
     private ProgressBar _bar = null!;
     private Button _go = null!, _plus = null!;
-    private int _frames;
+
+    // block in the game's bottom bar
+    private HBoxContainer? _block;
+    private Label _bName = null!, _bLeft = null!;
+    private ProgressBar _bBar = null!;
+    private TextureButton _bGo = null!;
+    private Texture2D? _pauseTex, _playTex;
 
     public Hud(IModContext ctx, QueueModel model, Runner runner, QueueWindow window)
     {
         _ctx = ctx; _model = model; _runner = runner; _window = window;
-        ctx.Settings.Toggle("hud", "Mini bar in the game", "A small bar at the bottom of the game with the running step and the time left, while the Task Queue window is closed.", true);
+        ctx.Settings.Toggle("hud", "Mini bar in the game", "The running step, its time left and a pause button, while the Task Queue window is closed.", true);
+        ctx.Settings.Choice("hud_place", "Where the mini bar goes", "Pick where the mini bar is shown.",
+            new[] { "In the bottom bar", "Floating card" }, 0,
+            new[] { "A block in the game's bottom bar, right after what your character is doing. Hidden with the other trackers by the eye button.",
+                    "A card in the bottom right corner, over the game, with a button to queue what you are doing." });
         ctx.Frame += OnFrame;
     }
 
-    public void Dispose() { if (_layer != null && GodotObject.IsInstanceValid(_layer)) _layer.QueueFree(); _layer = null; }
+    public void Dispose()
+    {
+        if (_layer != null && GodotObject.IsInstanceValid(_layer)) _layer.QueueFree(); _layer = null;
+        if (_block != null && GodotObject.IsInstanceValid(_block)) { _block.GetParent()?.RemoveChild(_block); _block.QueueFree(); }
+        _block = null;
+    }
 
-    private void Build()
+    private static bool Alive(Node? n) => n != null && GodotObject.IsInstanceValid(n) && n.IsInsideTree();
+
+    // ---- block in the bottom bar (same anatomy as the game's tracker blocks: 4 px stripe, 16 px icon, fs12 labels)
+    private bool AttachBlock()
+    {
+        var blocks = ((SceneTree)Engine.GetMainLoop()).Root.GetNodeOrNull<HBoxContainer>(FooterBlocks);
+        if (blocks == null) return false;
+        if (_block == null || !GodotObject.IsInstanceValid(_block)) BuildBlock();
+        if (_block!.GetParent() != blocks) { _block.GetParent()?.RemoveChild(_block); blocks.AddChild(_block); }
+        var action = blocks.GetNodeOrNull<Control>("ActionContainer");
+        int want = action != null ? action.GetIndex() + 1 : 0;
+        if (_block.GetIndex() != want) blocks.MoveChild(_block, want);
+        return true;
+    }
+
+    private void BuildBlock()
+    {
+        _pauseTex = ResourceLoader.Load<Texture2D>("res://Assets/Icons/Pause.png");
+        _playTex = ResourceLoader.Load<Texture2D>("res://Assets/Icons/Play.png");
+        var bold = ResourceLoader.Load<LabelSettings>("res://Assets/Styles/LabelSettings/fs12_bold_shop_quantity.tres");
+        var semi = ResourceLoader.Load<LabelSettings>("res://Assets/Styles/LabelSettings/fs12_semibold_shop_quantity.tres");
+
+        _block = new HBoxContainer { Name = "TaskQueueTracker" };
+        _block.AddThemeConstantOverride("separation", 4);
+        var stripe = new Panel { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        stripe.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Stripe });
+        var pc = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
+        pc.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 4);
+
+        var icon = new TextureRect
+        {
+            Texture = ResourceLoader.Load<Texture2D>("res://Assets/Icons/CheckeredFlag.png"), CustomMinimumSize = new Vector2(16, 16),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        // label with the time under it in a 4 px bar, like the experience block's level bar
+        var mid = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        mid.AddThemeConstantOverride("separation", 2);
+        var top = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        top.AddThemeConstantOverride("separation", 4);
+        _bName = new Label { LabelSettings = bold, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _bLeft = new Label { LabelSettings = semi, MouseFilter = Control.MouseFilterEnum.Ignore };
+        top.AddChild(_bName); top.AddChild(_bLeft);
+        _bBar = new ProgressBar { MinValue = 0, MaxValue = 1, Step = 0.001, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 4), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _bBar.AddThemeStyleboxOverride("background", new StyleBoxFlat { BgColor = new Color(0f, 0f, 0f, 0.45f) });
+        _bBar.AddThemeStyleboxOverride("fill", new StyleBoxFlat { BgColor = Stripe });
+        mid.AddChild(top); mid.AddChild(_bBar);
+
+        var sep = new VSeparator { CustomMinimumSize = new Vector2(0, 16), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _bGo = new TextureButton
+        {
+            TextureNormal = _pauseTex, IgnoreTextureSize = true, StretchMode = TextureButton.StretchModeEnum.KeepAspectCentered,
+            CustomMinimumSize = new Vector2(16, 16), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, FocusMode = Control.FocusModeEnum.None,
+            MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+        };
+        _bGo.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else _runner.Start(); };
+
+        row.AddChild(icon); row.AddChild(mid); row.AddChild(sep); row.AddChild(_bGo);
+        pc.AddChild(row); _block.AddChild(stripe); _block.AddChild(pc);
+        pc.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
+        _ctx.GameStyle.Tooltip(pc, Tip);
+        _ctx.GameStyle.Tooltip(_bGo, "Pause or start the queue");
+    }
+
+    // ---- floating card (the old mini bar)
+    private void BuildCard()
     {
         var root = ((SceneTree)Engine.GetMainLoop()).Root;
         _layer = new CanvasLayer { Layer = 90 };
         var holder = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         holder.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.BottomRight);
         holder.GrowHorizontal = Control.GrowDirection.Begin; holder.GrowVertical = Control.GrowDirection.Begin;
-        holder.AddThemeConstantOverride("margin_right", 16); holder.AddThemeConstantOverride("margin_bottom", 16);
-        _card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(330, 0) };
+        holder.AddThemeConstantOverride("margin_right", 16); holder.AddThemeConstantOverride("margin_bottom", 56);   // above the game's bottom bar
+        var card = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(330, 0) };
         var sb = new StyleBoxFlat { BgColor = new Color(0.10f, 0.085f, 0.045f, 0.93f), BorderColor = new Color(0.55f, 0.43f, 0.18f), ContentMarginLeft = 10, ContentMarginRight = 8, ContentMarginTop = 6, ContentMarginBottom = 6 };
-        sb.SetBorderWidthAll(1); sb.SetCornerRadiusAll(6); _card.AddThemeStyleboxOverride("panel", sb);
+        sb.SetBorderWidthAll(1); sb.SetCornerRadiusAll(6); card.AddThemeStyleboxOverride("panel", sb);
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
         var mid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore }; mid.AddThemeConstantOverride("separation", 3);
         var top = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; top.AddThemeConstantOverride("separation", 6);
@@ -57,8 +149,8 @@ internal sealed class Hud
         _plus.Pressed += QueueWhatIDo;
         var open = Small("☰", "Open the Task Queue (F7)"); open.Pressed += () => { if (!_window.Visible) _window.Toggle(); };
         row.AddChild(_go); row.AddChild(_plus); row.AddChild(open);
-        _card.AddChild(row); holder.AddChild(_card); _layer.AddChild(holder); root.AddChild(_layer);
-        _card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
+        card.AddChild(row); holder.AddChild(card); _layer.AddChild(holder); root.AddChild(_layer);
+        card.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
     }
 
     private Button Small(string text, string tip)
@@ -74,29 +166,52 @@ internal sealed class Hud
         try
         {
             bool want = _ctx.Settings.GetBool("hud") && _ctx.CurrentGame is Game && !_window.Visible && (_model.Entries.Count > 0 || _runner.State != RunnerState.Idle || Doing() != null);
-            if (!want) { if (_layer != null && GodotObject.IsInstanceValid(_layer)) _layer.Visible = false; return; }
-            if (_layer == null || !GodotObject.IsInstanceValid(_layer)) Build();
-            _layer!.Visible = true;
+            bool inBar = _ctx.Settings.GetChoice("hud_place") == 0;
+            bool showCard = want && !inBar, showBlock = want && inBar;
+
+            if (!showCard && _layer != null && GodotObject.IsInstanceValid(_layer)) _layer.Visible = false;
+            if (!showBlock && _block != null && GodotObject.IsInstanceValid(_block)) _block.Visible = false;
+            if (!want) return;
+
+            if (showBlock && !AttachBlock()) return;   // no bottom bar on this screen (character select…)
+            if (showCard && (_layer == null || !GodotObject.IsInstanceValid(_layer))) BuildCard();
+
+            // what to show
             var cur = _runner.Current;
+            string name, left = ""; double frac = 0; bool hasBar = false;
             if (cur != null)
             {
-                _name.Text = $"{cur.Skill}: {cur.TargetName}";
+                name = $"{cur.Skill}: {cur.TargetName}";
                 var t = _ctx.CurrentGame is Game g ? _runner.TargetsFor(g).FirstOrDefault(x => x.Skill == cur.Skill && x.Id == cur.TargetId) : null;
                 var est = _runner.Estimate(cur, t);
-                _left.Text = est is double ms && ms > 0 ? $"{Pace.Format(ms)} → {DateTime.Now.AddMilliseconds(ms):HH:mm}" : _runner.Progress;
-                _bar.Value = _runner.Fraction; _bar.Visible = true;
+                left = est is double ms && ms > 0 ? $"{Pace.Format(ms)} → {DateTime.Now.AddMilliseconds(ms):HH:mm}" : _runner.Progress;
+                frac = _runner.Fraction; hasBar = true;
             }
             else
             {
                 int waiting = _model.Entries.Count(e => e.IsOrdered() && e.State == EntryState.Pending);
-                _name.Text = _runner.State == RunnerState.Paused ? "Task Queue paused" : _runner.Idling ? "Task Queue: " + _runner.Status : waiting > 0 ? $"Task Queue: {waiting} step{(waiting == 1 ? "" : "s")} waiting" : "Task Queue";
-                _left.Text = ""; _bar.Visible = false;
+                name = _runner.State == RunnerState.Paused ? "Task Queue paused" : _runner.Idling ? "Task Queue: " + _runner.Status : waiting > 0 ? $"Task Queue: {waiting} step{(waiting == 1 ? "" : "s")} waiting" : "Task Queue";
             }
             bool running = _runner.State == RunnerState.Running;
-            _go.Text = running ? "❚❚" : "▶"; _go.TooltipText = running ? "Pause the queue" : "Start the queue";
-            var doing = Doing();
-            _plus.Visible = doing != null && !(cur != null && doing.Skill == cur.Skill && doing.Id == cur.TargetId);
-            if (doing != null) _plus.TooltipText = $"Add \"{doing.Skill}: {doing.Name}\" to the end of the queue (run for 30 minutes; change it in the window)";
+
+            if (showBlock)
+            {
+                _block!.Visible = true;
+                // the action block already says the skill, so the block shows the target only
+                _bName.Text = cur != null ? cur.TargetName : name;
+                _bLeft.Text = left; _bLeft.Visible = left != "";
+                _bBar.Value = frac; _bBar.Visible = hasBar;
+                _bGo.TextureNormal = running ? _pauseTex : _playTex;
+            }
+            if (showCard)
+            {
+                _layer!.Visible = true;
+                _name.Text = name; _left.Text = left; _bar.Value = frac; _bar.Visible = hasBar;
+                _go.Text = running ? "❚❚" : "▶"; _go.TooltipText = running ? "Pause the queue" : "Start the queue";
+                var doing = Doing();
+                _plus.Visible = doing != null && !(cur != null && doing.Skill == cur.Skill && doing.Id == cur.TargetId);
+                if (doing != null) _plus.TooltipText = $"Add \"{doing.Skill}: {doing.Name}\" to the end of the queue (run for 30 minutes; change it in the window)";
+            }
         }
         catch (Exception ex) { Diag.Swallowed("Hud.Frame", ex); }
     }
