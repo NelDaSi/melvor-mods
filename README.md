@@ -34,7 +34,7 @@ loaded into the game when it starts, it starts a .NET loader inside the game, an
 | **Task Queue** | A to-do list for your character: "chop 500 logs, then fish until level 60, then fight until 100 kills". Carries on after a restart, with safety rules and saved queues. |
 | **Auto Farm** | Harvests, waters, composts and replants your farm plots, with a seed rule per plot. |
 | **Auto Load** | Opens your last character on start-up and dismisses the "Welcome Back" popup after a countdown. |
-| **Auto Inventory** | Sorts the bank into a tab for each kind of item (Weapons, Food, Farming, Raw Material, ...) and files new items into the right tab. |
+| **Auto Sort** | Sorts the bank into a tab for each kind of item (Weapons, Food, Farming, Raw Material, ...) and files new items into the right tab. |
 | **Game Speed** | Runs the game at 1x, 4x or 16x speed from a small window. |
 | **Phone Remote** | A web page served by the game: watch and control it from your phone's browser, at home or away. |
 | **Mods window** | Every mod in one place: on/off switch, settings, hotkeys, reload without restarting, and a log. |
@@ -70,7 +70,7 @@ Uninstalling: Windows has **Uninstall.bat**; on macOS and Linux delete the app a
 In the game:
 
 - The **Mods** button in the top bar lists every mod window. **F1** opens the Mods window.
-- **F7** Task Queue · **F8** Auto Farm · **F9** Game Speed · **F10** Auto Inventory · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
+- **F7** Task Queue · **F8** Auto Farm · **F9** Game Speed · **F10** Auto Sort · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
 - On macOS, quit the game normally (not by killing it) and wait about 10 seconds before relaunching, otherwise macOS shows a hidden "reopen windows?" dialog.
 
 ## The mods
@@ -111,7 +111,7 @@ Details: [docs/auto-farm.md](docs/auto-farm.md).
 Opens your last character automatically when the game starts (hold **Shift** to skip it), and presses the "Welcome Back" offline-progress
 popup for you after a countdown (10 seconds by default, a setting in the Mods window; Shift cancels it).
 
-### Auto Inventory
+### Auto Sort
 
 Keeps the bank in category tabs. Press **Tidy now** in its window (**F10**) and the whole bank is sorted into one tab per kind of item, each
 with an icon, in a fixed order after the Backpack. Tabs left empty are removed, so you start fresh. Turn on **Auto-file new items** in the Mods
@@ -191,7 +191,7 @@ flowchart LR
     H --> M3[Auto Load]
     H --> M4[Phone Remote]
     H --> M5[Game Speed]
-    H --> M6[Auto Inventory]
+    H --> M6[Auto Sort]
 ```
 
 1. The **launcher** starts the game with the native shim injected (`DYLD_INSERT_LIBRARIES` on macOS, `LD_PRELOAD` on Linux, `CreateRemoteThread` + `LoadLibrary` on Windows). It also sets `SteamAppId`, because without it the game hands over to Steam and exits.
@@ -255,7 +255,7 @@ public sealed class MyMod : IMod
 |---|---|
 | `native/` | The injection shims (`shim.c` for macOS/Linux, `shim_win.c` + `launcher_win.c` for Windows) |
 | `src/` | `MelvorMods.Core` (bootstrap), `MelvorMods.Host` (windows, hotkeys, settings, Mods window, control channel), `MelvorMods.Abstractions` (the mod API) |
-| `mods/` | Task Queue, Auto Farm, Auto Load, Auto Inventory, Game Speed, Phone Remote |
+| `mods/` | Task Queue, Auto Farm, Auto Load, Auto Sort, Game Speed, Phone Remote |
 | `scripts/` | Build, launch, control and release scripts for all three systems |
 | `packaging/`, `.github/` | Release packages and the workflow that builds the native pieces |
 | `tools/` | `LoaderSmoke` (loader smoke test) and `Patcher` (an unused dead end, kept for reference) |
