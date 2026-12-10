@@ -60,7 +60,8 @@ codesign -f -s - --deep "$APP" 2>/dev/null || echo "(codesign skipped)"
 echo "== zips"
 OUT="$D/release"; mkdir -p "$OUT"
 (cd "$D" && zip -qr "$OUT/$(basename "$W").zip" "$(basename "$W")")
-(cd "$D" && tar -czf "$OUT/$(basename "$L").tar.gz" "$(basename "$L")")
+# --no-xattrs / --no-mac-metadata: without them bsdtar stores macOS extended attributes (com.apple.provenance) in the archive and GNU tar on Linux warns about them
+(cd "$D" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$OUT/$(basename "$L").tar.gz" "$(basename "$L")")
 ditto -c -k --keepParent "$M" "$OUT/$(basename "$M").zip"
 (cd "$OUT" && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
