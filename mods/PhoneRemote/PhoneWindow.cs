@@ -12,7 +12,7 @@ internal sealed class PhoneWindow
     private Control? _panel;
     private OptionButton _net = null!; private Button _startStop = null!;
     private TextureRect _qr = null!; private Label _scanTitle = null!, _scanHint = null!, _url = null!, _code = null!, _phones = null!, _msg = null!;
-    private Button _newCode = null!;
+    private Button _newCode = null!; private HBoxContainer _copyRow = null!;
     private List<(string Ip, string Label)> _addrs = new();
     private static readonly Color Cream = new(0.93f, 0.89f, 0.78f), Muted = new(0.66f, 0.64f, 0.58f), Gold = new(0.95f, 0.78f, 0.35f);
 
@@ -82,7 +82,13 @@ internal sealed class PhoneWindow
         _scanTitle = Text("Scan with your phone's camera", 17); _scanHint = Text("", 13, Muted);
         _url = Text("", 15, Gold); _code = Text("", 15, Gold);
         _newCode = gs.Button(new Button { Text = "New code", CustomMinimumSize = new Vector2(0, 32) }); _newCode.Pressed += () => _web.NewCode();
-        right.AddChild(_scanTitle); right.AddChild(_scanHint); right.AddChild(_url); right.AddChild(_code); right.AddChild(_newCode);
+        _copyRow = new HBoxContainer(); _copyRow.AddThemeConstantOverride("separation", 8);
+        var copyCode = gs.Button(new Button { Text = "Copy code", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Copy the pairing code, to paste it on the phone (message it to yourself, or type it in the app)" });
+        copyCode.Pressed += () => { if (_web.CodeValid) { DisplayServer.ClipboardSet(_web.Code); _msg.Text = "Code copied."; } };
+        var copyUrl = gs.Button(new Button { Text = "Copy address", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Copy the page address" });
+        copyUrl.Pressed += () => { DisplayServer.ClipboardSet($"http://{_s.Ip}:{_web.Port}/"); _msg.Text = "Address copied."; };
+        _copyRow.AddChild(copyCode); _copyRow.AddChild(copyUrl);
+        right.AddChild(_scanTitle); right.AddChild(_scanHint); right.AddChild(_url); right.AddChild(_code); right.AddChild(_copyRow); right.AddChild(_newCode);
         scan.AddChild(_qr); scan.AddChild(right); box.AddChild(scan);
 
         box.AddChild(Text("Allow phone controls, start with the game and the port are in the Mods window, on the Phone Remote page.", 12, Muted));
@@ -102,7 +108,7 @@ internal sealed class PhoneWindow
         if (_panel == null || !GodotObject.IsInstanceValid(_panel)) return;
         bool on = _web.Running;
         _startStop.Text = on ? "Stop" : "Start";
-        _qr.Visible = on; _url.Visible = on; _code.Visible = on; _newCode.Visible = on;
+        _qr.Visible = on; _url.Visible = on; _code.Visible = on; _copyRow.Visible = on; _newCode.Visible = on;
         if (!on)
         {
             _scanTitle.Text = "Not running"; _scanHint.Text = "Pick the network your phone is on and press Start. Home Wi-Fi works with nothing else installed.";
