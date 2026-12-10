@@ -13,6 +13,7 @@ internal sealed class Alerts
     public Alerts(IModContext ctx, Settings s, WebPush push) { _ctx = ctx; _s = s; _push = push; _file = Path.Combine(ctx.DataDirectory, "push.json"); try { if (File.Exists(_file)) _subs = JsonSerializer.Deserialize<List<Sub>>(File.ReadAllText(_file)) ?? new(); } catch { } }
     private void Save() { try { File.WriteAllText(_file, JsonSerializer.Serialize(_subs)); } catch { } }
     public int Count { get { lock (_lock) return _subs.Count(x => _s.Sessions.Contains(x.Token)); } }
+    public void Remove(string token) { lock (_lock) { _subs.RemoveAll(x => x.Token == token); Save(); } }
     public void Clear() { lock (_lock) { _subs.Clear(); Save(); } }
 
     public static void Declare(IModSettings o)

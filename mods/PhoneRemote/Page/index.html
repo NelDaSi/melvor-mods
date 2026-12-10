@@ -4,14 +4,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Melvor">
+<meta name="apple-mobile-web-app-title" content="Melvor __PC__">
 <meta name="theme-color" content="#12100d">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>Melvor Remote</title>
+<title>Melvor __PC__</title>
 <style>
 :root{--bg:#110f0d;--s1:#1a1713;--s2:#25201a;--s3:#322b21;--inset:#0c0a08;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
@@ -422,6 +422,13 @@ function bankView(){
   return h+'</div>';
 }
 /* ---------- More ---------- */
+/* Unpair: forget this computer on the phone and on the computer (the session and the alert subscription) */
+function unpair(){
+  if(!confirm("Unpair this phone from this computer? Alerts stop, and you pair again with a new code."))return;
+  var done=function(){token="";localStorage.removeItem("pr_token");S=null;AL.sub=false;AL.state="";AL.msg="";if(stream.ctl){try{stream.ctl.abort()}catch(e){}}stream.on=false;setConn("");tab="now";render()};
+  var drop=("serviceWorker" in navigator&&window.PushManager)?navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()}).then(function(sub){return sub?sub.unsubscribe():0}).catch(function(){}):Promise.resolve();
+  drop.then(function(){return api("/api/unpair",{})}).then(done,done)
+}
 /* ---------- Alerts (Web Push) ---------- */
 var AL={state:"",sub:false,msg:""};   // state: "", "insecure", "install", "unsupported", "denied", "ready"
 function u8(b64){b64=b64.replace(/-/g,"+").replace(/_/g,"/");var raw=atob(b64+"====".slice(b64.length%4||4)),a=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a}
@@ -472,6 +479,7 @@ function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
+  h+='<div class="list" style="margin-top:10px"><div class="row2"><div class="t"><b>Unpair this phone</b><small>Forget this computer here and remove its alerts. Pair again with a new code.</small></div><button class="btn stop sm" data-fn="unpair">Unpair</button></div></div>';
   h+=alertsView();
   h+='<div class="cap">Display</div><div class="card small dim" style="white-space:pre-line;font-family:ui-monospace,Menlo,monospace;font-size:12.5px">'+esc(displayInfo())+'</div>';
   return h;
@@ -487,7 +495,7 @@ function pairView(m){
   if(document.getElementById("pc")&&m.querySelector(".pairbox"))return;   // keep what is being typed
   m.innerHTML='<div class="center pairbox"><div class="h">Not paired</div><p>Scan the QR code in the game\'s Phone window with your camera, or type the code shown under it:</p>'
    +'<input id="pc" class="search" style="text-align:center;letter-spacing:.18em;font-size:20px;text-transform:uppercase;max-width:320px" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" placeholder="CODE">'
-   +'<div><button class="btn gold" id="pgo" style="min-width:160px">Pair</button></div><p id="pmsg" class="small"></p></div>';
+   +'<div><button class="btn gold" id="pgo" style="min-width:160px">Pair</button></div><p id="pmsg" class="small"></p><p class="small dim" style="margin-top:26px">Using a second computer? Open its address in Safari and add it to the home screen as its own app: each computer gets its own icon.</p></div>';
   var go=function(){var c=document.getElementById("pc").value;if(!c.trim())return;document.getElementById("pmsg").textContent="Pairing…";
     pair(c).then(function(){if(!token)return}).catch(function(){document.getElementById("pmsg").textContent="Cannot reach your computer."})};
   document.getElementById("pgo").onclick=go;document.getElementById("pc").onkeydown=function(e){if(e.key=="Enter")go()};

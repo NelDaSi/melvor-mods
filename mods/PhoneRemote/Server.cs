@@ -122,7 +122,12 @@ internal sealed class WebServer
                 else
                 {
                     _seen[h] = Environment.TickCount64;
-                    if (Extra != null && path.StartsWith("/api/push/") && await Extra(path, body, h) is { } ex) res = (ex.Status, "application/json", ex.Json);
+                    if (method == "POST" && path == "/api/unpair")
+                    {
+                        _s.Sessions.Remove(h); _s.Save(); _seen.TryRemove(h, out long _unused); Unpaired?.Invoke(h);
+                        res = (200, "application/json", "{\"ok\":true,\"msg\":\"This phone is unpaired.\"}");
+                    }
+                    else if (Extra != null && path.StartsWith("/api/push/") && await Extra(path, body, h) is { } ex) res = (ex.Status, "application/json", ex.Json);
                     else if (method == "GET" && path == "/api/state") res = (200, "application/json", WithFlags(_state()));
                     else if (method == "POST" && path == "/api/cmd")
                     {
@@ -198,5 +203,7 @@ internal sealed class WebServer
     }
 
     public Action? SignedOutAll;
+    /// <summary>A phone unpaired itself: its token hash, so alert subscriptions can go too.</summary>
+    public Action<string>? Unpaired;
     public void SignOutAll() { _s.Sessions.Clear(); _s.Save(); _seen.Clear(); SignedOutAll?.Invoke(); NewCode(); }
 }

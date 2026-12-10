@@ -1,6 +1,6 @@
 {
-  "name": "Melvor Remote",
-  "short_name": "Melvor",
+  "name": "Melvor Remote (__PC__)",
+  "short_name": "Melvor __PC__",
   "description": "Remote for Melvor Idle 2 running on your computer",
   "start_url": "/",
   "scope": "/",
