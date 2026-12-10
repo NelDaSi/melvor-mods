@@ -11,6 +11,8 @@ Alerts reach your phone even when the app is closed ("HP is low", "Queue finishe
 4. **iPhone:** share → *Add to Home Screen* (keep **Open as Web App** on) and open the app from its icon, then pair by typing the code. iPhone only allows alerts for home-screen apps (iOS 16.4 or newer). **Android:** Chrome's menu → *Install app* works too, but alerts also work in a normal tab.
 5. In the app: **More → Alerts → Turn on alerts** and allow notifications. **Send a test** checks the whole path.
 
+**Firewall (Linux with firewalld, for example Fedora):** the Tailscale interface has its own firewall zone, and the port has to be opened there, not only in the normal zone: `sudo firewall-cmd --permanent --zone=<zone of tailscale0> --add-port=48731/tcp && sudo firewall-cmd --reload` (find the zone with `firewall-cmd --get-active-zones`). If you change the **Port** setting in the Mods window, open the new port the same way; a closed port looks like "unable to connect to server" on the phone. The mod tries the next ports (48732, ...) when its port is taken, and those are closed too.
+
 Pages opened earlier on `http://` and the old IP address stop working once HTTPS is on (the address changes), and an app has to be paired again for the new address.
 
 ## Which alerts
