@@ -14,6 +14,8 @@ internal sealed class Hud
     /// <summary>The footer row: the game's trackers (TrackerView, fills the width) and then its music / event-log buttons.</summary>
     private const string FooterRow = "/root/Main/ApplicationViewContainer/GameView/MainContainer/VBoxContainer/Footer/HBoxContainer";
     private const string FooterTrackers = FooterRow + "/TrackerView/HBoxContainer/MainScrollContainer";
+    /// <summary>What the footer shows instead of the trackers while the character does nothing ("Tracker waiting for action...").</summary>
+    private const string FooterTrackersIdle = FooterRow + "/TrackerView/HBoxContainer/PendingContainer";
     private const string Tip = "Task Queue: the running step and when it is done. Click to open the Task Queue (F7).";
     /// <summary>The Task Queue's gold, for the block's progress bar.</summary>
     private static readonly Color Stripe = new(0.85f, 0.64f, 0.25f);
@@ -72,7 +74,16 @@ internal sealed class Hud
     }
 
     /// <summary>The game's eye button hides its trackers; the block, which sits outside them, follows.</summary>
-    private static bool TrackersShown() => ((SceneTree)Engine.GetMainLoop()).Root.GetNodeOrNull<Control>(FooterTrackers) is not { } t || t.IsVisibleInTree();
+    /// <remarks>The eye hides both the trackers and the idle placeholder; an idle character (queue paused or waiting) shows only the
+    /// placeholder, so the trackers alone are not the test: the block stays while either one is shown.</remarks>
+    private static bool TrackersShown()
+    {
+        var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        var trackers = root.GetNodeOrNull<Control>(FooterTrackers);
+        var idle = root.GetNodeOrNull<Control>(FooterTrackersIdle);
+        if (trackers == null && idle == null) return true;
+        return (trackers?.IsVisibleInTree() ?? false) || (idle?.IsVisibleInTree() ?? false);
+    }
 
     private void BuildBlock()
     {
