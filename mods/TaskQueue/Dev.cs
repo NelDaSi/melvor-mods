@@ -113,10 +113,6 @@ internal sealed class Dev
                 }
             case "worn": return string.Join(", ", g!.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Combat.CombatEntity>().First().Equipment.EquippedItems.Select(x => ((GamesByMalcs.Melvor2.Data.Items.Item)x).DisplayName.ToString()));
             case "tab": _window.ShowTab(int.Parse(arg)); return "tab " + arg;
-            case "example": { var m = _window.AddExample(int.Parse(arg)); return m == "" ? "example added" : m; }
-            case "notify": _runner.Notify?.Send("Test", arg == "" ? "This is a test notification." : arg, false); return "sent";
-            case "repeat": { var p2 = arg.Split(' '); var gid = _model.Entries[int.Parse(p2[0]) - 1].GroupId; if (gid == "") return "not in a group"; _model.SetGroupRepeat(gid, int.Parse(p2[1])); return "repeat set"; }
-            case "history": return _window.History == null ? "none" : string.Join("\n", _window.History.Items.TakeLast(5).Select(h => $"{h.Outcome} {h.Skill}:{h.Target} {h.Ms / 1000:0}s xp={h.Xp:0} items={h.Items}"));
             case "compact": _window.SetCompact(arg != "off"); return "compact " + (arg != "off" ? "on" : "off");
             case "section": _window.OpenSection(int.Parse(arg)); return "section " + arg;
             case "runfrom": _runner.RunFrom(_model.Entries[int.Parse(arg) - 1]); return _runner.Status;
@@ -265,7 +261,7 @@ internal sealed class Dev
                 W(start);
                 if (_window.SampleLabel != null) F(_window.SampleLabel, "ours");
                 return sb.ToString(); }
-            case "size": { var a = arg.Split(' '); if (a.Length == 2) _window.SetSize(float.Parse(a[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture)); return _window.CurrentSize.ToString(); }
+            case "size": { var a = arg.Split(' '); if (a.Length == 2) _window.SetSize(float.Parse(a[0]), float.Parse(a[1])); return _window.CurrentSize.ToString(); }
             case "ls": return string.Join(", ", Godot.DirAccess.GetFilesAt(arg));
             case "emit": {   // emit signal nodePath
                 var a = arg.Split(' ', 2); var n = ((Godot.SceneTree)Godot.Engine.GetMainLoop()).Root.GetNodeOrNull(a[1]); if (n == null) return "no node"; n.EmitSignal(a[0]); return "emitted"; }

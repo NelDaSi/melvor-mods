@@ -84,8 +84,7 @@ internal sealed partial class QueueWindow
         var h = HintText(rule, when, t?.Product?.DisplayName.ToString() ?? "items", PickedItem()?.Name ?? "the item you pick above", t?.Skill ?? "the skill", (int)_value.Value, (int)_whenValue.Value);
         (_valueUnit.Text, _ruleHint.Text, _whenUnit.Text, _whenHint.Text) = h;
         _ruleHint.Visible = _ruleHint.Text != ""; _whenHint.Visible = _whenHint.Text != "";
-        // an item name does not fit next to the amount: the hint line under it already names it
-        _valueUnit.Visible = _valueUnit.Text is { Length: > 0 and <= 10 }; _whenUnit.Visible = _whenUnit.Text is { Length: > 0 and <= 10 };
+        _valueUnit.Visible = _valueUnit.Text != ""; _whenUnit.Visible = _whenUnit.Text != "";
     }
 
     private static (string RuleUnit, string RuleHint, string WhenUnit, string WhenHint) HintText(RuleType rule, WhenType when, string prod, string item, string skill, int nv, int wv)
@@ -102,9 +101,6 @@ internal sealed partial class QueueWindow
             RuleType.Knowledge => ("knowledge", $"Stops when the constellation has {n} knowledge in total."),
             RuleType.Nodes => ("nodes", $"Stops when {n} minor nodes are available."),
             RuleType.Minutes => ("minutes", $"Stops after {n} minutes."),
-            RuleType.XpGain => ("XP", $"Stops after it has gained {n} {skill} XP."),
-            RuleType.GoldAtLeast => ("gold", $"Stops once you have {n} gold."),
-            RuleType.Clock => ("", $"Stops at {nv / 100 % 24:00}:{nv % 100 % 60:00} (type the time as 4 digits: 2330 = 23:30; tomorrow if that time has passed)."),
             RuleType.Forever => ("", "Never stops by itself, so the steps after it won't run until you move on."),
             _ => ("", "Does it once, then moves on."),
         };
@@ -126,7 +122,6 @@ internal sealed partial class QueueWindow
     {
         if (_guardKind == null) return;
         _guardItemBox.Visible = _guardKind.Selected == 2;
-        if (_guardJunk != null) _guardJunk.GetParent<Control>().Visible = _guardKind.Selected == 3;
         _guardUnit.Text = _guardKind.Selected switch { 0 => "% of my max HP", 1 => "food left", 3 => "free slots", 4 => "shots or casts", 5 => "prayer points", 6 => "gold", _ => _gItemPick.Selected >= 0 && _gItemPick.Selected < _gItemMatches.Count ? _gItemMatches[_gItemPick.Selected].Name : "(pick the item above)" };
     }
 
@@ -230,7 +225,6 @@ internal sealed partial class QueueWindow
             foreach (var st in steps) { st.GroupId = gid; st.GroupName = gname; }
         }
         var snapAdd = _model.SnapshotFile();
-        if (steps.Count == 1) _model.Remember(steps[0]);
         _model.InsertAfter(into is { Count: > 0 } ? into[^1] : null, steps); _pendingGoals.Clear(); ShowPending(); _addGroup = null;
         ShowToast($"Added {steps.Count} step{(steps.Count == 1 ? "" : "s")}." + (note != "" ? "  " + note : ""), snapAdd);
         if (t.IsCombat && !_model.Guards.Any(x => x.Enabled && x.Kind == GuardKind.HpBelow))
@@ -263,7 +257,7 @@ internal sealed partial class QueueWindow
         (_editUnit.Text, _editHint.Text, _editWhenUnit.Text, _editWhenHint.Text) = h;
         _editUnit.Visible = _editUnit.Text != ""; _editHint.Visible = _editHint.Text != "";
         _editWhenRow.Visible = one.When != WhenType.Always;
-        _editWhenCap.Text = "Only if: " + Whens.First(x => x.When == one.When).Label; _editWhenUnit.Visible = _editWhenUnit.Text != ""; _editWhenHint.Visible = _editWhenHint.Text != "";
+        _editWhenCap.Text = Whens.First(x => x.When == one.When).Label; _editWhenUnit.Visible = _editWhenUnit.Text != ""; _editWhenHint.Visible = _editWhenHint.Text != "";
         var est = _runner.Estimate(one, tgt);
         var state = one.State switch { EntryState.Running => "Running", EntryState.Done => "Done", EntryState.Failed => "Failed", EntryState.Skipped => "Skipped", _ => "Waiting" };
         _editInfo.Text = state + (one.State == EntryState.Running && _runner.Progress != "" ? "  ·  " + _runner.Progress : one.State == EntryState.Done && one.Note != "" ? "  ·  " + one.Note : "") + (est is double ms && ms > 0 && one.State is EntryState.Pending or EntryState.Running ? $"\nTime left: about {Pace.Format(ms)}" : "") + (one.State is EntryState.Failed && one.Note != "" ? "\n" + one.Note : "");
@@ -281,6 +275,6 @@ internal sealed partial class QueueWindow
             item = _gItemMatches[_gItemPick.Selected];
         }
         _msg.Text = "";
-        _model.AddGuard(new Guard { Kind = kind, Value = v, SkipStep = _guardAct.Selected == 1, SellJunk = kind == GuardKind.BagSlotsBelow && _guardJunk.ButtonPressed, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
+        _model.AddGuard(new Guard { Kind = kind, Value = v, SkipStep = _guardAct.Selected == 1, ItemId = item?.Id ?? "", ItemName = item?.Name ?? "" });
     }
 }

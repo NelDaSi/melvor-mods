@@ -49,13 +49,11 @@ internal sealed partial class QueueWindow
         _idleLabel.Text = _model.Idle == null ? "Your character stands still once the queue has finished." : $"Then {_model.Idle.Skill}: {_model.Idle.TargetName}, and keep doing it.";
         _selected.RemoveWhere(x => !_model.Entries.Contains(x));
         UpdatePane(); RefreshSummaries();
-        var qleft = QueueLeftText();
-        _selLabel.Text = _selected.Count == 0 ? $"Steps ({_model.Entries.Count})" + (qleft != "" ? $"  ·  {qleft}" : "") : $"{_selected.Count} selected";
-        _selLabel.TooltipText = "Click a step to select it; Ctrl-click or Shift-click selects several. Drag a step to move it.\n" + ShortcutHelp;
+        _selLabel.Text = _selected.Count == 0 ? $"Steps ({_model.Entries.Count})" : $"{_selected.Count} selected";
+        _selLabel.TooltipText = "Click a step to select it; Ctrl-click or Shift-click selects several. Drag a step to move it.";
         _selLabel.MouseFilter = Control.MouseFilterEnum.Pass;
         foreach (var b in _selBtns) { b.Disabled = _selected.Count == 0; b.Modulate = b.Disabled ? new Color(1, 1, 1, 0.4f) : Colors.White; }
         int n = 0; _heads.Clear();
-        var finish = FinishTimes();
         var list = _model.Entries.ToList();
         for (int idx = 0; idx < list.Count; idx++)
         {
@@ -76,7 +74,7 @@ internal sealed partial class QueueWindow
             var tgt = _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
             var when = e.DescribeWhen(product);
             var est = _runner.Estimate(e, tgt);
-            var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) + (_compact ? "" : " left") + (finish.TryGetValue(e, out var fin) ? $" → {Clock(fin)}" : "") : "";
+            var left = est is double ms && e.IsOrdered() && e.State is EntryState.Pending or EntryState.Running && ms > 0 ? Pace.Format(ms) : "";
             _rowText[e] = $"{n}. {e.Skill}: {e.TargetName} — {e.Describe(product)}";
             var card = _compact ? StepRow(entry, n, product, when, left, tgt, inGroup) : StepCard(entry, n, product, when, left, tgt, inGroup);
             if (folded) card.Visible = false;
@@ -92,8 +90,6 @@ internal sealed partial class QueueWindow
         var pad = new Control { Name = "tqPad", CustomMinimumSize = new Vector2(0, 90), MouseFilter = Control.MouseFilterEnum.Pass };
         pad.SetDragForwarding(default, Callable.From<Vector2, Variant, bool>((p, d) => { if (!_dragActive || d.VariantType != Variant.Type.Int) return false; EdgeDrop(true); return true; }), Callable.From<Vector2, Variant>((p, d) => CommitDrag()));
         _rows.AddChild(pad);
-        if (_filter != null && _filter.Text.Trim() != "") ApplyFilter();
-        FillRecent(); FillJunk(); _histDirty = true; FillHistory();
     }
 
     private SkillTarget? TargetOf(QueueEntry e) => _targets.FirstOrDefault(t => t.Skill == e.Skill && t.Id == e.TargetId);
@@ -135,7 +131,6 @@ internal sealed partial class QueueWindow
             TooltipText = "Off: the steps run once, in order.\nOn: the steps are not run in order. Whenever one of them is needed (you own less than its \"only if\" amount) the queue does it until its goal is met, then carries on." });
         if (keep) mode.Modulate = new Color(0.6f, 1f, 0.6f);
         mode.Toggled += on => { _model.SetGroupKeep(gid, on); if (on) _runner.WakeIfWaiting(); }; row.AddChild(mode);
-        if (!keep) row.AddChild(RepeatButton(m));
         var onb = gs.Button(new Button { Text = off ? "Off" : "On", ToggleMode = true, ButtonPressed = !off, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, CustomMinimumSize = new Vector2(46, 0),
             Modulate = off ? new Color(1f, 0.6f, 0.5f) : new Color(0.6f, 1f, 0.6f), TooltipText = off ? "This group is switched off. Click to switch it on." : "This group is on. Click to switch it off." });
         onb.Toggled += on => { _model.SetGroupOff(gid, !on); if (on) _runner.WakeIfWaiting(); }; row.AddChild(onb);

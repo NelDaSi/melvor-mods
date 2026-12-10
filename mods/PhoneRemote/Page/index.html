@@ -157,22 +157,7 @@ function pair(code){
 }
 function poll(){
   if(!token)return render();
-  return api("/api/state").then(function(s){S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
-}
-/* events from the Task Queue (queue finished, step failed, safety pause): a banner, a buzz, and a phone notification when the browser allows it */
-var lastEv=-1;
-function events(ev){
-  if(!ev||!ev.length){lastEv=Math.max(lastEv,0);return}
-  var max=ev[ev.length-1].id;
-  if(lastEv<0||max<lastEv){lastEv=max;return}
-  ev.filter(function(e){return e.id>lastEv}).forEach(function(e){
-    var b=document.getElementById("evb");if(!b){b=document.createElement("div");b.id="evb";b.style.cssText="position:fixed;left:12px;right:12px;top:12px;z-index:99;padding:12px 14px;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.4);font-size:15px";b.onclick=function(){b.style.display="none"};document.body.appendChild(b)}
-    b.style.background=e.bad?"#6b2418":"#2f4a22";b.style.color="#fff";b.style.display="block";
-    b.innerHTML="<b>"+esc(e.title)+"</b><br>"+esc(e.text);clearTimeout(b._t);b._t=setTimeout(function(){b.style.display="none"},10000);
-    if(navigator.vibrate)navigator.vibrate(e.bad?[200,100,200]:200);
-    try{if(window.Notification&&Notification.permission=="granted")new Notification("Melvor: "+e.title,{body:e.text})}catch(x){}
-  });
-  lastEv=max;
+  return api("/api/state").then(function(s){S=s;cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
 }
 function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="combat"&&csub!="fight")loadGear();window.scrollTo(0,0)}
 function ensureCatalog(){if(!catalog)loadCatalog()}

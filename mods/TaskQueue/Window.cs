@@ -48,10 +48,10 @@ internal sealed partial class QueueWindow
     public Label? SampleLabel => _selLabel;
     private int _frames;
     // editor pane
-    private const float PaneW = 390, CapW = 58;
+    private const float PaneW = 440, CapW = 58;
     private const int SecAdd = 0, SecSafety = 1, SecIdle = 2, SecSaved = 3;
     private readonly List<(Button Head, Label Sum, Control Body, string Title)> _secs = new();
-    private int _openSec = -1, _startSec;
+    private int _openSec = -1;
     private ScrollContainer _paneScroll = null!;
     private PanelContainer _stripCard = null!;
     private readonly List<Button> _selBtns = new();
@@ -80,16 +80,14 @@ internal sealed partial class QueueWindow
 
     private static readonly (RuleType Rule, string Label)[] Rules =
     {
-        // short: they sit in a narrow drop-down after "Until"; the hint line under it spells the rule out
-        (RuleType.Gain, "Gain more"), (RuleType.OwnAtLeast, "Own a total of"),
-        (RuleType.ItemAtLeast, "Own (other item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach level"), (RuleType.KnowledgeGain, "Gain knowledge"), (RuleType.Knowledge, "Reach knowledge"), (RuleType.Nodes, "Reach minor nodes"), (RuleType.Minutes, "Run for"), (RuleType.XpGain, "Gain XP"), (RuleType.GoldAtLeast, "Have gold"), (RuleType.Clock, "Until time (HHMM)"), (RuleType.Forever, "Keep going"),
+        (RuleType.Gain, "Gain more (from now on)"), (RuleType.OwnAtLeast, "Reach a total of"),
+        (RuleType.ItemAtLeast, "Reach a total of (another item)"), (RuleType.Kills, "Defeat"), (RuleType.LevelReach, "Reach skill level"), (RuleType.KnowledgeGain, "Gain more knowledge"), (RuleType.Knowledge, "Reach constellation knowledge"), (RuleType.Nodes, "Reach minor nodes available"), (RuleType.Minutes, "Run for"), (RuleType.Forever, "Keep going (until I stop it)"),
     };
 
     private static readonly (WhenType When, string Label)[] Whens =
     {
-        // read after "Only if"
-        (WhenType.Always, "Always"), (WhenType.ProductBelow, "I own fewer than"), (WhenType.ProductAtLeast, "I own at least"),
-        (WhenType.ItemBelow, "Fewer than (other item)"), (WhenType.ItemAtLeast, "At least (other item)"), (WhenType.LevelBelow, "My level is below"), (WhenType.LevelAtLeast, "My level is at least"),
+        (WhenType.Always, "Always run it"), (WhenType.ProductBelow, "Only if I own fewer than"), (WhenType.ProductAtLeast, "Only if I own at least"),
+        (WhenType.ItemBelow, "Only if I own fewer than (another item)"), (WhenType.ItemAtLeast, "Only if I own at least (another item)"), (WhenType.LevelBelow, "Only if my skill level is below"), (WhenType.LevelAtLeast, "Only if my skill level is at least"),
     };
 
     public QueueWindow(IModContext ctx, QueueModel model, Runner runner, SavedQueues saved)
@@ -114,14 +112,12 @@ internal sealed partial class QueueWindow
     {
         Ensure();
         if (Visible) _ctx.GameStyle.CloseModal(_panel!);
-        else { LoadTargets(); Rebuild(); _ctx.GameStyle.OpenModal(_panel!); ScrollToRunning(); }
+        else { LoadTargets(); Rebuild(); _ctx.GameStyle.OpenModal(_panel!); }
     }
 
     private void OnFrame()
     {
-        if (!Visible) return;
-        HandleKeys(); PollScroll();
-        if (++_frames % 10 != 0) return;
+        if (!Visible || ++_frames % 10 != 0) return;
         if (_dirty) Rebuild();
         UpdateHeader(); UpdateToast();
         if (_targets.Count == 0 && _ctx.CurrentGame != null) LoadTargets();
@@ -149,10 +145,7 @@ internal sealed partial class QueueWindow
         var t = _target.Selected >= 0 && _target.Selected < _shownTargets.Count ? _shownTargets[_target.Selected] : null;
         RuleType? keepRule = _shownRules.Count > 0 && _rule.Selected >= 0 ? PickedRule() : null;
         if (t?.Instant != null) { _shownRules = new() { (RuleType.Once, t.NeedsItem && t.Skill == "Sell" ? "sell (value = keep this many)" : "once") }; _rule.Clear(); _rule.AddItem(_shownRules[0].Label); if (_formReady) RefreshForm(); return; }
-        _shownRules = Rules.Where(r => t?.Skill == "Wait" ? r.Rule is RuleType.Minutes or RuleType.Clock
-            : t?.Id == Skills.BestId ? r.Rule is RuleType.LevelReach or RuleType.XpGain or RuleType.Minutes or RuleType.Clock or RuleType.Forever
-            : r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule is RuleType.LevelReach or RuleType.XpGain ? t?.IsCombat != true
-            : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast or RuleType.GoldAtLeast or RuleType.Clock).ToList();
+        _shownRules = Rules.Where(r => r.Rule is RuleType.Knowledge or RuleType.Nodes or RuleType.KnowledgeGain ? t?.Knowledge != null : r.Rule == RuleType.Kills ? t?.IsCombat == true : r.Rule == RuleType.LevelReach ? t?.IsCombat != true : t?.Product != null || r.Rule is RuleType.Minutes or RuleType.Forever or RuleType.ItemAtLeast).ToList();
         _rule.Clear();
         foreach (var r in _shownRules) _rule.AddItem(r.Label);
         int ri = keepRule == null ? -1 : _shownRules.FindIndex(r => r.Rule == keepRule);
@@ -167,10 +160,10 @@ internal sealed partial class QueueWindow
 
     private void LoadSize()
     {
-        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: >= 2 }) _size = new(a[0], a[1]); _compact = a is { Length: >= 3 } && a[2] > 0; _startSec = a is { Length: >= 4 } ? (int)a[3] : 0; } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
+        try { if (System.IO.File.Exists(SizePath)) { var a = System.Text.Json.JsonSerializer.Deserialize<float[]>(System.IO.File.ReadAllText(SizePath)); if (a is { Length: >= 2 }) _size = new(a[0], a[1]); _compact = a is { Length: >= 3 } && a[2] > 0; } } catch (Exception ex) { Diag.Swallowed("Window.LoadSize", ex); }
     }
 
-    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y, _compact ? 1f : 0f, Math.Max(0, _openSec) })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
+    private void SaveSize() { try { System.IO.File.WriteAllText(SizePath, System.Text.Json.JsonSerializer.Serialize(new[] { _size.X, _size.Y, _compact ? 1f : 0f })); } catch (Exception ex) { Diag.Swallowed("Window.SaveSize", ex); } }
 
     /// <summary>Clamp to the minimum and to the screen, then set.</summary>
     private void ApplySize(Control holder, Vector2 want)
