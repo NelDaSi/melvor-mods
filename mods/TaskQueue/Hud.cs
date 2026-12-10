@@ -7,7 +7,7 @@ namespace TaskQueue;
 /// <summary>
 /// The mini bar: the running step, its time left and a pause button while the Task Queue window is closed.
 /// By default it is a block in the game's own bottom bar (built like the game's tracker blocks, right after the
-/// current-action block); the setting "Where the mini bar goes" can put it in a floating card instead.
+/// bank block); the setting "Where the mini bar goes" can put it in a floating card instead.
 /// </summary>
 internal sealed class Hud
 {
@@ -41,7 +41,7 @@ internal sealed class Hud
         ctx.Settings.Toggle("hud", "Mini bar in the game", "The running step, its time left and a pause button, while the Task Queue window is closed.", true);
         ctx.Settings.Choice("hud_place", "Where the mini bar goes", "Pick where the mini bar is shown.",
             new[] { "In the bottom bar", "Floating card" }, 0,
-            new[] { "A block in the game's bottom bar, right after what your character is doing. Hidden with the other trackers by the eye button.",
+            new[] { "A block at the end of the game's bottom bar, after the bank block. Hidden with the other trackers by the eye button.",
                     "A card in the bottom right corner, over the game, with a button to queue what you are doing." });
         ctx.Frame += OnFrame;
     }
@@ -62,8 +62,10 @@ internal sealed class Hud
         if (blocks == null) return false;
         if (_block == null || !GodotObject.IsInstanceValid(_block)) BuildBlock();
         if (_block!.GetParent() != blocks) { _block.GetParent()?.RemoveChild(_block); blocks.AddChild(_block); }
-        var action = blocks.GetNodeOrNull<Control>("ActionContainer");
-        int want = action != null ? action.GetIndex() + 1 : 0;
+        // after the game's last data block (bank, then the equipment-losses stripe), before the combat-only damage block
+        int want = blocks.GetChildCount() - 1;
+        foreach (var name in new[] { "EquipableView", "BankView", "ExperienceView", "ActionContainer" })
+            if (blocks.GetNodeOrNull<Control>(name) is { } last) { want = last.GetIndex() + (last.GetIndex() < _block.GetIndex() ? 1 : 0); break; }
         if (_block.GetIndex() != want) blocks.MoveChild(_block, want);
         return true;
     }
