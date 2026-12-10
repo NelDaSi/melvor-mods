@@ -197,7 +197,7 @@ internal sealed partial class QueueWindow
     public string AddExample(int i)
     {
         if (_ctx.CurrentGame is not Game g) return "Open a character first.";
-        if (_targets.Count == 0) LoadTargets();
+        if (_targets.Count == 0) { if (_skill == null) _targets = Skills.All(g); else LoadTargets(); }   // window not built yet (dev command): no pickers to fill
         var snap = _model.SnapshotFile();
         QueueEntry Best(string skill, RuleType rule, int value) => new() { Skill = skill, TargetId = Skills.BestId, TargetName = "★ Best XP/h", Rule = rule, Value = value };
         var skills = Skills.BestSkills.Where(s => _targets.Any(t => t.Skill == s && t.Id == Skills.BestId)).ToList();
