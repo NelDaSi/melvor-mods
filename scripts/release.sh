@@ -65,7 +65,7 @@ ditto -c -k --keepParent "$M" "$OUT/$(basename "$M").zip"
 (cd "$OUT" && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 if [ "$PUBLISH" = 1 ]; then
-  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load, Game Speed and Phone Remote.
+  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load, Auto Inventory, Game Speed and Phone Remote.
 
 **Install:** download the file for your system, then follow the README inside.
 - Windows: \`MelvorMods-Windows-x64-$VER.zip\`, extract, double-click Install.bat
