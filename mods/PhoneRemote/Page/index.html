@@ -422,10 +422,17 @@ function bankView(){
   return h+'</div>';
 }
 /* ---------- More ---------- */
+/* what the phone reports about its screen: helps when the layout does not fit (screenshot this) */
+function displayInfo(){
+  var p=document.createElement("div");p.style.cssText="position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";document.body.appendChild(p);
+  var cs=getComputedStyle(p),vv=window.visualViewport,nv=document.getElementById("nav").getBoundingClientRect(),st=cs.paddingTop,sb=cs.paddingBottom;document.body.removeChild(p);
+  return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+" · tab bar bottom at "+Math.round(nv.bottom)+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
+}
 function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
+  h+='<div class="cap">Display</div><div class="card small dim" style="white-space:pre-line;font-family:ui-monospace,Menlo,monospace;font-size:12.5px">'+esc(displayInfo())+'</div>';
   return h;
 }
 /* a bug in drawing a screen must never leave a black page: show what went wrong, with a reload button */
