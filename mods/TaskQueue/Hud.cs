@@ -15,7 +15,7 @@ internal sealed class Hud
     private const string FooterRow = "/root/Main/ApplicationViewContainer/GameView/MainContainer/VBoxContainer/Footer/HBoxContainer";
     private const string FooterTrackers = FooterRow + "/TrackerView/HBoxContainer/MainScrollContainer";
     private const string Tip = "Task Queue: the running step and when it is done. Click to open the Task Queue (F7).";
-    /// <summary>The Task Queue's gold, so the block reads as ours next to the game's green/blue/bronze ones.</summary>
+    /// <summary>The Task Queue's gold, for the block's progress bar.</summary>
     private static readonly Color Stripe = new(0.85f, 0.64f, 0.25f);
 
     private readonly IModContext _ctx;
@@ -57,7 +57,7 @@ internal sealed class Hud
 
     private static bool Alive(Node? n) => n != null && GodotObject.IsInstanceValid(n) && n.IsInsideTree();
 
-    // ---- block in the bottom bar (same anatomy as the game's tracker blocks: 4 px stripe, 16 px icon, fs12 labels)
+    // ---- block in the bottom bar (the footer buttons' background, 16 px icon, the trackers' fs12 labels)
     /// <summary>Right-aligned in the footer: between the game's trackers and its music / event-log buttons.</summary>
     private bool AttachBlock()
     {
@@ -83,11 +83,19 @@ internal sealed class Hud
 
         _block = new HBoxContainer { Name = "TaskQueueTracker" };
         _block.AddThemeConstantOverride("separation", 10);
-        var stripe = new Panel { CustomMinimumSize = new Vector2(4, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
-        stripe.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = Stripe });
-        var pc = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
-        pc.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        // the same textured background as the game's music / event-log buttons next to it (copied from them, so it
+        // stays right if the game changes it), and their hover texture while the mouse is over the block
+        var buttons = ((SceneTree)Engine.GetMainLoop()).Root.GetNodeOrNull<Node>(FooterRow + "/HBoxContainer/HBoxContainer");
+        var normal = (buttons?.GetNodeOrNull<Control>("MusicButton")?.GetThemeStylebox("panel")?.Duplicate() as StyleBox)
+                     ?? new StyleBoxFlat { BgColor = new Color(0.16f, 0.15f, 0.13f) };
+        var hover = buttons?.GetNodeOrNull<Control>("EventLog")?.GetThemeStylebox("hover")?.Duplicate() as StyleBox ?? normal;
+        normal.ContentMarginLeft = hover.ContentMarginLeft = 12; normal.ContentMarginRight = hover.ContentMarginRight = 12;
+        normal.ContentMarginTop = hover.ContentMarginTop = 0; normal.ContentMarginBottom = hover.ContentMarginBottom = 0;   // exactly the buttons' 36 px
+        var pc = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop, MouseDefaultCursorShape = Control.CursorShape.PointingHand, CustomMinimumSize = new Vector2(0, 36), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+        pc.AddThemeStyleboxOverride("panel", normal);
+        pc.MouseEntered += () => pc.AddThemeStyleboxOverride("panel", hover);
+        pc.MouseExited += () => pc.AddThemeStyleboxOverride("panel", normal);
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore, Alignment = BoxContainer.AlignmentMode.Center };
         row.AddThemeConstantOverride("separation", 10);
 
         var icon = new TextureRect
@@ -119,8 +127,8 @@ internal sealed class Hud
         _bGo.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else _runner.Start(); };
 
         row.AddChild(icon); row.AddChild(mid); row.AddChild(sep); row.AddChild(_bGo);
-        row.AddChild(new Control { CustomMinimumSize = new Vector2(24, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // gap before the music button
-        pc.AddChild(row); _block.AddChild(stripe); _block.AddChild(pc);
+        pc.AddChild(row); _block.AddChild(pc);
+        _block.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // gap before the music button
         pc.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
         _ctx.GameStyle.Tooltip(pc, Tip);
         _ctx.GameStyle.Tooltip(_bGo, "Pause or start the queue");
