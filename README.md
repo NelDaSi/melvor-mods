@@ -152,7 +152,7 @@ Play and manage the game from your phone's browser while the game keeps running 
 - **Controls can be switched off** ("Allow phone controls", in the Mods window): the phone then only watches.
 - **Anywhere:** install [Tailscale](https://tailscale.com) on the computer and the phone, pick the Tailscale address in the network list, and it works away from home. The server only listens on the address you chose.
 - **Auto-start** turns the server on when the game starts. Paired phones stay paired.
-- If the phone cannot reach the page, your firewall may block port 48731 (macOS asks once; on Linux open the port).
+- If the phone cannot reach the page, your firewall may block port 48731 (macOS asks once; on Linux open the port, and with Tailscale also in the firewall zone of the `tailscale0` interface: see [docs/linux.md](docs/linux.md)). The server listens only on the address picked in the Phone Remote window.
 
 | Tab | Contents |
 |---|---|

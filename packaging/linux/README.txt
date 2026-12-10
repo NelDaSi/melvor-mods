@@ -10,7 +10,7 @@ Play
     The Steam Play button starts the game WITHOUT mods.
   - In the game, use the Mods menu in the top bar.
   - Game not in the default Steam library?  Set MELVOR_GAME_DIR to the folder that holds MelvorIdle2.x86_64.
-  - Phone Remote: open TCP port 48731 in your firewall if the phone cannot connect.
+  - Phone Remote: open TCP port 48731 in your firewall if the phone cannot connect. Using Tailscale on Fedora or another firewalld system, also open it in the Tailscale zone: sudo firewall-cmd --permanent --zone=<zone of tailscale0> --add-port=48731/tcp && sudo firewall-cmd --reload (see the zone with: firewall-cmd --get-active-zones).
 
 Updating: extract the newer archive and run ./install.sh again (settings and saved data are kept).
 Uninstall: delete ~/melvor-mods-runtime and ~/.local/share/applications/melvor-mods.desktop.
