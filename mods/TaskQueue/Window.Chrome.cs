@@ -124,6 +124,7 @@ internal sealed partial class QueueWindow
     // ---- toast with undo
     private void ShowToast(string text, string? snapshot)
     {
+        if (_msg == null || _toast == null) { _ctx.Log.Info("task queue: " + text); return; }   // window not built yet (dev commands): log it instead
         _msg.Text = text; _undoSnap = snapshot; _undoText = text; UpdateToast();
     }
 

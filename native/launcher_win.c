@@ -102,10 +102,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     swprintf(loaded, MAX_PATH * 2, L"%ls\\loaded.txt", home);
     DeleteFileW(loaded);
 
-    size_t cl_cap = wcslen(exe) + wcslen(cmdline) + 8;
+    // Steam starts the game with "--rendering-driver d3d12" (its launch option). Without it Godot falls back to
+    // Vulkan, whose swapchain cannot be rebuilt after the window is minimized on Windows: the picture freezes
+    // ("Couldn't create Vulkan swapchain") while the game keeps running. Pass the same driver unless one is given.
+    const wchar_t *driver = wcsstr(cmdline, L"--rendering-driver") ? L"" : L" --rendering-driver d3d12";
+    size_t cl_cap = wcslen(exe) + wcslen(cmdline) + wcslen(driver) + 8;
     wchar_t *cl = (wchar_t *)calloc(cl_cap, sizeof(wchar_t));
     if (!cl) return 1;
-    swprintf(cl, cl_cap, L"\"%ls\"%ls%ls", exe, cmdline[0] ? L" " : L"", cmdline);
+    swprintf(cl, cl_cap, L"\"%ls\"%ls%ls%ls", exe, cmdline[0] ? L" " : L"", cmdline, driver);
 
     STARTUPINFOW si = { sizeof si }; PROCESS_INFORMATION pi = { 0 };
     if (!CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, game_dir, &si, &pi)) {
