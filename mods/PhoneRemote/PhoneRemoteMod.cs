@@ -25,9 +25,9 @@ public sealed class PhoneRemoteMod : IMod
         string page;
         using (var st = typeof(PhoneRemoteMod).Assembly.GetManifestResourceStream("page.html")!) using (var r = new StreamReader(st)) page = r.ReadToEnd();
         Alerts.Declare(context.Settings);
-        _push = new WebPush(context.DataDirectory); _alerts = new Alerts(context, _s, _push);
+        _push = new WebPush(context.DataDirectory); _alerts = new Alerts(context, _s, _push) { PcName = PcName() };
         page = page.Replace("__PC__", PcName());
-        _web = new WebServer(_s, page, LoadAssets(), () => _state, Enqueue) { Extra = _alerts.Handle, SignedOutAll = _alerts.Clear, Unpaired = _alerts.Remove };
+        _web = new WebServer(_s, page, LoadAssets(), () => _state, Enqueue) { PcName = PcName(), Extra = _alerts.Handle, SignedOutAll = _alerts.Clear, Unpaired = _alerts.Remove };
         _win = new PhoneWindow(context, _s, _web, _alerts);
         context.AddWindow("Phone", _win.Toggle, Key.None, topBarButton: true);
         context.Frame += OnFrame;
@@ -48,8 +48,8 @@ public sealed class PhoneRemoteMod : IMod
         return map;
     }
 
-    /// <summary>The computer's name, for the app's icon label: with a phone app per computer they have to be told apart. Capped so the icon label does not get cut mid-word.</summary>
-    private static string PcName() { string n = System.Environment.MachineName.Split('.')[0]; n = new string(n.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_' or ' ').ToArray()); return n.Length > 14 ? n[..14] : n.Length == 0 ? "PC" : n; }
+    /// <summary>The computer's name, for the app's icon label: with a phone app per computer they have to be told apart. Long names are cut.</summary>
+    private static string PcName() { string n = System.Environment.MachineName.Split('.')[0]; n = new string(n.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_' or ' ').ToArray()); return n.Length > 24 ? n[..24] : n.Length == 0 ? "PC" : n; }
 
     private Task<string> Enqueue(string json) { var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); _jobs.Enqueue((json, tcs)); return tcs.Task; }
 

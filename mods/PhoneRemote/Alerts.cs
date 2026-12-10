@@ -6,7 +6,7 @@ namespace PhoneRemote;
 /// <summary>The phones that asked for alerts, and the rules that decide when one is sent. Alerts go out only while no phone has the page open (an open page shows its own banner).</summary>
 internal sealed class Alerts
 {
-    private sealed class Sub { public string Endpoint { get; set; } = ""; public string P256dh { get; set; } = ""; public string Auth { get; set; } = ""; public string Token { get; set; } = ""; public DateTime Created { get; set; } = DateTime.Now; }
+    private sealed class Sub { public string Vapid { get; set; } = ""; public string Endpoint { get; set; } = ""; public string P256dh { get; set; } = ""; public string Auth { get; set; } = ""; public string Token { get; set; } = ""; public DateTime Created { get; set; } = DateTime.Now; }
 
     private readonly string _file; private readonly Settings _s; private readonly WebPush _push; private readonly IModContext _ctx;
     private readonly object _lock = new(); private List<Sub> _subs = new();
@@ -35,17 +35,29 @@ internal sealed class Alerts
         {
             case "/api/push/key":
                 lock (_lock) return (200, Ok(new { ok = true, key = _push.PublicKey, subscribed = _subs.Any(x => x.Token == token) }));
+            case "/api/push/vapid":
+                // the phone's home computer hands its push key to the phone, which passes it to the phone's other computers (so one subscription works for all)
+                return (200, Ok(new { ok = true, key = _push.PublicKey, @private = _push.ExportOwnPrivate() }));
+            case "/api/push/adopt":
+                try
+                {
+                    using var d = JsonDocument.Parse(body); string pub = _push.Adopt(d.RootElement.GetProperty("private").GetString() ?? "");
+                    return (200, Ok(new { ok = true, key = pub }));
+                }
+                catch { return (400, Ok(new { ok = false, msg = "That key is not valid." })); }
             case "/api/push/subscribe":
                 try
                 {
                     using var d = JsonDocument.Parse(body); var r = d.RootElement;
                     string ep = r.GetProperty("endpoint").GetString() ?? "", p = r.GetProperty("keys").GetProperty("p256dh").GetString() ?? "", a = r.GetProperty("keys").GetProperty("auth").GetString() ?? "";
+                    string vk = r.TryGetProperty("vapid", out var vv) ? vv.GetString() ?? "" : "";
+                    if (vk != "" && !_push.Knows(vk)) return (400, Ok(new { ok = false, msg = "This computer does not have the phone's alert key yet.", need = "adopt" }));
                     if (!Uri.TryCreate(ep, UriKind.Absolute, out var u) || (u.Scheme != "https" && !_push.TestEndpointAllowed(u)) || WebPush.FromB64(p).Length != 65 || WebPush.FromB64(a).Length < 16) return (400, Ok(new { ok = false, msg = "That subscription is not valid." }));
                     lock (_lock)
                     {
                         _subs.RemoveAll(x => x.Endpoint == ep || x.Token == token);
                         if (_subs.Count >= 20) _subs.RemoveAt(0);
-                        _subs.Add(new Sub { Endpoint = ep, P256dh = p, Auth = a, Token = token }); Save();
+                        _subs.Add(new Sub { Endpoint = ep, P256dh = p, Auth = a, Token = token, Vapid = vk }); Save();
                     }
                     return (200, Ok(new { ok = true, msg = "Alerts are on for this phone." }));
                 }
@@ -67,7 +79,7 @@ internal sealed class Alerts
 
     private async Task<string?> SendOne(Sub s, string title, string text, string tag, string urgency)
     {
-        string? err = await _push.Send(s.Endpoint, s.P256dh, s.Auth, JsonSerializer.Serialize(new { title, body = text, tag, url = "/" }), urgency);
+        string? err = await _push.Send(s.Endpoint, s.P256dh, s.Auth, JsonSerializer.Serialize(new { title = PcName == "" ? title : title + " · " + PcName, body = text, tag, url = "/" }), urgency, s.Vapid);
         if (err == "gone") { lock (_lock) { _subs.Remove(s); Save(); } return null; }
         if (err != null) _ctx.Log.Info("alert not delivered: " + err);
         return err;
@@ -84,6 +96,8 @@ internal sealed class Alerts
     // ---- rules
     private long _lastEvent = -1; private bool _hpLow, _foodLow, _bankLow; private int _farmSeen; private long _idleSince; private bool _idleSent;
     public int Fired { get; private set; }
+    /// <summary>Added to every alert title so alerts from several computers can be told apart.</summary>
+    public string PcName { get; set; } = "";
 
     /// <summary>Look at a fresh state snapshot. Each rule fires once when its condition starts, and again only after it has cleared. <paramref name="phoneOpen"/>: a phone has the page open, so only the bookkeeping runs.</summary>
     public void Evaluate(string stateJson, bool phoneOpen, long nowMs)

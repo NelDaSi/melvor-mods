@@ -30,6 +30,10 @@ Choose them in the game's **Mods** window, on the Phone Remote page (each is a s
 
 An alert is sent once when its condition starts and again only after it has cleared. **Nothing is sent while a phone has the app open** (the page shows its own banner), so you do not get both. The game and the computer must be running: this is a remote for a game running on your computer, not a cloud service.
 
+## More than one computer
+
+Install the home screen app from one computer; add the others inside the app (name at the top, **Add computer**: paste the address from **Copy address** and the code from **Copy code**). Turning alerts on registers the phone with every paired computer: the app hands the first computer's push key to the others, so one notification subscription serves all of them. Alert titles end with the computer's name. Every computer needs HTTPS on, because the app is served over HTTPS and cannot call plain http addresses.
+
 ## What leaves your computer
 
 Each alert is encrypted for your phone (Web Push, RFC 8291) and sent to your phone's push service (Apple, Google or Mozilla), which wakes the app. The push service sees that a message was sent and its size, not its content. The computer signs the request with its own key (VAPID), kept in `data/phone-remote/vapid.json`; the identity it announces is the project's web address, not you. "Sign out all phones" also removes every alert subscription.

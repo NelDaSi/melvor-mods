@@ -26,6 +26,10 @@ internal sealed class WebServer
     public bool Running => _listener != null;
     public int Port { get; private set; }
     public Action? Changed;
+    /// <summary>This computer's name, sent with the state so the app can label it.</summary>
+    public string PcName { get; set; } = "";
+    /// <summary>The app (one home-screen icon) may be loaded from one computer and talk to others: every answer allows that. Safe because nothing is authorised by cookie: each request needs the bearer token from pairing.</summary>
+    private const string Cors = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n";
     /// <summary>Extra authenticated endpoints (alerts): path, body, the phone's token hash -> status and JSON, or null when the path is not theirs.</summary>
     public Func<string, string, string, Task<(int Status, string Json)?>>? Extra;
     private volatile X509Certificate2? _cert;
@@ -103,6 +107,10 @@ internal sealed class WebServer
             while (have < contentLen) { int n = await stream.ReadAsync(buf.AsMemory(len, Math.Min(buf.Length - len, contentLen - have)), ct); if (n <= 0) break; len += n; have += n; }
             string body = Encoding.UTF8.GetString(buf, headEnd + 4, Math.Min(have, contentLen));
 
+            if (method == "OPTIONS")
+            {   // the browser's check before a request from the app's page to this computer
+                await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\n" + Cors + "Content-Length: 0\r\nConnection: close\r\n\r\n"), ct); return;
+            }
             if (method == "GET" && _assets.TryGetValue(path, out var asset))
             {   // the app files: manifest, service worker, icons
                 await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {asset.Type}\r\nContent-Length: {asset.Data.Length}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"), ct);
@@ -144,7 +152,7 @@ internal sealed class WebServer
             else res = (404, "text/plain", "not found");
 
             var bytes = Encoding.UTF8.GetBytes(res.text);
-            var hdr = $"HTTP/1.1 {res.status} {(res.status == 200 ? "OK" : res.status == 401 ? "Unauthorized" : res.status == 403 ? "Forbidden" : "Not Found")}\r\nContent-Type: {res.type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n";
+            var hdr = $"HTTP/1.1 {res.status} {(res.status == 200 ? "OK" : res.status == 401 ? "Unauthorized" : res.status == 403 ? "Forbidden" : "Not Found")}\r\nContent-Type: {res.type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\n{Cors}Connection: close\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(hdr), ct); await stream.WriteAsync(bytes, ct);
         }
         catch { }
@@ -159,10 +167,10 @@ internal sealed class WebServer
         if (h == "" || !_s.Sessions.Contains(h))
         {
             const string msg = "{\"ok\":false,\"msg\":\"Not paired. Scan the code on the PC again.\"}";
-            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {msg.Length}\r\nConnection: close\r\n\r\n{msg}"), ct);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n{Cors}Content-Length: {msg.Length}\r\nConnection: close\r\n\r\n{msg}"), ct);
             return;
         }
-        await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\nretry: 2000\n\n"), ct);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\n" + Cors + "Connection: close\r\n\r\nretry: 2000\n\n"), ct);
         string last = ""; long lastSend = 0, lastBeat = Environment.TickCount64;
         while (!ct.IsCancellationRequested)
         {
@@ -182,7 +190,7 @@ internal sealed class WebServer
     private string WithFlags(string json)
     {
         int i = json.LastIndexOf('}'); if (i < 0) return json;
-        return json[..i] + $",\"controls\":{(_s.Controls ? "true" : "false")}" + json[i..];
+        return json[..i] + $",\"controls\":{(_s.Controls ? "true" : "false")},\"pc\":{System.Text.Json.JsonSerializer.Serialize(PcName)}" + json[i..];
     }
 
     private (int, string, string) Pair(string body)

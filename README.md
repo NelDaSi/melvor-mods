@@ -154,6 +154,7 @@ Play and manage the game from your phone's browser while the game keeps running 
 - **Auto-start** turns the server on when the game starts. Paired phones stay paired.
 - **Live:** the computer pushes changes to the phone as they happen (about once a second while something runs, nothing while idle), instead of the phone asking over and over. If the connection drops (phone asleep, Wi-Fi change) the page shows *Reconnecting to your computer…* and picks up again by itself; browsers that cannot stream fall back to asking every 1.5 s.
 - **Like an app:** use the browser's *Add to Home Screen* and it opens full screen with its own icon. Buttons answer at once (no tap delay), and on a tablet or a phone held sideways the tabs move to a side rail. Over HTTPS the app shell is also kept on the phone, so it opens instantly even when the computer is off.
+- **Several computers, one app:** tap the name at the top of the app to add another computer (its address and code) and switch between them. If the one you used last is off, the app moves to one that answers. Alerts work for all of them.
 - **Alerts:** over HTTPS (the Tailscale address with certificates turned on for your tailnet) the phone gets notifications when it is closed: low HP, out of food, queue finished or failed, bank almost full, and optionally farm ready or idle. Setup and details: [docs/phone-alerts.md](docs/phone-alerts.md).
 - If the phone cannot reach the page, your firewall may block port 48731 (macOS asks once; on Linux open the port).
 
