@@ -12,6 +12,8 @@ internal sealed class PhoneApi : IPhoneBridge
     private SkillTarget? _manual;
 
     public PhoneApi(IModContext ctx, QueueModel model, Runner runner) { _ctx = ctx; _model = model; _runner = runner; }
+    /// <summary>Set after construction: its recent events (queue finished, step failed, safety pause) go to the phone page.</summary>
+    public Notifier? Notify { get; set; }
 
     private static string J(object o) => JsonSerializer.Serialize(o, Opt);
     private static string Reply(bool ok, string msg, object? data = null) => J(new { ok, msg, data });
@@ -73,6 +75,7 @@ internal sealed class PhoneApi : IPhoneBridge
             warnings,
             entries,
             guards = _model.Guards.Select((gd, i) => new { i, text = gd.Verb() + " if " + gd.Describe(), enabled = gd.Enabled }).ToList(),
+            events = Notify?.Recent.Select(x => new { id = x.Id, at = x.At.ToString("HH:mm"), title = x.Title, text = x.Text, bad = x.Bad }).ToList(),
         });
     }
 

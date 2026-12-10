@@ -19,7 +19,7 @@ internal sealed partial class QueueWindow
             int steps = q.Entries.Count, kept = q.Entries.Count(e => e.IsKeep());
             var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 8);
             var info = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; info.AddThemeConstantOverride("separation", 2);
-            var nl = new Label { Text = name, ClipText = true }; if (bold != null) nl.AddThemeFontOverride("font", bold); nl.AddThemeFontSizeOverride("font_size", 15);
+            var nl = new Label { Text = name, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, TooltipText = name, MouseFilter = Control.MouseFilterEnum.Pass }; if (bold != null) nl.AddThemeFontOverride("font", bold); nl.AddThemeFontSizeOverride("font_size", 15);
             var dl = new Label { Text = $"{steps} step{(steps == 1 ? "" : "s")}" + (kept > 0 ? $"  ·  {kept} kept stocked" : "") }; dl.AddThemeColorOverride("font_color", Muted); dl.AddThemeFontSizeOverride("font_size", 12);
             info.AddChild(nl); info.AddChild(dl);
             var load = _ctx.GameStyle.Button(new Button { Text = "Load", SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, TooltipText = "Replace the queue with this one" }); load.Pressed += () => LoadSavedNamed(name);
