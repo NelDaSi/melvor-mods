@@ -12,11 +12,12 @@ internal sealed class PhoneWindow
     private Control? _panel;
     private OptionButton _net = null!; private Button _startStop = null!;
     private TextureRect _qr = null!; private Label _scanTitle = null!, _scanHint = null!, _url = null!, _code = null!, _phones = null!, _msg = null!;
+    private readonly Alerts _alerts; private Label _tlsLine = null!; private int _tlsRun; private string? _tlsError; private bool _tlsWorking;
     private Button _newCode = null!; private HBoxContainer _copyRow = null!;
     private List<(string Ip, string Label)> _addrs = new();
     private static readonly Color Cream = new(0.93f, 0.89f, 0.78f), Muted = new(0.66f, 0.64f, 0.58f), Gold = new(0.95f, 0.78f, 0.35f);
 
-    public PhoneWindow(IModContext ctx, Settings s, WebServer web) { _ctx = ctx; _s = s; _web = web; web.Changed += () => { if (Visible) Refresh(); }; }
+    public PhoneWindow(IModContext ctx, Settings s, WebServer web, Alerts alerts) { _ctx = ctx; _s = s; _web = web; _alerts = alerts; web.Changed += () => { if (Visible) Refresh(); }; }
 
     public bool Visible => _panel != null && GodotObject.IsInstanceValid(_panel) && _ctx.GameStyle.IsModalOpen(_panel);
     public void Dispose() { if (_panel != null && GodotObject.IsInstanceValid(_panel)) { _ctx.GameStyle.CloseModal(_panel); _panel.QueueFree(); } _panel = null; }
@@ -35,8 +36,23 @@ internal sealed class PhoneWindow
         string ip = _addrs.Any(a => a.Ip == _s.Ip) ? _s.Ip : (_addrs.FirstOrDefault(a => a.Label.StartsWith("home")).Ip ?? _addrs.FirstOrDefault().Ip ?? "");
         if (ip == "") return "No network found.";
         _s.Ip = ip; _s.Save();
-        return _web.Start(IPAddress.Parse(ip), _s.Port);
+        _web.SetCertificate(null, ""); _tlsError = null; _tlsWorking = false; int run = ++_tlsRun;
+        string? err = _web.Start(IPAddress.Parse(ip), _s.Port);
+        if (err == null && _s.Https && _addrs.Any(a => a.Ip == ip && a.Label.StartsWith("Tailscale")))
+        {   // the certificate comes from Tailscale (slow the first time): get it off the game's thread, then switch the server to HTTPS
+            _tlsWorking = true; string dir = _ctx.DataDirectory;
+            _ = Task.Run(() =>
+            {
+                var res = TailscaleCert.Get(dir);
+                if (run != _tlsRun) { res.Cert?.Dispose(); return; }
+                _tlsWorking = false; _tlsError = res.Error; if (res.Cert != null) _web.SetCertificate(res.Cert, res.Host);
+            });
+        }
+        return err;
     }
+
+    /// <summary>The address a phone opens: https and the Tailscale name when HTTPS is on, otherwise http and the IP.</summary>
+    private string Address() => _web.Https ? $"https://{_web.Host}:{_web.Port}/" : $"http://{_s.Ip}:{_web.Port}/";
 
     private void FillNetworks()
     {
@@ -79,16 +95,16 @@ internal sealed class PhoneWindow
         var scan = new HBoxContainer(); scan.AddThemeConstantOverride("separation", 16);
         _qr = new TextureRect { CustomMinimumSize = new Vector2(190, 190), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspect, TextureFilter = CanvasItem.TextureFilterEnum.Nearest };
         var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill }; right.AddThemeConstantOverride("separation", 6);
-        _scanTitle = Text("Scan with your phone's camera", 17); _scanHint = Text("", 13, Muted);
+        _scanTitle = Text("Scan with your phone's camera", 17); _scanHint = Text("", 13, Muted); _tlsLine = Text("", 13, Muted);
         _url = Text("", 15, Gold); _code = Text("", 15, Gold);
         _newCode = gs.Button(new Button { Text = "New code", CustomMinimumSize = new Vector2(0, 32) }); _newCode.Pressed += () => _web.NewCode();
         _copyRow = new HBoxContainer(); _copyRow.AddThemeConstantOverride("separation", 8);
         var copyCode = gs.Button(new Button { Text = "Copy code", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Copy the pairing code, to paste it on the phone (message it to yourself, or type it in the app)" });
         copyCode.Pressed += () => { if (_web.CodeValid) { DisplayServer.ClipboardSet(_web.Code); _msg.Text = "Code copied."; } };
         var copyUrl = gs.Button(new Button { Text = "Copy address", CustomMinimumSize = new Vector2(0, 32), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, TooltipText = "Copy the page address" });
-        copyUrl.Pressed += () => { DisplayServer.ClipboardSet($"http://{_s.Ip}:{_web.Port}/"); _msg.Text = "Address copied."; };
+        copyUrl.Pressed += () => { DisplayServer.ClipboardSet(Address()); _msg.Text = "Address copied."; };
         _copyRow.AddChild(copyCode); _copyRow.AddChild(copyUrl);
-        right.AddChild(_scanTitle); right.AddChild(_scanHint); right.AddChild(_url); right.AddChild(_code); right.AddChild(_copyRow); right.AddChild(_newCode);
+        right.AddChild(_scanTitle); right.AddChild(_scanHint); right.AddChild(_tlsLine); right.AddChild(_url); right.AddChild(_code); right.AddChild(_copyRow); right.AddChild(_newCode);
         scan.AddChild(_qr); scan.AddChild(right); box.AddChild(scan);
 
         box.AddChild(Text("Allow phone controls, start with the game and the port are in the Mods window, on the Phone Remote page.", 12, Muted));
@@ -108,20 +124,22 @@ internal sealed class PhoneWindow
         if (_panel == null || !GodotObject.IsInstanceValid(_panel)) return;
         bool on = _web.Running;
         _startStop.Text = on ? "Stop" : "Start";
-        _qr.Visible = on; _url.Visible = on; _code.Visible = on; _copyRow.Visible = on; _newCode.Visible = on;
+        _qr.Visible = on; _url.Visible = on; _tlsLine.Visible = on; _code.Visible = on; _copyRow.Visible = on; _newCode.Visible = on;
         if (!on)
         {
             _scanTitle.Text = "Not running"; _scanHint.Text = "Pick the network your phone is on and press Start. Home Wi-Fi works with nothing else installed.";
         }
         else
         {
-            string url = $"http://{_s.Ip}:{_web.Port}/";
+            string url = Address();
             _scanTitle.Text = "Scan with your phone's camera";
             _scanHint.Text = _addrs.FirstOrDefault(a => a.Ip == _s.Ip).Label?.StartsWith("Tailscale") == true ? "Tailscale: works at home and away while Tailscale is on, on this computer and the phone." : "Your phone must be on the same Wi-Fi as this computer.";
             _url.Text = url; _code.Text = _web.CodeValid ? "Code: " + _web.Code : "The code expired. Press New code.";
             _qr.Texture = MakeQr(url + "?c=" + _web.Code);
         }
-        _phones.Text = $"Phones connected now: {_web.Connected}  (signed in: {_s.Sessions.Count})";
+        bool ts = _addrs.FirstOrDefault(a => a.Ip == _s.Ip).Label?.StartsWith("Tailscale") == true;
+        _tlsLine.Text = !on ? "" : _web.Https ? "HTTPS is on: alerts and the offline app work." : _tlsWorking ? "Getting an HTTPS certificate from Tailscale…" : !ts ? "Plain http (pick the Tailscale address for HTTPS and alerts)." : !_s.Https ? "HTTPS is switched off in the Mods window." : _tlsError != null ? "HTTPS is off: " + _tlsError : "";
+        _phones.Text = $"Phones connected now: {_web.Connected}  (signed in: {_s.Sessions.Count}, alerts on: {_alerts.Count})";
     }
 
     private string _qrFor = ""; private Texture2D? _qrTex;

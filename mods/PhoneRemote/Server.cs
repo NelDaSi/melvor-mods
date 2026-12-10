@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -23,6 +26,14 @@ internal sealed class WebServer
     public bool Running => _listener != null;
     public int Port { get; private set; }
     public Action? Changed;
+    /// <summary>Extra authenticated endpoints (alerts): path, body, the phone's token hash -> status and JSON, or null when the path is not theirs.</summary>
+    public Func<string, string, string, Task<(int Status, string Json)?>>? Extra;
+    private volatile X509Certificate2? _cert;
+    /// <summary>The name the HTTPS certificate is for (shown in the address), once HTTPS is on.</summary>
+    public string Host { get; private set; } = "";
+    public bool Https => _cert != null;
+    /// <summary>Turn HTTPS on: new connections are served over TLS with this certificate.</summary>
+    public void SetCertificate(X509Certificate2? cert, string host) { _cert = cert; Host = cert == null ? "" : host; Changed?.Invoke(); }
 
     public WebServer(Settings s, string page, IReadOnlyDictionary<string, (string Type, byte[] Data)> assets, Func<string> state, Func<string, Task<string>> command) { _s = s; _page = page; _assets = assets; _state = state; _command = command; NewCode(); }
 
@@ -68,7 +79,14 @@ internal sealed class WebServer
         try
         {
             c.ReceiveTimeout = c.SendTimeout = 8000;
-            var stream = c.GetStream();
+            Stream stream = c.GetStream();
+            if (_cert is { } cert)
+            {
+                var ssl = new SslStream(stream, false);
+                using var hs = CancellationTokenSource.CreateLinkedTokenSource(ct); hs.CancelAfter(8000);
+                await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = cert, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 }, hs.Token);
+                stream = ssl;
+            }
             var buf = new byte[65536]; int len = 0, headEnd = -1;
             while (headEnd < 0 && len < buf.Length)
             {
@@ -104,7 +122,8 @@ internal sealed class WebServer
                 else
                 {
                     _seen[h] = Environment.TickCount64;
-                    if (method == "GET" && path == "/api/state") res = (200, "application/json", WithFlags(_state()));
+                    if (Extra != null && path.StartsWith("/api/push/") && await Extra(path, body, h) is { } ex) res = (ex.Status, "application/json", ex.Json);
+                    else if (method == "GET" && path == "/api/state") res = (200, "application/json", WithFlags(_state()));
                     else if (method == "POST" && path == "/api/cmd")
                     {
                         if (!_s.Controls) res = (200, "application/json", "{\"ok\":false,\"msg\":\"Controls are off. On the PC, switch on 'Allow phone controls' in the Mods window.\"}");
@@ -127,7 +146,7 @@ internal sealed class WebServer
     }
 
     /// <summary>Server-Sent Events: the page keeps one connection open and the game's state is pushed to it when it changes (at most about once a second), with a ping every 15 s so a dead connection is noticed.</summary>
-    private async Task Stream(NetworkStream stream, Dictionary<string, string> headers, CancellationToken ct)
+    private async Task Stream(Stream stream, Dictionary<string, string> headers, CancellationToken ct)
     {
         string? tok = null;
         if (headers.TryGetValue("authorization", out var auth) && auth.StartsWith("Bearer ")) tok = auth[7..];
@@ -178,5 +197,6 @@ internal sealed class WebServer
         return (200, "application/json", "{\"ok\":true,\"token\":\"" + token + "\"}");
     }
 
-    public void SignOutAll() { _s.Sessions.Clear(); _s.Save(); _seen.Clear(); NewCode(); }
+    public Action? SignedOutAll;
+    public void SignOutAll() { _s.Sessions.Clear(); _s.Save(); _seen.Clear(); SignedOutAll?.Invoke(); NewCode(); }
 }

@@ -422,6 +422,46 @@ function bankView(){
   return h+'</div>';
 }
 /* ---------- More ---------- */
+/* ---------- Alerts (Web Push) ---------- */
+var AL={state:"",sub:false,msg:""};   // state: "", "insecure", "install", "unsupported", "denied", "ready"
+function u8(b64){b64=b64.replace(/-/g,"+").replace(/_/g,"/");var raw=atob(b64+"====".slice(b64.length%4||4)),a=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a}
+function alertsInit(){
+  var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=="MacIntel"&&navigator.maxTouchPoints>1),standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  if(!window.isSecureContext){AL.state="insecure";return render()}
+  if(ios&&!standalone){AL.state="install";return render()}
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){AL.state="unsupported";return render()}
+  if(Notification.permission=="denied"){AL.state="denied";return render()}
+  AL.state="ready";
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription()}).then(function(sub){AL.sub=!!sub&&Notification.permission=="granted";render()}).catch(function(){render()})
+}
+function alertsOn(){
+  if(!window.Notification)return;
+  Notification.requestPermission().then(function(perm){
+    if(perm!="granted"){AL.state=perm=="denied"?"denied":"ready";AL.msg="Alerts need permission. Allow notifications for this app in the phone's settings.";return render()}
+    return navigator.serviceWorker.ready.then(function(reg){return api("/api/push/key").then(function(k){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k.key)})})})
+      .then(function(sub){return api("/api/push/subscribe",sub.toJSON())}).then(function(r){AL.sub=!!r.ok;AL.msg=r.msg||"";render()})
+  }).catch(function(e){AL.msg="Could not turn alerts on: "+(e&&e.message?e.message:e);render()})
+}
+function alertsOff(){
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription()}).then(function(sub){return sub?sub.unsubscribe():0}).then(function(){return api("/api/push/unsubscribe",{})})
+    .then(function(r){AL.sub=false;AL.msg=r.msg||"";render()}).catch(function(e){AL.msg="Could not turn alerts off: "+e;render()})
+}
+function alertsTest(){api("/api/push/test",{}).then(function(r){AL.msg=r.msg||"";render()}).catch(function(){AL.msg="No connection";render()})}
+function alertsView(){
+  var h='<div class="cap">Alerts</div><div class="card">',t=AL.state;
+  if(t==""){setTimeout(alertsInit,0);h+='<div class="small dim">Checking…</div>'}
+  else if(t=="insecure")h+='<b>Alerts need a secure connection</b><div class="small dim" style="margin-top:6px">Open this page through the computer\'s <b>Tailscale</b> address with HTTPS on (see the Phone window in the game). Plain http cannot receive alerts.</div>';
+  else if(t=="install")h+='<b>Add this page to your home screen first</b><div class="small dim" style="margin-top:6px">iPhone only allows alerts for home-screen apps: Share → Add to Home Screen (keep <b>Open as Web App</b> on), then open the app from its icon and come back here.</div>';
+  else if(t=="unsupported")h+='<b>This browser cannot receive alerts</b>';
+  else if(t=="denied")h+='<b>Alerts are blocked</b><div class="small dim" style="margin-top:6px">Allow notifications for this app in the phone\'s Settings, then reopen it.</div>';
+  else{
+    h+='<div class="row2" style="padding:0;border:0"><div class="t"><b>'+(AL.sub?"Alerts are on":"Alerts are off")+'</b><small>Low HP, out of food, queue events and more, even when the app is closed. Choose which ones in the game\'s Mods window.</small></div></div><div class="btns">';
+    h+=AL.sub?'<button class="btn dark" data-fn="alertsTest">Send a test</button><button class="btn stop" data-fn="alertsOff">Turn off</button>':'<button class="btn green full" data-fn="alertsOn">Turn on alerts</button>';
+    h+='</div>'
+  }
+  if(AL.msg)h+='<div class="small" style="margin-top:10px;color:var(--gold)">'+esc(AL.msg)+'</div>';
+  return h+'</div>'
+}
 /* what the phone reports about its screen: helps when the layout does not fit (screenshot this) */
 function displayInfo(){
   var p=document.createElement("div");p.style.cssText="position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";document.body.appendChild(p);
@@ -432,6 +472,7 @@ function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
+  h+=alertsView();
   h+='<div class="cap">Display</div><div class="card small dim" style="white-space:pre-line;font-family:ui-monospace,Menlo,monospace;font-size:12.5px">'+esc(displayInfo())+'</div>';
   return h;
 }

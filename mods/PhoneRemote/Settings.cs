@@ -11,6 +11,7 @@ internal sealed class Settings
     [System.Text.Json.Serialization.JsonIgnore] public int Port => (int)(Opt?.GetNumber("port") ?? 48731);
     [System.Text.Json.Serialization.JsonIgnore] public bool Controls => Opt?.GetBool("controls") ?? false;
     [System.Text.Json.Serialization.JsonIgnore] public bool AutoStart => Opt?.GetBool("auto") ?? false;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Https => Opt?.GetBool("https") ?? true;
 
     /// <summary>Declare the options and pick up values from the old settings.json once.</summary>
     public void Declare(IModSettings o)
@@ -18,6 +19,7 @@ internal sealed class Settings
         Opt = o;
         o.Toggle("controls", "Allow phone controls", "Without it the phone only watches. With it, a paired phone can start, pause and change the queue.", false);
         o.Toggle("auto", "Turn on when the game starts", "Start the phone server by itself. Phones you have paired stay paired.", false);
+        o.Toggle("https", "HTTPS on the Tailscale address", "Serves the page over HTTPS with a certificate from Tailscale. Needed for alerts and for the app to open when the computer is off. Turn on HTTPS certificates for your tailnet in the Tailscale admin console first. Without a certificate the page stays on plain http.", true);
         o.Number("port", "Port", "The port the phone page is served on. A change applies the next time the server starts.", 48731, 1024, 65535, 1);
         bool had = LegacyControls != null || LegacyAutoStart != null || LegacyPort != null;
         if (LegacyControls is bool c) o.SetBool("controls", c);

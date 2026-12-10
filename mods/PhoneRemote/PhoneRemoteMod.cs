@@ -13,6 +13,7 @@ public sealed class PhoneRemoteMod : IMod
     private Settings _s = null!;
     private WebServer _web = null!;
     private PhoneWindow? _win;
+    private WebPush _push = null!; private Alerts _alerts = null!;
     private volatile string _state = "{\"ready\":false,\"message\":\"Starting…\"}";
     private readonly ConcurrentQueue<(string Json, TaskCompletionSource<string> Done)> _jobs = new();
     private int _frames;
@@ -23,8 +24,10 @@ public sealed class PhoneRemoteMod : IMod
         _s = Settings.Load(context.DataDirectory); _s.Declare(context.Settings);
         string page;
         using (var st = typeof(PhoneRemoteMod).Assembly.GetManifestResourceStream("page.html")!) using (var r = new StreamReader(st)) page = r.ReadToEnd();
-        _web = new WebServer(_s, page, LoadAssets(), () => _state, Enqueue);
-        _win = new PhoneWindow(context, _s, _web);
+        Alerts.Declare(context.Settings);
+        _push = new WebPush(context.DataDirectory); _alerts = new Alerts(context, _s, _push);
+        _web = new WebServer(_s, page, LoadAssets(), () => _state, Enqueue) { Extra = _alerts.Handle, SignedOutAll = _alerts.Clear };
+        _win = new PhoneWindow(context, _s, _web, _alerts);
         context.AddWindow("Phone", _win.Toggle, Key.None, topBarButton: true);
         context.Frame += OnFrame;
         if (_s.AutoStart) { var err = _win.StartServer(); context.Log.Info(err ?? $"Phone Remote on port {_web.Port}"); }
@@ -57,7 +60,7 @@ public sealed class PhoneRemoteMod : IMod
         }
         if (_web.Running && _frames % 20 == 0)
         {
-            try { _state = bridge == null ? "{\"ready\":false,\"message\":\"Task Queue is not loaded.\"}" : bridge.State(); }
+            try { _state = bridge == null ? "{\"ready\":false,\"message\":\"Task Queue is not loaded.\"}" : bridge.State(); if (bridge != null && _alerts.Count > 0) _alerts.Evaluate(_state, _web.Connected > 0, System.Environment.TickCount64); }
             catch (Exception ex) { _ctx.Log.Error("phone state failed", ex); }
         }
         if (_frames % 60 == 0) _win?.Refresh();
