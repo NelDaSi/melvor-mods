@@ -7,11 +7,13 @@ namespace TaskQueue;
 /// <summary>
 /// The mini bar: the running step, its time left and a pause button while the Task Queue window is closed.
 /// By default it is a block in the game's own bottom bar (built like the game's tracker blocks, right after the
-/// bank block); the setting "Where the mini bar goes" can put it in a floating card instead.
+/// the right end of the bar, next to the music button); the setting "Where the mini bar goes" can put it in a floating card instead.
 /// </summary>
 internal sealed class Hud
 {
-    private const string FooterBlocks = "/root/Main/ApplicationViewContainer/GameView/MainContainer/VBoxContainer/Footer/HBoxContainer/TrackerView/HBoxContainer/MainScrollContainer/MainHBoxContainer";
+    /// <summary>The footer row: the game's trackers (TrackerView, fills the width) and then its music / event-log buttons.</summary>
+    private const string FooterRow = "/root/Main/ApplicationViewContainer/GameView/MainContainer/VBoxContainer/Footer/HBoxContainer";
+    private const string FooterTrackers = FooterRow + "/TrackerView/HBoxContainer/MainScrollContainer";
     private const string Tip = "Task Queue: the running step and when it is done. Click to open the Task Queue (F7).";
     /// <summary>The Task Queue's gold, so the block reads as ours next to the game's green/blue/bronze ones.</summary>
     private static readonly Color Stripe = new(0.85f, 0.64f, 0.25f);
@@ -41,7 +43,7 @@ internal sealed class Hud
         ctx.Settings.Toggle("hud", "Mini bar in the game", "The running step, its time left and a pause button, while the Task Queue window is closed.", true);
         ctx.Settings.Choice("hud_place", "Where the mini bar goes", "Pick where the mini bar is shown.",
             new[] { "In the bottom bar", "Floating card" }, 0,
-            new[] { "A block at the end of the game's bottom bar, after the bank block. Hidden with the other trackers by the eye button.",
+            new[] { "A block at the right end of the game's bottom bar, next to the music button. Hidden with the other trackers by the eye button.",
                     "A card in the bottom right corner, over the game, with a button to queue what you are doing." });
         ctx.Frame += OnFrame;
     }
@@ -56,19 +58,21 @@ internal sealed class Hud
     private static bool Alive(Node? n) => n != null && GodotObject.IsInstanceValid(n) && n.IsInsideTree();
 
     // ---- block in the bottom bar (same anatomy as the game's tracker blocks: 4 px stripe, 16 px icon, fs12 labels)
+    /// <summary>Right-aligned in the footer: between the game's trackers and its music / event-log buttons.</summary>
     private bool AttachBlock()
     {
-        var blocks = ((SceneTree)Engine.GetMainLoop()).Root.GetNodeOrNull<HBoxContainer>(FooterBlocks);
-        if (blocks == null) return false;
+        var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        var row = root.GetNodeOrNull<HBoxContainer>(FooterRow);
+        if (row == null || row.GetNodeOrNull("TrackerView") is not Node trackers) return false;
         if (_block == null || !GodotObject.IsInstanceValid(_block)) BuildBlock();
-        if (_block!.GetParent() != blocks) { _block.GetParent()?.RemoveChild(_block); blocks.AddChild(_block); }
-        // after the game's last data block (bank, then the equipment-losses stripe), before the combat-only damage block
-        int want = blocks.GetChildCount() - 1;
-        foreach (var name in new[] { "EquipableView", "BankView", "ExperienceView", "ActionContainer" })
-            if (blocks.GetNodeOrNull<Control>(name) is { } last) { want = last.GetIndex() + (last.GetIndex() < _block.GetIndex() ? 1 : 0); break; }
-        if (_block.GetIndex() != want) blocks.MoveChild(_block, want);
+        if (_block!.GetParent() != row) { _block.GetParent()?.RemoveChild(_block); row.AddChild(_block); }
+        int want = trackers.GetIndex() + (trackers.GetIndex() < _block.GetIndex() ? 1 : 0);
+        if (_block.GetIndex() != want) row.MoveChild(_block, want);
         return true;
     }
+
+    /// <summary>The game's eye button hides its trackers; the block, which sits outside them, follows.</summary>
+    private static bool TrackersShown() => ((SceneTree)Engine.GetMainLoop()).Root.GetNodeOrNull<Control>(FooterTrackers) is not { } t || t.IsVisibleInTree();
 
     private void BuildBlock()
     {
@@ -115,6 +119,7 @@ internal sealed class Hud
         _bGo.Pressed += () => { if (_runner.State == RunnerState.Running) _runner.Pause(); else _runner.Start(); };
 
         row.AddChild(icon); row.AddChild(mid); row.AddChild(sep); row.AddChild(_bGo);
+        row.AddChild(new Control { CustomMinimumSize = new Vector2(12, 0), MouseFilter = Control.MouseFilterEnum.Ignore });   // gap before the music button
         pc.AddChild(row); _block.AddChild(stripe); _block.AddChild(pc);
         pc.GuiInput += ev => { if (ev is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left }) _window.Toggle(); };
         _ctx.GameStyle.Tooltip(pc, Tip);
@@ -198,7 +203,7 @@ internal sealed class Hud
 
             if (showBlock)
             {
-                _block!.Visible = true;
+                _block!.Visible = TrackersShown();
                 // the action block already says the skill, so the block shows the target only
                 _bName.Text = cur != null ? cur.TargetName : name;
                 _bLeft.Text = left; _bLeft.Visible = left != "";
