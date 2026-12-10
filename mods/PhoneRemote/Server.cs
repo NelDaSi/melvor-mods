@@ -28,7 +28,9 @@ internal sealed class WebServer
 
     public void NewCode()
     {
-        Code = Convert.ToBase64String(RandomNumberGenerator.GetBytes(9)).Replace('+', 'a').Replace('/', 'b').TrimEnd('=');
+        // 10 characters from an alphabet without look-alikes (no 0/O, 1/I/L): easy to read off the screen and type on a phone
+        const string alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        Code = string.Concat(Enumerable.Range(0, 10).Select(_ => alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)]));
         _codeExpires = Environment.TickCount64 + 10 * 60 * 1000; Changed?.Invoke();
     }
     public bool CodeValid => Environment.TickCount64 < _codeExpires;
@@ -164,7 +166,7 @@ internal sealed class WebServer
         long now = Environment.TickCount64;
         if (now < _lockUntil) return (403, "application/json", "{\"ok\":false,\"msg\":\"Too many wrong codes. Wait a minute.\"}");
         string code = "";
-        try { using var d = System.Text.Json.JsonDocument.Parse(body); code = d.RootElement.GetProperty("code").GetString() ?? ""; } catch { }
+        try { using var d = System.Text.Json.JsonDocument.Parse(body); code = (d.RootElement.GetProperty("code").GetString() ?? "").Trim().Replace(" ", "").Replace("-", "").ToUpperInvariant(); } catch { }
         if (code == "" || !CodeValid || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(code), Encoding.UTF8.GetBytes(Code)))
         {
             if (++_badTries >= 5) { _lockUntil = now + 60000; _badTries = 0; }

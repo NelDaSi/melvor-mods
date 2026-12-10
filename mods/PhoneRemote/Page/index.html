@@ -183,7 +183,7 @@ function B(label,cls,c,args,ask){return '<button class="btn '+cls+'" data-c="'+c
 function SW(on,c,args){return '<button class="sw'+(on?' on':'')+'" data-c="'+c+'" data-a="'+esc(JSON.stringify(args))+'"></button>'}
 function pair(code){
   return fetch("/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})}).then(function(r){return r.json()}).then(function(r){
-    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll();openStream()}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
+    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll();openStream()}else if(document.getElementById("pmsg")){document.getElementById("pmsg").textContent=r.msg||"Could not pair."}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
   })
 }
 function applyState(s){
@@ -423,7 +423,7 @@ function bankView(){
 function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
-  h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar</small></div></div></div>';
+  h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
   return h;
 }
 /* a bug in drawing a screen must never leave a black page: show what went wrong, with a reload button */
@@ -432,6 +432,16 @@ function showFail(e){
   m.innerHTML='<div class="fail"><b>Something went wrong on this page.</b><br><button class="btn gold sm" style="margin-top:12px" onclick="location.reload()">Reload</button><pre>'+esc(e&&e.stack?e.stack:String(e))+'</pre></div>'
 }
 window.addEventListener("error",function(ev){if(!S&&token)showFail(ev.error||ev.message)});
+/* Not paired: scan the QR code, or type the code shown in the game. A phone's home-screen app keeps its own storage (separate from Safari), so it has to be paired once from inside the app: use this box. */
+function pairView(m){
+  if(document.getElementById("pc")&&m.querySelector(".pairbox"))return;   // keep what is being typed
+  m.innerHTML='<div class="center pairbox"><div class="h">Not paired</div><p>Scan the QR code in the game\'s Phone window with your camera, or type the code shown under it:</p>'
+   +'<input id="pc" class="search" style="text-align:center;letter-spacing:.18em;font-size:20px;text-transform:uppercase;max-width:320px" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" placeholder="CODE">'
+   +'<div><button class="btn gold" id="pgo" style="min-width:160px">Pair</button></div><p id="pmsg" class="small"></p></div>';
+  var go=function(){var c=document.getElementById("pc").value;if(!c.trim())return;document.getElementById("pmsg").textContent="Pairing…";
+    pair(c).then(function(){if(!token)return}).catch(function(){document.getElementById("pmsg").textContent="Cannot reach your computer."})};
+  document.getElementById("pgo").onclick=go;document.getElementById("pc").onkeydown=function(e){if(e.key=="Enter")go()};
+}
 function render(){try{renderInner()}catch(e){console.error(e);showFail(e)}}
 function renderInner(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
@@ -441,7 +451,7 @@ function renderInner(){
   document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
   document.getElementById("live").textContent=!token?"Not paired":offline?"No connection":"Live";
   if(S&&S.ready&&S.combat&&S.combat.name)document.getElementById("who").textContent=S.combat.name;
-  if(!token){m.innerHTML='<div class="center"><div class="h">Not paired</div><p>Scan the QR code shown in the game (Phone window) with your phone camera.</p></div>';return}
+  if(!token){pairView(m);return}
   if(!S){m.innerHTML=offline?'<div class="center"><div class="h">Your computer is not reachable</div><p>Is the game running, and is this phone on the same network (or Tailscale)? This page keeps trying.</p></div>':'<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
   var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
