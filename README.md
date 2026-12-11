@@ -153,7 +153,12 @@ Play and manage the game from your phone's browser while the game keeps running 
 - **Anywhere:** install [Tailscale](https://tailscale.com) on the computer and the phone, pick the Tailscale address in the network list, and it works away from home. The server only listens on the address you chose.
 - **Auto-start** turns the server on when the game starts. Paired phones stay paired.
 - **Live:** the computer pushes changes to the phone as they happen (about once a second while something runs, nothing while idle), instead of the phone asking over and over. If the connection drops (phone asleep, Wi-Fi change) the page shows *Reconnecting to your computer…* and picks up again by itself; browsers that cannot stream fall back to asking every 1.5 s.
-- **Like an app:** use the browser's *Add to Home Screen* and it opens full screen with its own icon. Buttons answer at once (no tap delay), and on a tablet or a phone held sideways the tabs move to a side rail. Over HTTPS the app shell is also kept on the phone, so it opens instantly even when the computer is off.
+- **Like an app:** use the browser's *Add to Home Screen* and it opens full screen with its own icon. Buttons answer at once (no tap delay). The ☰ menu at the top left opens every page; on a tablet or a phone held sideways it stays open as a sidebar. Over HTTPS the app shell is also kept on the phone, so it opens instantly even when the computer is off.
+- **Your game on the phone:** besides the Task Queue, Skills, Combat and Bank pages, the menu has
+  - **Shop:** browse by category, see what you can afford, buy with a confirmation.
+  - **Gear:** on Combat > Gear, tap a slot to wear an item from the bank or take it off.
+  - **Time & completion, Quests, Mastery guild, Pets, Guide, Statistics:** the in-game clock and weather, completion log, quest details, Mastery guild per skill, pets found, what unlocks at which level, and statistics by area and per item (with search).
+  These pages use the same "Allow phone controls" switch; with it off, they show a message instead of loading.
 - **Several computers, one app:** tap the name at the top of the app to add another computer (its address and code) and switch between them. If the one you used last is off, the app moves to one that answers. Alerts work for all of them.
 - **Alerts:** over HTTPS (the Tailscale address with certificates turned on for your tailnet) the phone gets notifications when it is closed: low HP, out of food, queue finished or failed, bank almost full, and optionally farm ready or idle. Setup and details: [docs/phone-alerts.md](docs/phone-alerts.md).
 - If the phone cannot reach the page, your firewall may block port 48731 (macOS asks once; on Linux open the port).
