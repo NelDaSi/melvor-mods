@@ -164,7 +164,7 @@ loadComps();
 function homeComp(){return COMPS.filter(function(c){return c.id=="home"})[0]}
 function lostToken(c){c=c||cur;c.token="";if(c===cur)token="";saveComps();render()}
 var reach={};
-function resetData(){game=null;shop=null;gearSlot=null;gearOpts=null;S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
+function resetData(){tabLoaded=false;game=null;shop=null;gearSlot=null;gearOpts=null;S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
 var MENU=[
   ["Play"],["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["shop","🛒","Shop"],["queue","☰","Task Queue"],
   ["Your game"],["g:overview","🕑","Time & completion"],["g:quests","📜","Quests"],["g:mastery","🏅","Mastery guild"],["g:pets","🐾","Pets"],["g:guide","📖","Guide"],["g:stats","📊","Statistics"],
@@ -229,6 +229,7 @@ function pair(code){
   })
 }
 function applyState(s){
+  if(!tabLoaded){tabLoaded=true;setTimeout(function(){loadTab(tab)},0)}
   S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;
   if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()
 }
@@ -362,7 +363,10 @@ function events(ev){
   });
   lastEv=max;
 }
-function setTab(t){menuClose();if(t.indexOf("g:")==0){gsec=t.slice(2);localStorage.setItem("pr_gsec",gsec);t="game"}tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="game")loadGame();if(t=="shop")loadShop();if(t=="combat"&&csub!="fight")loadGear();document.getElementById("main").scrollTop=0}
+/* what a page needs from the computer, fetched when the page is opened, after a reload and after switching computer */
+function loadTab(t){if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="game")loadGame();if(t=="shop")loadShop();if(t=="combat"&&csub!="fight")loadGear()}
+var tabLoaded=false;
+function setTab(t){menuClose();if(t.indexOf("g:")==0){gsec=t.slice(2);localStorage.setItem("pr_gsec",gsec);t="game"}tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();loadTab(t);document.getElementById("main").scrollTop=0}
 function ensureCatalog(){if(!catalog)loadCatalog()}
 function loadFarm(){api("/api/cmd",{cmd:"farm"}).then(function(r){if(r.ok){farm=r.data;render()}})}
 function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();document.getElementById("main").scrollTop=0}
@@ -370,16 +374,18 @@ function farmDo(a,plot,recipe){cmd("farmdo",{action:a,plot:plot||"",recipe:recip
 function dur(ms){var m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m+"m"}
 function plantPick(id){plantFor=plantFor==id?null:id;render()}
 /* ---------- Game overview: the in-game clock and weather, quests, completion (read only) ---------- */
-var game=null,mast=null,stats=null,statOpen=null,guide=null,guideOpen=null,pets=null,petsOpen=true,gameQ=null,gameTimer=0,gameMore=false;
+var game=null,mast=null,stats=null,statOpen=null,guide=null,guideOpen=null,itemQ="",itemData=null,itemTimer=0,pets=null,petsOpen=true,gameQ=null,gameTimer=0,gameMore=false;
 function loadGame(){
   api("/api/cmd",{cmd:"overview"}).then(function(r){if(r.ok){game=r.data;if(tab=="game")render()}else{game={err:r.msg||"Could not load."};if(tab=="game")render()}});
   api("/api/cmd",{cmd:"pets"}).then(function(r){if(r.ok){pets=r.data.groups;if(tab=="game")render()}});
   api("/api/cmd",{cmd:"guide"}).then(function(r){if(r.ok){guide=r.data.skills;if(tab=="game")render()}});
+  loadItemStats();
   api("/api/cmd",{cmd:"statistics"}).then(function(r){if(r.ok){stats=r.data.groups;if(tab=="game")render()}});
   api("/api/cmd",{cmd:"mastery"}).then(function(r){if(r.ok){mast=r.data.skills;if(tab=="game")render()}});
   clearInterval(gameTimer);gameTimer=setInterval(function(){if(tab=="game"&&!document.hidden)loadGame();else if(tab!="game")clearInterval(gameTimer)},6000)
 }
 function petsToggle(){petsOpen=!petsOpen;render()}
+function loadItemStats(){var q=itemQ;api("/api/cmd",{cmd:"itemstats",q:q}).then(function(r){if(r.ok&&q==itemQ){itemData=r.data;if(tab=="game")render()}})}
 function guideToggle(n){guideOpen=guideOpen==n?null:n;render()}
 function statToggle(n){statOpen=statOpen==n?null:n;render()}
 /* the browser has no pull-to-refresh once added to the home screen, and a plain tab cannot always tell the page is old: reload the whole page (keeps the pairing) */
@@ -449,8 +455,18 @@ function gameView(){
     });
     h+='</div>'
   }
+  if(sec=="stats"){
+    h+='<div class="cap">Items</div><input class="search" id="iq" placeholder="Search an item (logs, copper, shrimp…)" value="'+esc(itemQ)+'" oninput="itemQ=this.value;clearTimeout(itemTimer);itemTimer=setTimeout(loadItemStats,350)" style="width:100%">';
+    if(itemData){
+      h+='<div class="small dim" style="margin:6px 4px">'+(itemData.total>itemData.rows.length?'Showing the '+itemData.rows.length+' most common of '+itemData.total+'. Search to narrow it down.':itemData.total+' items')+'</div><div class="list">';
+      itemData.rows.forEach(function(r){
+        h+='<div class="row2" style="align-items:flex-start">'+IC(r.icon)+'<div class="t"><b>'+esc(r.name)+'</b><small style="white-space:normal">'+r.stats.map(function(x){return esc(x.name)+': '+num(Math.round(x.value))}).join('<br>')+'</small></div></div>'
+      });
+      h+='</div>'
+    }
+  }
   if(sec=="stats"&&stats&&stats.length){
-    h+='<div class="cap">Statistics</div><div class="list">';
+    h+='<div class="cap">By area</div><div class="list">';
     stats.forEach(function(g){var open=statOpen==g.name;
       h+='<div class="row2" data-fn="statToggle" data-v="'+esc(g.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(g.name)+'</b></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
       if(open)g.rows.forEach(function(r){h+='<div class="row2" style="padding-left:26px"><div class="t small">'+esc(r.name)+'</div><span style="white-space:nowrap">'+esc(r.text||num(Math.round(r.value*100)/100))+'</span></div>'})
@@ -774,10 +790,10 @@ function renderInner(){
   if(!token){pairView(m);return}
   if(!S){m.innerHTML=offline?'<div class="center"><div class="h">Your computer is not reachable</div><p>Is the game running, and is this phone on the same network (or Tailscale)? This page keeps trying.</p></div>':'<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
-  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
+  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq"||focus=="iq")keep=document.activeElement.selectionStart;
   var top=m.scrollTop;
   m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?queueView():tab=="game"?gameView():tab=="shop"?shopView():tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
-  if(focus=="bq"||focus=="sq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
+  if(focus=="bq"||focus=="sq"||focus=="iq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
   m.scrollTop=top;fetchIcons();
 }
 (function(){

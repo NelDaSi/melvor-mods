@@ -141,6 +141,37 @@ public static class Overview
         catch { return 0; }
     }
 
+    /// <summary>Per-item numbers (found, sold, gained, spent ...) added up over every part of the game, filtered by name, biggest first.</summary>
+    public static object ItemStats(Game g, string q)
+    {
+        var byItem = new Dictionary<string, Dictionary<string, double>>(); var icons = new Dictionary<string, string>();
+        foreach (var o in g.Entities.GetAllObjects())
+        {
+            if (o is not IStatisticsEntity se) continue;
+            try
+            {
+                foreach (var st in se.Statistics.Config.ItemStatistics)
+                {
+                    string stat; try { stat = st.DisplayName; } catch { continue; }
+                    if (string.IsNullOrWhiteSpace(stat)) continue;
+                    foreach (var kv in st.Values)
+                    {
+                        if (kv.Value == 0) continue;
+                        string name = kv.Key.DisplayName.ToString();
+                        if (!string.IsNullOrWhiteSpace(q) && !name.Contains(q, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!byItem.TryGetValue(name, out var d)) byItem[name] = d = new Dictionary<string, double>();
+                        d[stat] = (d.TryGetValue(stat, out var cur) ? cur : 0) + kv.Value;
+                        icons[name] = "i:" + kv.Key.Id;
+                    }
+                }
+            }
+            catch (Exception ex) { Skills.Log?.Invoke("item stats " + o.GetType().Name + ": " + ex.Message); }
+        }
+        var rows = byItem.OrderByDescending(kv => kv.Value.Values.Max()).Take(60)
+            .Select(kv => new { name = kv.Key, icon = icons[kv.Key], stats = kv.Value.OrderByDescending(x => x.Value).Select(x => new { name = x.Key, value = x.Value }).ToList() }).ToList();
+        return new { total = byItem.Count, rows };
+    }
+
     private static string Dur(double ms)
     {
         var t = TimeSpan.FromMilliseconds(ms);
