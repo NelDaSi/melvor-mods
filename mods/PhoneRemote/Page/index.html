@@ -25,11 +25,16 @@ header{flex:none;z-index:20;background:rgba(18,16,13,.95);backdrop-filter:blur(8
 .who{flex:1}.who b{display:block;font-size:17px}.who small{color:var(--dim)}
 .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px}
 main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px 24px;width:100%;max-width:680px;margin:0 auto}
-nav{flex:none;display:flex;background:#161310;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);z-index:20}
-nav button{flex:1;background:none;border:0;color:var(--faint);padding:10px 0 11px;font-size:12.5px;position:relative}
-nav button i{display:block;font-style:normal;font-size:20px;line-height:1.1;margin-bottom:2px}
-nav button.on{color:var(--gold);font-weight:600}
-nav button.on:before{content:"";position:absolute;top:0;left:22%;right:22%;height:3px;border-radius:0 0 3px 3px;background:var(--gold)}
+nav{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);display:flex;flex-direction:column;background:#161310;border-right:1px solid var(--hair);padding:calc(10px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)) env(safe-area-inset-left);z-index:50;overflow-y:auto;overscroll-behavior:contain;transform:translateX(-102%);transition:transform .22s ease;visibility:hidden}
+nav.open{transform:none;visibility:visible;box-shadow:8px 0 30px rgba(0,0,0,.5)}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;opacity:0;pointer-events:none;transition:opacity .22s ease}
+#scrim.open{opacity:1;pointer-events:auto}
+nav .nh{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);padding:16px 22px 6px}
+nav .nt{padding:6px 22px 4px;font-weight:700;font-size:19px}nav .nt small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
+.burger{width:44px;height:44px;border-radius:12px;background:var(--s1);border:1px solid var(--line);font-size:22px;color:var(--text);flex:none;display:flex;align-items:center;justify-content:center;padding:0}
+nav button{display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;border-left:3px solid transparent;color:var(--dim);padding:13px 22px 13px 19px;font-size:16px;text-align:left}
+nav button i{font-style:normal;font-size:20px;width:26px;text-align:center}
+nav button.on{color:var(--gold);font-weight:600;background:rgba(232,193,90,.08);border-left-color:var(--gold)}
 .card{background:var(--s1);border:1px solid var(--hair);border-radius:16px;padding:14px;margin-bottom:12px;position:relative;overflow:hidden}
 .card.acc{padding-left:18px}.card.acc:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--gold)}
 .card.red:before{background:var(--red)}.card.blue:before{background:var(--blue)}.card.green:before{background:var(--green)}
@@ -101,9 +106,6 @@ header{padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
 .big-n{font-size:30px;font-weight:700;color:var(--gold);line-height:1.1}
 .bar.g i{background:#3fa045}.bar.big{height:10px}
 .back{background:none;border:0;color:var(--gold);font-weight:600;padding:6px 0 10px;font-size:15px}
-nav button i{font-size:22px}
-nav button.on:before{left:30%;right:30%;height:2px}
-nav button .nd{position:absolute;top:6px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--red)}
 /* ---- app feel: no tap delay, no text selection or callouts on controls, no pull-to-refresh bounce, press feedback */
 html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 button,[data-c],[data-t],[data-o],[data-fn],.sk,.row2{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -118,10 +120,9 @@ main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px
 .fail pre{white-space:pre-wrap;font-size:12px;color:var(--dim);margin:10px 0 0}
 /* ---- tablets and landscape: side rail instead of the bottom bar, wider content */
 @media (min-width:820px){
-  body{padding-left:96px}
-  nav{position:fixed;top:0;bottom:0;right:auto;left:0;width:96px;flex-direction:column;justify-content:center;gap:6px;border-top:0;border-right:1px solid var(--hair);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  nav button{flex:none;padding:14px 0}
-  nav button.on:before{left:0;right:auto;top:20%;bottom:20%;width:3px;height:auto;border-radius:0 3px 3px 0}
+  body{padding-left:260px}
+  nav{width:260px;transform:none;visibility:visible;box-shadow:none;z-index:20}
+  #scrim,.burger{display:none}
   header{margin-left:0}
   main{max-width:1040px}
   .grid{grid-template-columns:repeat(3,1fr)}
@@ -135,17 +136,18 @@ main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px
 .dot.bad{background:var(--red)}.dot.ok{background:#5bc45b}
 #conn[class~=on]{cursor:pointer}
 </style></head><body>
-<header><span class="dot" id="dot"></span><div class="who" data-fn="openComputers" style="cursor:pointer"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
+<header><button class="burger" id="burger" data-fn="menuToggle" aria-label="Menu">☰</button><span class="dot" id="dot"></span><div class="who" data-fn="openComputers" style="cursor:pointer"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="rf" data-fn="refreshApp" aria-label="Refresh" style="margin-right:8px">↻</button><button class="bell" id="bell" data-t="now">🔔</button></header>
 <div id="conn" onclick="if(others().length)openComputers()"></div>
 <div id="sheet" class="sheet" style="display:none" onclick="if(event.target===this)closeComputers()"><div class="sheetbox" id="sheetbox"></div></div>
 <main id="main"><div class="center">Connecting…</div></main>
+<div id="scrim" data-fn="menuClose"></div>
 <nav id="nav"></nav>
 <div id="toast" class="toast" style="display:none"></div>
 <script>
 "use strict";
 var PC_NAME="__PC__",COMPS=[],cur=null,BASE="",token="",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
 var farm=null,plantFor=null,skillList=null,openSkill=null,fightAll=false,query="",gear=null,csub=localStorage.getItem("pr_csub")||"fight",skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
-if(["now","skills","combat","bank","more","queue"].indexOf(tab)<0)tab="now";
+if(["now","skills","combat","bank","more","queue","game","shop"].indexOf(tab)<0)tab="now";
 /* ---------- computers: one app, several computers ----------
    The home screen app belongs to the computer it was installed from ("home", same address). Other computers are added by address and code and
    are reached across addresses; each keeps its own pairing token. The last one used opens first; if it is off, the app moves to one that answers. */
@@ -162,8 +164,18 @@ loadComps();
 function homeComp(){return COMPS.filter(function(c){return c.id=="home"})[0]}
 function lostToken(c){c=c||cur;c.token="";if(c===cur)token="";saveComps();render()}
 var reach={};
-function resetData(){S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
-var TABS=[["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["more","⋯","More"]];
+function resetData(){tabLoaded=false;game=null;shop=null;gearSlot=null;gearOpts=null;S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
+var MENU=[
+  ["Play"],["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["shop","🛒","Shop"],["queue","☰","Task Queue"],
+  ["Your game"],["g:overview","🕑","Time & completion"],["g:quests","📜","Quests"],["g:mastery","🏅","Mastery guild"],["g:pets","🐾","Pets"],["g:guide","📖","Guide"],["g:stats","📊","Statistics"],
+  ["This phone"],["more","⚙","Settings & alerts"]];
+var gsec=localStorage.getItem("pr_gsec")||"overview";
+function menuOpen(){var n=document.getElementById("nav");if(n)n.classList.add("open");var c=document.getElementById("scrim");if(c)c.classList.add("open")}
+function menuClose(){var n=document.getElementById("nav");if(n)n.classList.remove("open");var c=document.getElementById("scrim");if(c)c.classList.remove("open")}
+function menuToggle(){var n=document.getElementById("nav");if(n&&n.classList.contains("open"))menuClose();else menuOpen()}
+document.addEventListener("keydown",function(e){if(e.key=="Escape")menuClose()})
+var _sx=0,_sy=0;document.addEventListener("touchstart",function(e){_sx=e.touches[0].clientX;_sy=e.touches[0].clientY},{passive:true});
+document.addEventListener("touchend",function(e){var t=e.changedTouches[0],dx=t.clientX-_sx,dy=Math.abs(t.clientY-_sy),n=document.getElementById("nav");if(!n||!token)return;if(dx<-60&&dy<40&&n.classList.contains("open"))menuClose();else if(dx>70&&dy<40&&_sx<24&&innerWidth<820)menuOpen()},{passive:true});
 var icons={},iconWant={},iconBusy=false;
 function IC(key,cls){
   if(!key)return '<span class="ic ph '+(cls||"")+'"></span>';
@@ -195,7 +207,7 @@ function apiFor(c,path,body,ms){
 }
 function api(path,body){return apiFor(cur,path,body)}
 function cmd(c,extra){
-  return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
+  return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);if(c=="equip"||c=="unequip"){var sl=gearSlot;gearSlot=null;gearOpts=null;loadGear();if(sl&&r.ok&&c=="unequip")gearPick(sl)}poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
 }
 /* buttons carry data-c (command) and data-a (JSON args); data-ask asks before running */
 document.addEventListener("click",function(ev){
@@ -217,6 +229,7 @@ function pair(code){
   })
 }
 function applyState(s){
+  if(!tabLoaded){tabLoaded=true;setTimeout(function(){loadTab(tab)},0)}
   S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;
   if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()
 }
@@ -350,13 +363,130 @@ function events(ev){
   });
   lastEv=max;
 }
-function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="combat"&&csub!="fight")loadGear();document.getElementById("main").scrollTop=0}
+/* what a page needs from the computer, fetched when the page is opened, after a reload and after switching computer */
+function loadTab(t){if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="game")loadGame();if(t=="shop")loadShop();if(t=="combat"&&csub!="fight")loadGear()}
+var tabLoaded=false;
+function setTab(t){menuClose();if(t.indexOf("g:")==0){gsec=t.slice(2);localStorage.setItem("pr_gsec",gsec);t="game"}tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();loadTab(t);document.getElementById("main").scrollTop=0}
 function ensureCatalog(){if(!catalog)loadCatalog()}
 function loadFarm(){api("/api/cmd",{cmd:"farm"}).then(function(r){if(r.ok){farm=r.data;render()}})}
 function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();document.getElementById("main").scrollTop=0}
 function farmDo(a,plot,recipe){cmd("farmdo",{action:a,plot:plot||"",recipe:recipe||""}).then(function(){plantFor=null;loadFarm()})}
 function dur(ms){var m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m+"m"}
 function plantPick(id){plantFor=plantFor==id?null:id;render()}
+/* ---------- Game overview: the in-game clock and weather, quests, completion (read only) ---------- */
+var game=null,mast=null,stats=null,statOpen=null,guide=null,guideOpen=null,itemQ="",itemData=null,itemTimer=0,pets=null,petsOpen=true,gameQ=null,gameTimer=0,gameMore=false;
+function loadGame(){
+  api("/api/cmd",{cmd:"overview"}).then(function(r){if(r.ok){game=r.data;if(tab=="game")render()}else{game={err:r.msg||"Could not load."};if(tab=="game")render()}});
+  api("/api/cmd",{cmd:"pets"}).then(function(r){if(r.ok){pets=r.data.groups;if(tab=="game")render()}});
+  api("/api/cmd",{cmd:"guide"}).then(function(r){if(r.ok){guide=r.data.skills;if(tab=="game")render()}});
+  loadItemStats();
+  api("/api/cmd",{cmd:"statistics"}).then(function(r){if(r.ok){stats=r.data.groups;if(tab=="game")render()}});
+  api("/api/cmd",{cmd:"mastery"}).then(function(r){if(r.ok){mast=r.data.skills;if(tab=="game")render()}});
+  clearInterval(gameTimer);gameTimer=setInterval(function(){if(tab=="game"&&!document.hidden)loadGame();else if(tab!="game")clearInterval(gameTimer)},6000)
+}
+function petsToggle(){petsOpen=!petsOpen;render()}
+function loadItemStats(){var q=itemQ;api("/api/cmd",{cmd:"itemstats",q:q}).then(function(r){if(r.ok&&q==itemQ){itemData=r.data;if(tab=="game")render()}})}
+function guideToggle(n){guideOpen=guideOpen==n?null:n;render()}
+function statToggle(n){statOpen=statOpen==n?null:n;render()}
+/* the browser has no pull-to-refresh once added to the home screen, and a plain tab cannot always tell the page is old: reload the whole page (keeps the pairing) */
+function refreshApp(){var b=document.getElementById("rf");if(b)b.style.opacity=".5";setTimeout(function(){location.reload()},120)}
+/* ---------- Shop ---------- */
+var shop=null,shopOpen=null,shopAff=false;
+function loadShop(){api("/api/cmd",{cmd:"shop"}).then(function(r){if(r.ok){shop=r.data;if(tab=="shop")render()}else{shop={err:r.msg};if(tab=="shop")render()}})}
+function bb(t){return String(t||"").replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi,"").trim()}
+function shopCat(n){shopOpen=shopOpen==n?null:n;render()}
+function shopAffordable(){shopAff=!shopAff;render()}
+function shopBuy(v){
+  var a=v.split("|"),id=a[0],name=a[1],cost=a[2];
+  if(!confirm("Buy "+name+" for "+cost+"?"))return;
+  cmd("shopbuy",{id:id,qty:1}).then(function(){loadShop()})
+}
+function shopView(){
+  if(!shop)return '<div class="center">Loading…</div>';
+  if(shop.err)return '<div class="center">'+esc(shop.err)+'</div>';
+  var h='<div class="card"><div class="row"><b class="sp">Your money</b><span>'+(shop.wallet||[]).filter(function(w){return w.qty>0}).map(function(w){return num(w.qty)+" "+esc(w.name)}).join(" · ")+'</span></div></div>';
+  h+='<div class="list" style="margin-top:10px"><div class="row2"><div class="t"><b>Only what I can buy now</b></div>'+'<button class="sw'+(shopAff?' on':'')+'" data-fn="shopAffordable"></button>'+'</div></div>';
+  shop.categories.forEach(function(c){
+    var ps=c.purchases.filter(function(p){return !p.bought&&(!shopAff||p.canBuy)}),n=c.purchases.filter(function(p){return p.canBuy}).length;
+    if(!ps.length)return;
+    var open=shopOpen==c.name;
+    h+='<div class="list" style="margin-top:10px"><div class="row2" data-fn="shopCat" data-v="'+esc(c.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(c.name)+'</b><small>'+(n?n+" you can buy now":"nothing to buy right now")+' · '+ps.length+' listed</small></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
+    if(open)ps.forEach(function(p){
+      h+='<div class="row2" style="padding-left:22px;'+(p.locked?'opacity:.5':'')+'"><div class="t"><b>'+esc(p.name)+(p.owned?' <span class="dim">· '+p.owned+' owned</span>':'')+'</b><small style="white-space:normal">'+esc(p.cost)+(p.locked?' · locked':'')+(bb(p.desc)?'<br>'+esc(bb(p.desc)).slice(0,160):'')+'</small></div>'+(p.canBuy?'<button class="btn gold sm" data-fn="shopBuy" data-v="'+esc(p.id+"|"+p.name+"|"+p.cost)+'">Buy</button>':'')+'</div>'
+    });
+    h+='</div>'
+  });
+  return h
+}
+function toggleGameMore(){gameMore=!gameMore;render()}
+function gameQuest(id){gameQ=gameQ==id?null:id;render()}
+function gameView(){
+  if(!game)return '<div class="center">Loading…</div>';
+  if(game.err)return '<div class="center">'+esc(game.err)+'</div>';
+  var h='',t=game.time,sec=gsec;
+  if(t&&sec=="overview")h+='<div class="card"><div class="row"><div class="h sp" style="font-size:30px">'+esc(t.clock)+'</div><div style="text-align:right"><b>'+esc(t.segment||"")+'</b><div class="small dim">'+(t.weather?esc(t.weather)+' · ':'')+(t.next?'then '+esc(t.next):'')+'</div></div></div></div>';
+  var c=game.completion;
+  if(c&&sec=="overview"){
+    var tot=c.total<=1?c.total*100:c.total;
+    h+='<div class="cap">Completion</div><div class="card"><div class="row"><b class="sp">Total</b><span>'+(Math.round(tot*100)/100)+'%</span></div>'+bar(Math.max(0,Math.min(100,tot)),'g')+'</div><div class="list">';
+    c.parts.forEach(function(p){h+='<div class="row2"><div class="t"><b>'+esc(p.name)+'</b>'+bar(Math.max(0,Math.min(100,p.pct)),'g')+'</div><span style="min-width:56px;text-align:right">'+p.pct+'%</span></div>'});
+    h+='</div>'
+  }
+  if(sec=="mastery"&&mast&&mast.length){
+    var sorted=mast.slice().sort(function(a,b){return b.points-a.points}),started=sorted.filter(function(x){return x.points>0}),rest=sorted.filter(function(x){return x.points<=0});
+    h+='<div class="cap">Mastery guild</div><div class="list">';
+    started.forEach(function(x){var bn=x.bonuses.filter(function(b){return b.on}).length;
+      h+='<div class="row2"><div class="t"><b>'+esc(x.name)+'</b><small>'+esc(x.rank||"")+' · '+x.tasksDone+' / '+x.tasks+' tasks · rank '+(bn+1)+' / '+(x.bonuses.length+1)+'</small>'+bar(x.need>0?x.cur/x.need*100:100,'y')+'</div><span class="dim" style="white-space:nowrap">'+x.points+(x.points==1?' pt':' pts')+'</span></div>'});
+    if(rest.length)h+='<div class="row2" data-fn="toggleGameMore" style="cursor:pointer"><div class="t dim">'+(gameMore?"Hide":"Show")+' '+rest.length+' skills not started</div></div>'+(gameMore?rest.map(function(x){return '<div class="row2"><div class="t"><b>'+esc(x.name)+'</b><small>'+esc(x.rank||"")+' · 0 / '+x.tasks+' tasks</small></div></div>'}).join(""):"");
+    h+='</div>'
+  }
+  if(sec=="pets"&&pets&&pets.length){
+    var pf=0,pt=0;pets.forEach(function(g){pf+=g.found;pt+=g.total});
+    h+='<div class="cap">Pets</div><div class="list"><div class="row2" data-fn="petsToggle" style="cursor:pointer"><div class="t"><b>'+pf+' / '+pt+' found</b>'+bar(pt?pf/pt*100:0,'g')+'</div><span class="dim">'+(petsOpen?"▾":"›")+'</span></div>';
+    if(petsOpen)pets.forEach(function(g){g.rows.forEach(function(r){h+='<div class="row2" style="padding-left:22px;'+(r.found?'':'opacity:.5')+'"><div class="t small"><b>'+esc(r.name)+'</b> <span class="dim">· '+esc(g.name)+'</span></div><span class="'+(r.found?"":"dim")+'">'+(r.found?"✓ found":"not yet")+'</span></div>'})});
+    h+='</div>'
+  }
+  if(sec=="guide"&&guide&&guide.length){
+    h+='<div class="cap">Guide · what unlocks next</div><div class="list">';
+    guide.forEach(function(sk){
+      var nxt=sk.rows.filter(function(r){return !r.met}),open=guideOpen==sk.name,nx=nxt.slice(0,2).map(function(r){return (r.level>0?"lvl "+r.level+": ":"")+r.name}).join(" · ");
+      h+='<div class="row2" data-fn="guideToggle" data-v="'+esc(sk.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(sk.name)+' <span class="dim">· level '+sk.level+'</span></b><small>'+(nxt.length?esc(nx):"Everything unlocked")+'</small></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
+      if(open)sk.rows.forEach(function(r){h+='<div class="row2" style="padding-left:26px;'+(r.met?'opacity:.55':'')+'"><div class="t small">'+esc(r.name)+(r.category?' <span class="dim">· '+esc(r.category)+'</span>':'')+'</div><span style="white-space:nowrap" class="'+(r.met?"dim":"")+'">'+(r.met?"✓":(r.level>0?"lvl "+r.level:"locked"))+'</span></div>'})
+    });
+    h+='</div>'
+  }
+  if(sec=="stats"){
+    h+='<div class="cap">Items</div><input class="search" id="iq" placeholder="Search an item (logs, copper, shrimp…)" value="'+esc(itemQ)+'" oninput="itemQ=this.value;clearTimeout(itemTimer);itemTimer=setTimeout(loadItemStats,350)" style="width:100%">';
+    if(itemData){
+      h+='<div class="small dim" style="margin:6px 4px">'+(itemData.total>itemData.rows.length?'Showing the '+itemData.rows.length+' most common of '+itemData.total+'. Search to narrow it down.':itemData.total+' items')+'</div><div class="list">';
+      itemData.rows.forEach(function(r){
+        h+='<div class="row2" style="align-items:flex-start">'+IC(r.icon)+'<div class="t"><b>'+esc(r.name)+'</b><small style="white-space:normal">'+r.stats.map(function(x){return esc(x.name)+': '+num(Math.round(x.value))}).join('<br>')+'</small></div></div>'
+      });
+      h+='</div>'
+    }
+  }
+  if(sec=="stats"&&stats&&stats.length){
+    h+='<div class="cap">By area</div><div class="list">';
+    stats.forEach(function(g){var open=statOpen==g.name;
+      h+='<div class="row2" data-fn="statToggle" data-v="'+esc(g.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(g.name)+'</b></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
+      if(open)g.rows.forEach(function(r){h+='<div class="row2" style="padding-left:26px"><div class="t small">'+esc(r.name)+'</div><span style="white-space:nowrap">'+esc(r.text||num(Math.round(r.value*100)/100))+'</span></div>'})
+    });
+    h+='</div>'
+  }
+  var q=game.quests;
+  if(sec=="quests"&&q){
+    h+='<div class="cap">Quests · '+q.done+' / '+q.total+' done</div>';
+    q.categories.forEach(function(cat){
+      h+='<div class="small dim" style="margin:10px 4px 4px">'+esc(cat.name)+' · '+cat.done+' / '+cat.total+'</div><div class="list">';
+      cat.quests.forEach(function(x){
+        var id=cat.name+"|"+x.name,open=gameQ==id,st=x.state=="Completed"||x.state=="Claimed"?"✓ done":x.state=="InProgress"?x.pct+"%":x.unlocked?"not started":"locked";
+        h+='<div class="row2" data-fn="gameQuest" data-v="'+esc(id)+'" style="cursor:pointer;'+(x.unlocked||x.state!="Unstarted"?'':'opacity:.55')+'"><div class="t"><b>'+esc(x.name)+'</b>'+(open?'<small style="white-space:normal">'+esc(x.desc||"")+(x.step?'<br><br>Now: '+esc(x.step):'')+'</small>':'')+'</div><span class="dim" style="white-space:nowrap">'+st+'</span></div>'
+      });
+      h+='</div>'
+    })
+  }
+  return h||'<div class="center">Nothing to show.</div>'
+}
 function loadSkills(){api("/api/cmd",{cmd:"skills"}).then(function(r){if(r.ok){skillList=r.data;render()}})}
 function goTab(t){setTab(t)}
 function openSk(v){if(v=="Farming")return openFarm();openSkill=v;render();document.getElementById("main").scrollTop=0}
@@ -364,6 +494,12 @@ function closeSk(){openSkill=null;render()}
 function setQ(v){query=v;render()}
 function setFight(v){fightAll=v=="1";render()}
 function loadCatalog(){api("/api/cmd",{cmd:"catalog"}).then(function(r){if(r.ok){catalog=r.data;render()}})}
+var gearSlot=null,gearOpts=null;
+function gearPick(id){
+  if(gearSlot==id){gearSlot=null;gearOpts=null;return render()}
+  gearSlot=id;gearOpts=null;render();
+  api("/api/cmd",{cmd:"gearoptions",slot:id}).then(function(r){if(gearSlot==id&&r.ok){gearOpts=r.data.items;render()}})
+}
 function loadGear(){api("/api/cmd",{cmd:"gear"}).then(function(r){if(r.ok){gear=r.data;render()}})}
 function pickC(v){csub=v;localStorage.setItem("pr_csub",v);if(v!="fight")loadGear();render()}
 function loadBank(){api("/api/cmd",{cmd:"bank",q:bankQ}).then(function(r){if(r.ok){bankData=r.data;render()}})}
@@ -501,7 +637,18 @@ function gearView(){
   if(!gear)return '<div class="center">Loading…</div>';
   var h='<h2>Loadouts</h2><div class="seg" style="flex-wrap:wrap">'+gear.loadouts.map(function(l){return '<button class="'+(l.current?"on":"")+'"'+(l.unlocked?'':' disabled style="opacity:.4"')+' data-c="loadout" data-a="'+esc(JSON.stringify({id:l.id}))+'"'+(l.current?'':' data-ask="Swap to '+esc(l.name)+'?"')+'>'+esc(l.name)+'</button>'}).join("")+'</div>';
   h+='<h2>Worn</h2><div class="list">';
-  gear.slots.forEach(function(s){h+='<div class="it">'+IC(s.icon)+'<div class="sp dim">'+esc(s.slot)+'</div><div>'+(s.item?'<b>'+esc(s.item)+'</b>'+(s.qty>1?' <span class="dim">×'+num(s.qty)+'</span>':''):'<span class="faint dim">empty</span>')+'</div></div>'});
+  gear.slots.forEach(function(s){
+    var open=gearSlot==s.id;
+    h+='<div class="it" data-fn="gearPick" data-v="'+esc(s.id)+'" style="cursor:pointer">'+IC(s.icon)+'<div class="sp dim">'+esc(s.slot)+'</div><div>'+(s.item?'<b>'+esc(s.item)+'</b>'+(s.qty>1?' <span class="dim">×'+num(s.qty)+'</span>':''):'<span class="faint dim">empty</span>')+'</div><span class="dim" style="margin-left:8px">'+(open?"▾":"›")+'</span></div>';
+    if(open){
+      h+='<div style="padding:4px 0 10px 18px">';
+      if(s.item)h+='<div style="margin-bottom:6px">'+B("Take off","dark sm","unequip",{id:s.itemId},"Take off "+s.item+"?")+'</div>';
+      if(!gearOpts)h+='<div class="small dim">Loading…</div>';
+      else if(!gearOpts.length)h+='<div class="small dim">Nothing in the bank fits here.</div>';
+      else gearOpts.forEach(function(o){h+='<div class="it">'+IC(o.icon)+'<div class="sp"><b>'+esc(o.name)+'</b> <span class="dim">×'+num(o.qty)+'</span></div><button class="btn gold sm" data-c="equip" data-a="'+esc(JSON.stringify({id:o.id,slot:s.id}))+'">Wear</button></div>'});
+      h+='</div>'
+    }
+  });
   return h+'</div>';
 }
 function buffsView(){
@@ -601,8 +748,8 @@ function alertsView(){
 /* what the phone reports about its screen: helps when the layout does not fit (screenshot this) */
 function displayInfo(){
   var p=document.createElement("div");p.style.cssText="position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";document.body.appendChild(p);
-  var cs=getComputedStyle(p),vv=window.visualViewport,nv=document.getElementById("nav").getBoundingClientRect(),st=cs.paddingTop,sb=cs.paddingBottom;document.body.removeChild(p);
-  return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+" · tab bar bottom at "+Math.round(nv.bottom)+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
+  var cs=getComputedStyle(p),vv=window.visualViewport,st=cs.paddingTop,sb=cs.paddingBottom;document.body.removeChild(p);
+  return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
 }
 function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
@@ -632,7 +779,9 @@ function pairView(m){
 function render(){try{renderInner()}catch(e){console.error(e);showFail(e)}}
 function renderInner(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
-  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||(tab=="queue"&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
+  var act=tab=="game"?"g:"+gsec:tab;
+  document.getElementById("nav").innerHTML=token?'<div class="nt">'+esc(document.getElementById("who").textContent||"Melvor")+'<small>'+esc(COMPS.length>1?cur.name:PC_NAME)+'</small></div>'+MENU.map(function(t){return t.length==1?'<div class="nh">'+t[0]+'</div>':'<button class="'+(t[0]==act?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
+  document.getElementById("burger").style.display=token?"":"none";
   dot.className="dot"+(token&&S&&!offline?" ok":"");
   document.getElementById("ctl").textContent=token&&S&&S.ready?(controls?"":"watch only"):"";
   document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
@@ -641,10 +790,10 @@ function renderInner(){
   if(!token){pairView(m);return}
   if(!S){m.innerHTML=offline?'<div class="center"><div class="h">Your computer is not reachable</div><p>Is the game running, and is this phone on the same network (or Tailscale)? This page keeps trying.</p></div>':'<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
-  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
+  var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq"||focus=="iq")keep=document.activeElement.selectionStart;
   var top=m.scrollTop;
-  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+queueView()):tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
-  if(focus=="bq"||focus=="sq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
+  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?queueView():tab=="game"?gameView():tab=="shop"?shopView():tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
+  if(focus=="bq"||focus=="sq"||focus=="iq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
   m.scrollTop=top;fetchIcons();
 }
 (function(){
