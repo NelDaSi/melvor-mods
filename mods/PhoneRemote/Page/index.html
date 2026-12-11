@@ -135,7 +135,7 @@ main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px
 .dot.bad{background:var(--red)}.dot.ok{background:#5bc45b}
 #conn[class~=on]{cursor:pointer}
 </style></head><body>
-<header><span class="dot" id="dot"></span><div class="who" data-fn="openComputers" style="cursor:pointer"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
+<header><span class="dot" id="dot"></span><div class="who" data-fn="openComputers" style="cursor:pointer"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="rf" data-fn="refreshApp" aria-label="Refresh" style="margin-right:8px">↻</button><button class="bell" id="bell" data-t="now">🔔</button></header>
 <div id="conn" onclick="if(others().length)openComputers()"></div>
 <div id="sheet" class="sheet" style="display:none" onclick="if(event.target===this)closeComputers()"><div class="sheetbox" id="sheetbox"></div></div>
 <main id="main"><div class="center">Connecting…</div></main>
@@ -366,6 +366,8 @@ function loadGame(){
   clearInterval(gameTimer);gameTimer=setInterval(function(){if(tab=="game"&&!document.hidden)loadGame();else if(tab!="game")clearInterval(gameTimer)},6000)
 }
 function statToggle(n){statOpen=statOpen==n?null:n;render()}
+/* the browser has no pull-to-refresh once added to the home screen, and a plain tab cannot always tell the page is old: reload the whole page (keeps the pairing) */
+function refreshApp(){var b=document.getElementById("rf");if(b)b.style.opacity=".5";setTimeout(function(){location.reload()},120)}
 function toggleGameMore(){gameMore=!gameMore;render()}
 function gameQuest(id){gameQ=gameQ==id?null:id;render()}
 function gameView(){
