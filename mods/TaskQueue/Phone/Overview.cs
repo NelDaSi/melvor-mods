@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GamesByMalcs.Melvor2;
+using GamesByMalcs.Melvor2.Components.MasteryGuild;
+using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.CompletionLog;
 using GamesByMalcs.Melvor2.Entities.Quests;
 using GamesByMalcs.Melvor2.Entities.TimeAndWeather;
@@ -15,6 +17,38 @@ public static class Overview
     {
         var all = g.Entities.GetAllObjects();
         return new { time = Time(all), quests = Quests(all), completion = Completion(all) };
+    }
+
+    /// <summary>Every skill's Mastery guild: rank, points toward the next rank, tasks done and the bonuses that are unlocked.</summary>
+    public static object Mastery(Game g)
+    {
+        var rows = new List<object>(); var seen = new HashSet<string>();
+        void One(string name, MasteryGuildComponent? m)
+        {
+            if (m == null || !seen.Add(name)) return;
+            try
+            {
+                int done = 0, total = 0;
+                foreach (var c in m.Categories.Values) { done += c.CompletedTasks; total += c.TotalTasks; }
+                var (cur, need) = m.ProgressToNextRank;
+                var bonuses = new List<object>();
+                foreach (var b in m.Bonuses)
+                {
+                    bool on = false; try { on = b.Requirements.AreMet; } catch { }
+                    string text = ""; try { text = b.CustomDescription?.ToString() ?? ""; } catch { }
+                    bonuses.Add(new { name = b.DisplayName.ToString(), text, on });
+                }
+                rows.Add(new { name, rank = m.CurrentRank?.DisplayName.ToString(), points = m.CurrentPoints, cur = Math.Round(cur, 1), need = Math.Round(need, 1), tasksDone = done, tasks = total, bonuses });
+            }
+            catch (Exception ex) { Skills.Log?.Invoke("mastery " + name + ": " + ex.Message); }
+        }
+        foreach (var o in g.Entities.GetAllObjects())
+        {
+            string n = (o as GameEntity)?.DisplayName.ToString() ?? o.GetType().Name;
+            if (o is IMasteryGuildEntity e) One(n, e.MasteryGuild);
+            else if (o is IGroupedMasteryGuildEntity ge) { try { foreach (var kv in ge.MasteryGuilds) One(kv.Key.DisplayName.ToString(), kv.Value); } catch (Exception ex) { Skills.Log?.Invoke("mastery group: " + ex.Message); } }
+        }
+        return new { skills = rows };
     }
 
     private static object? Time(IEnumerable<object> all)
