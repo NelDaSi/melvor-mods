@@ -60,12 +60,13 @@ codesign -f -s - --deep "$APP" 2>/dev/null || echo "(codesign skipped)"
 echo "== zips"
 OUT="$D/release"; mkdir -p "$OUT"
 (cd "$D" && zip -qr "$OUT/$(basename "$W").zip" "$(basename "$W")")
-(cd "$D" && tar -czf "$OUT/$(basename "$L").tar.gz" "$(basename "$L")")
+# --no-xattrs / --no-mac-metadata: without them bsdtar stores macOS extended attributes (com.apple.provenance) in the archive and GNU tar on Linux warns about them
+(cd "$D" && COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$OUT/$(basename "$L").tar.gz" "$(basename "$L")")
 ditto -c -k --keepParent "$M" "$OUT/$(basename "$M").zip"
 (cd "$OUT" && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
 if [ "$PUBLISH" = 1 ]; then
-  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load, Auto Inventory, Game Speed and Phone Remote.
+  NOTES="Mods for Melvor Idle 2: a loader plus Task Queue, Auto Farm, Auto Load, Auto Sort, Game Speed and Phone Remote.
 
 **Install:** download the file for your system, then follow the README inside.
 - Windows: \`MelvorMods-Windows-x64-$VER.zip\`, extract, double-click Install.bat

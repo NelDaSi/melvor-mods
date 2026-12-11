@@ -4,21 +4,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Melvor">
+<meta name="apple-mobile-web-app-title" content="Melvor __PC__">
 <meta name="theme-color" content="#12100d">
-<title>Melvor Remote</title>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Melvor __PC__</title>
 <style>
 :root{--bg:#110f0d;--s1:#1a1713;--s2:#25201a;--s3:#322b21;--inset:#0c0a08;--hair:rgba(240,230,205,.1);--line:#453c30;--text:#f1e8d2;--dim:#b2a690;--faint:#7c7262;--gold:#ebc15a;--green:#3f9a42;--greenT:#8fd18a;--greenBg:#17291a;--amber:#e3a235;--amberBg:#33260f;--red:#d84c3c;--redT:#ffab9f;--redBg:#351511;--blue:#4ba5cf}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
-body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+/* the screen is a column: header, the scrolling page, the tab bar. Nothing is position:fixed at the bottom, so there is no gap above the home indicator on short pages (a fixed bar leaves one in iPhone home-screen apps) */
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;padding:0}
 button{font:inherit;color:inherit;cursor:pointer}
-header{position:sticky;top:0;z-index:20;background:rgba(18,16,13,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--hair);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:58px}
+header{flex:none;z-index:20;background:rgba(18,16,13,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--hair);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:58px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}.dot.ok{background:#5bc45b;box-shadow:0 0 0 3px rgba(91,196,91,.18)}
 .who{flex:1}.who b{display:block;font-size:17px}.who small{color:var(--dim)}
 .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px}
-main{padding:12px 14px;max-width:680px;margin:0 auto}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#161310;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px 24px;width:100%;max-width:680px;margin:0 auto}
+nav{flex:none;display:flex;background:#161310;border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);z-index:20}
 nav button{flex:1;background:none;border:0;color:var(--faint);padding:10px 0 11px;font-size:12.5px;position:relative}
 nav button i{display:block;font-style:normal;font-size:20px;line-height:1.1;margin-bottom:2px}
 nav button.on{color:var(--gold);font-weight:600}
@@ -97,16 +104,65 @@ header{padding:10px 16px;padding-top:calc(10px + env(safe-area-inset-top))}
 nav button i{font-size:22px}
 nav button.on:before{left:30%;right:30%;height:2px}
 nav button .nd{position:absolute;top:6px;left:calc(50% + 8px);width:7px;height:7px;border-radius:50%;background:var(--red)}
+/* ---- app feel: no tap delay, no text selection or callouts on controls, no pull-to-refresh bounce, press feedback */
+html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+button,[data-c],[data-t],[data-o],[data-fn],.sk,.row2{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btn,.sk,nav button,.bell,.sw{transition:transform .08s ease,filter .08s ease}
+.btn:active,.sk:active,nav button:active,.bell:active{transform:scale(.96);filter:brightness(1.18)}
+header{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px + env(safe-area-inset-right))}
+/* ---- reconnecting banner and error screen */
+#conn{position:fixed;left:0;right:0;top:calc(58px + env(safe-area-inset-top));z-index:19;text-align:center;font-size:13.5px;padding:6px 12px;background:#33260f;color:#f2c66d;border-bottom:1px solid #6a5326;display:none}
+#conn.on{display:block}
+.fail{margin:40px 18px;padding:18px;border-radius:14px;background:var(--redBg);border:1px solid #6b2c25;color:var(--redT)}
+.fail pre{white-space:pre-wrap;font-size:12px;color:var(--dim);margin:10px 0 0}
+/* ---- tablets and landscape: side rail instead of the bottom bar, wider content */
+@media (min-width:820px){
+  body{padding-left:96px}
+  nav{position:fixed;top:0;bottom:0;right:auto;left:0;width:96px;flex-direction:column;justify-content:center;gap:6px;border-top:0;border-right:1px solid var(--hair);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  nav button{flex:none;padding:14px 0}
+  nav button.on:before{left:0;right:auto;top:20%;bottom:20%;width:3px;height:auto;border-radius:0 3px 3px 0}
+  header{margin-left:0}
+  main{max-width:1040px}
+  .grid{grid-template-columns:repeat(3,1fr)}
+  .toast{bottom:24px}
+}
+@media (min-width:820px) and (max-width:1100px){.grid{grid-template-columns:1fr 1fr}}
+@media (max-height:480px) and (orientation:landscape){header{min-height:44px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.62);align-items:flex-end;justify-content:center}
+.sheetbox{width:100%;max-width:560px;max-height:88dvh;overflow-y:auto;background:var(--bg);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+@media (min-width:820px){.sheet{align-items:center}.sheetbox{border-radius:18px}}
+.dot.bad{background:var(--red)}.dot.ok{background:#5bc45b}
+#conn[class~=on]{cursor:pointer}
 </style></head><body>
-<header><span class="dot" id="dot"></span><div class="who"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
+<header><span class="dot" id="dot"></span><div class="who" data-fn="openComputers" style="cursor:pointer"><b id="who">Melvor</b><small id="live">Connecting…</small></div><span class="pill" id="ctl"></span><button class="bell" id="bell" data-t="now">🔔</button></header>
+<div id="conn" onclick="if(others().length)openComputers()"></div>
+<div id="sheet" class="sheet" style="display:none" onclick="if(event.target===this)closeComputers()"><div class="sheetbox" id="sheetbox"></div></div>
 <main id="main"><div class="center">Connecting…</div></main>
 <nav id="nav"></nav>
 <div id="toast" class="toast" style="display:none"></div>
 <script>
 "use strict";
-var token=localStorage.getItem("pr_token")||"",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
+var PC_NAME="__PC__",COMPS=[],cur=null,BASE="",token="",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
 var farm=null,plantFor=null,skillList=null,openSkill=null,fightAll=false,query="",gear=null,csub=localStorage.getItem("pr_csub")||"fight",skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
 if(["now","skills","combat","bank","more","queue"].indexOf(tab)<0)tab="now";
+/* ---------- computers: one app, several computers ----------
+   The home screen app belongs to the computer it was installed from ("home", same address). Other computers are added by address and code and
+   are reached across addresses; each keeps its own pairing token. The last one used opens first; if it is off, the app moves to one that answers. */
+function saveComps(){localStorage.setItem("pr_comps",JSON.stringify(COMPS))}
+function useComp(c){cur=c;token=c.token||"";BASE=c.base||""}
+function loadComps(){
+  try{COMPS=JSON.parse(localStorage.getItem("pr_comps")||"[]")}catch(e){COMPS=[]}
+  var legacy=localStorage.getItem("pr_token")||"",home=COMPS.filter(function(c){return c.id=="home"})[0];
+  if(!home){home={id:"home",name:PC_NAME,base:"",token:legacy};COMPS.unshift(home)}else if(legacy&&!home.token)home.token=legacy;
+  home.name=PC_NAME;localStorage.removeItem("pr_token");saveComps();
+  var id=localStorage.getItem("pr_cur")||"home";useComp(COMPS.filter(function(c){return c.id==id})[0]||home)
+}
+loadComps();
+function homeComp(){return COMPS.filter(function(c){return c.id=="home"})[0]}
+function lostToken(c){c=c||cur;c.token="";if(c===cur)token="";saveComps();render()}
+var reach={};
+function resetData(){S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
 var TABS=[["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["more","⋯","More"]];
 var icons={},iconWant={},iconBusy=false;
 function IC(key,cls){
@@ -131,11 +187,13 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function pct(a,b){return b>0?Math.max(0,Math.min(100,100*a/b)):0}
 function num(n){return Number(n).toLocaleString()}
 function toast(t){var e=document.getElementById("toast");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display="none"},2600)}
-function api(path,body){
-  var o={headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},cache:"no-store"};
+function apiFor(c,path,body,ms){
+  var o={headers:{"Authorization":"Bearer "+c.token,"Content-Type":"application/json"},cache:"no-store"},t;
   if(body){o.method="POST";o.body=JSON.stringify(body)}
-  return fetch(path,o).then(function(r){if(r.status==401){token="";localStorage.removeItem("pr_token");render();throw new Error("unpaired")}return r.json()})
+  if(ms&&window.AbortController){var ctl=new AbortController();o.signal=ctl.signal;t=setTimeout(function(){ctl.abort()},ms)}
+  return fetch((c.base||"")+path,o).then(function(r){clearTimeout(t);if(r.status==401){lostToken(c);throw new Error("unpaired")}return r.json()},function(e){clearTimeout(t);throw e})
 }
+function api(path,body){return apiFor(cur,path,body)}
 function cmd(c,extra){
   return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
 }
@@ -150,14 +208,132 @@ document.addEventListener("click",function(ev){
 });
 function B(label,cls,c,args,ask){return '<button class="btn '+cls+'" data-c="'+c+'"'+(args?' data-a="'+esc(JSON.stringify(args))+'"':'')+(ask?' data-ask="'+esc(ask)+'"':'')+'>'+label+'</button>'}
 function SW(on,c,args){return '<button class="sw'+(on?' on':'')+'" data-c="'+c+'" data-a="'+esc(JSON.stringify(args))+'"></button>'}
+function pairWith(base,code){return fetch(base+"/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})}).then(function(r){return r.json()})}
 function pair(code){
-  return fetch("/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})}).then(function(r){return r.json()}).then(function(r){
-    if(r.ok){token=r.token;localStorage.setItem("pr_token",token);history.replaceState(null,"",location.pathname);poll()}else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
+  return pairWith(BASE,code).then(function(r){
+    if(r.ok){cur.token=r.token;token=r.token;saveComps();history.replaceState(null,"",location.pathname);poll();openStream();alertsRegisterAll(cur)}
+    else if(document.getElementById("pmsg")){document.getElementById("pmsg").textContent=r.msg||"Could not pair."}
+    else{document.getElementById("main").innerHTML='<div class="center"><div class="h">Could not pair</div><p>'+esc(r.msg)+'</p></div>'}
   })
+}
+function applyState(s){
+  S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;
+  if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()
 }
 function poll(){
   if(!token)return render();
-  return api("/api/state").then(function(s){S=s;events(s.events);cyc=s.cycle?{f:s.cycle.f,d:s.cycle.d>60?s.cycle.d/1000:s.cycle.d,t:Date.now()}:null;offline=false;controls=!!s.controls;if(tab=="combat"&&csub!="fight")return loadGear();if(tab=="skills"&&openSkill=="Farming")return loadFarm();render()}).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
+  return api("/api/state").then(applyState).catch(function(e){if(e.message!="unpaired"){offline=true;render()}})
+}
+/* live connection: the computer pushes the state when it changes (Server-Sent Events over fetch, so the pairing token stays in a header).
+   If the browser cannot stream, or the connection keeps failing, the page falls back to asking every 1.5 s. */
+var stream={on:false,try:0,ctl:null,last:0,gen:0,canStream:!!(window.ReadableStream&&window.TextDecoder&&window.AbortController)};
+function setConn(t){var c=document.getElementById("conn");if(!c)return;c.textContent=t||"";c.className=t?"on":""}
+function others(){return COMPS.filter(function(c){return c!==cur&&c.token})}
+function connText(){return "Reconnecting to "+(COMPS.length>1?cur.name:"your computer")+"…"+(others().length?" Tap to switch computer.":"")}
+function stopStream(){stream.gen++;if(stream.ctl){try{stream.ctl.abort()}catch(e){}}stream.on=false}
+function openStream(){
+  if(!token||stream.on||!stream.canStream)return;
+  var my=stream.gen,base=BASE,tok=token;
+  stream.on=true;stream.ctl=new AbortController();stream.last=Date.now();
+  fetch(base+"/api/stream",{headers:{"Authorization":"Bearer "+tok},cache:"no-store",signal:stream.ctl.signal}).then(function(r){
+    if(my!==stream.gen)return;
+    if(r.status==401){stream.on=false;lostToken();return}
+    if(!r.ok||!r.body)throw new Error("stream "+r.status);
+    var rd=r.body.getReader(),dec=new TextDecoder(),buf="";
+    function pump(){return rd.read().then(function(x){
+      if(my!==stream.gen)return;
+      if(x.done)throw new Error("closed");
+      stream.last=Date.now();stream.try=0;setConn("");
+      buf+=dec.decode(x.value,{stream:true});var i;
+      while((i=buf.indexOf("\n\n"))>=0){var blk=buf.slice(0,i);buf=buf.slice(i+2);
+        blk.split("\n").forEach(function(l){if(l.indexOf("data: ")==0){try{applyState(JSON.parse(l.slice(6)))}catch(e){console.error(e)}}})}
+      return pump()})}
+    return pump()
+  }).catch(function(e){
+    if(my!==stream.gen)return;
+    stream.on=false;if(!token)return;
+    stream.try++;offline=true;setConn(connText());render();
+    setTimeout(openStream,Math.min(8000,500*Math.pow(2,Math.min(stream.try,4))))
+  });
+}
+/* a silent connection (phone slept, Wi-Fi changed): restart it when the page comes back, and when nothing arrived for 25 s */
+function restartStream(){stopStream();openStream()}
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&token){poll();if(Date.now()-stream.last>20000)restartStream()}});
+window.addEventListener("online",function(){if(token)restartStream()});
+setInterval(function(){if(token&&stream.on&&Date.now()-stream.last>25000)restartStream()},5000);
+/* ---------- the Computers sheet ---------- */
+var SH={open:false,msg:""};
+function probe(c){return apiFor(c,"/api/state",null,4000).then(function(s){if(s&&s.pc&&c.id!="home"&&c.name!=s.pc){c.name=s.pc;saveComps()}return true},function(e){return false})}
+function switchTo(id){
+  var c=COMPS.filter(function(x){return x.id==id})[0];if(!c)return;
+  stopStream();useComp(c);localStorage.setItem("pr_cur",c.id);resetData();offline=false;setConn("");render();
+  if(token){poll();openStream()}
+}
+function useComputer(id){switchTo(id);closeComputers()}
+function normBase(a){a=String(a||"").trim();if(!/^https?:\/\//i.test(a))a="https://"+a;try{return new URL(a).origin}catch(e){return ""}}
+function openComputers(){
+  SH.open=true;SH.msg="";document.getElementById("sheet").style.display="flex";sheetView();
+  COMPS.forEach(function(c){if(c.token)probe(c).then(function(ok){reach[c.id]=ok;if(SH.open)sheetView()})})
+}
+function closeComputers(){SH.open=false;document.getElementById("sheet").style.display="none"}
+function sheetView(){
+  var a=document.getElementById("ca"),k=document.getElementById("cc"),av=a?a.value:"",kv=k?k.value:"";
+  var h='<div class="h" style="font-size:20px;margin-bottom:4px">Computers</div><div class="small dim" style="margin-bottom:10px">One app, several computers. Pick the one you want to play on.</div><div class="list">';
+  COMPS.forEach(function(c){
+    var st=!c.token?"":reach[c.id]===true?"ok":reach[c.id]===false?"bad":"";
+    h+='<div class="row2"><span class="dot '+st+'" style="margin-right:2px"></span><div class="t"><b>'+esc(c.name)+(c===cur?" · in use":"")+'</b><small>'+(c.token?(c.base?esc(c.base.replace(/^https?:\/\//,"")):"where this app was installed from"):"not paired")+'</small></div>'
+      +(c!==cur&&c.token?'<button class="btn gold sm" data-fn="useComputer" data-v="'+esc(c.id)+'">Use</button>':'')
+      +'<button class="btn dark sm" data-fn="removeComp" data-v="'+esc(c.id)+'" title="'+(c.id=="home"?"Unpair":"Remove")+'">'+(c.id=="home"?(c.token?"Unpair":""):"✕")+'</button></div>'
+  });
+  h+='</div><div class="cap" style="margin-top:16px">Add a computer</div>'
+   +'<input id="ca" class="search" style="margin-bottom:8px" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" placeholder="Address, e.g. https://my-pc.tailnet.ts.net:48731" value="'+esc(av)+'">'
+   +'<input id="cc" class="search" style="margin-bottom:8px;letter-spacing:.12em;text-transform:uppercase" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="Code from its Phone window" value="'+esc(kv)+'">'
+   +'<button class="btn green wide" style="margin-top:4px" data-fn="addComputer">Add computer</button>'
+   +(SH.msg?'<div class="small" style="margin-top:10px;color:var(--gold)">'+esc(SH.msg)+'</div>':'')
+   +'<div class="small dim" style="margin-top:12px">On the other computer, open the game\'s Phone window, pick the Tailscale address and use <b>Copy address</b> and <b>Copy code</b>.</div>'
+   +'<button class="btn dark wide" data-fn="closeComputers">Close</button>';
+  document.getElementById("sheetbox").innerHTML=h
+}
+function addComputer(){
+  var a=document.getElementById("ca").value,code=document.getElementById("cc").value,base=normBase(a);
+  if(!a.trim()||!code.trim()){SH.msg="Enter the computer's address and the code shown in its Phone window.";return sheetView()}
+  if(!base){SH.msg="That does not look like an address.";return sheetView()}
+  if(base==location.origin){SH.msg="That is the computer this app was installed from.";return sheetView()}
+  if(COMPS.some(function(c){return c.base==base})){SH.msg="That computer is already in the list.";return sheetView()}
+  if(location.protocol=="https:"&&base.indexOf("http:")==0){SH.msg="This app uses HTTPS, so it can only reach computers that use HTTPS too. Turn on HTTPS in that computer\'s Phone window.";return sheetView()}
+  SH.msg="Pairing…";sheetView();
+  pairWith(base,code).then(function(r){
+    if(!r.ok){SH.msg=r.msg||"Could not pair.";return sheetView()}
+    var c={id:"c"+Date.now().toString(36),name:base.replace(/^https?:\/\//,"").split(".")[0],base:base,token:r.token};
+    return apiFor(c,"/api/state",null,6000).then(function(s){if(s&&s.pc)c.name=s.pc},function(){}).then(function(){
+      COMPS.push(c);saveComps();reach[c.id]=true;alertsRegisterAll(c);switchTo(c.id);closeComputers();toast("Added "+c.name)
+    })
+  }).catch(function(){SH.msg="Cannot reach that address. Check it (with the port), that the computer\'s game is running with the Phone server on, and that Tailscale is connected.";sheetView()})
+}
+function removeComp(id){
+  var c=COMPS.filter(function(x){return x.id==id})[0];if(!c)return;
+  if(!confirm((c.id=="home"?"Unpair from ":"Remove ")+c.name+"? Alerts from it stop, and you need a new code to connect again."))return;
+  var done=function(){
+    if(c.id=="home")c.token="";else COMPS=COMPS.filter(function(x){return x!==c});
+    saveComps();
+    if(cur===c||COMPS.indexOf(cur)<0){var alt=COMPS.filter(function(x){return x.token&&x!==c})[0]||homeComp();switchTo(alt.id)}
+    if(SH.open)sheetView();render()
+  };
+  (c.token?apiFor(c,"/api/unpair",{},5000):Promise.resolve()).then(done,done)
+}
+/* opening the app: try the computer used last; if it does not answer, move to one that does */
+function startup(){
+  var paired=COMPS.filter(function(c){return c.token});
+  if(!token&&paired.length){switchTo(paired[0].id);return}
+  if(paired.length<2){poll();openStream();return}
+  probe(cur).then(function(ok){
+    if(ok){poll();openStream();return}
+    var rest=paired.filter(function(c){return c!==cur}),from=cur.name;
+    (function next(i){
+      if(i>=rest.length){poll();openStream();return}
+      probe(rest[i]).then(function(o){if(o){switchTo(rest[i].id);toast(from+" is not reachable. Connected to "+cur.name+".")}else next(i+1)})
+    })(0)
+  })
 }
 /* events from the Task Queue (queue finished, step failed, safety pause): a banner, a buzz, and a phone notification when the browser allows it */
 var lastEv=-1;
@@ -174,16 +350,16 @@ function events(ev){
   });
   lastEv=max;
 }
-function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="combat"&&csub!="fight")loadGear();window.scrollTo(0,0)}
+function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="combat"&&csub!="fight")loadGear();document.getElementById("main").scrollTop=0}
 function ensureCatalog(){if(!catalog)loadCatalog()}
 function loadFarm(){api("/api/cmd",{cmd:"farm"}).then(function(r){if(r.ok){farm=r.data;render()}})}
-function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();window.scrollTo(0,0)}
+function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();document.getElementById("main").scrollTop=0}
 function farmDo(a,plot,recipe){cmd("farmdo",{action:a,plot:plot||"",recipe:recipe||""}).then(function(){plantFor=null;loadFarm()})}
 function dur(ms){var m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m+"m"}
 function plantPick(id){plantFor=plantFor==id?null:id;render()}
 function loadSkills(){api("/api/cmd",{cmd:"skills"}).then(function(r){if(r.ok){skillList=r.data;render()}})}
 function goTab(t){setTab(t)}
-function openSk(v){if(v=="Farming")return openFarm();openSkill=v;render();window.scrollTo(0,0)}
+function openSk(v){if(v=="Farming")return openFarm();openSkill=v;render();document.getElementById("main").scrollTop=0}
 function closeSk(){openSkill=null;render()}
 function setQ(v){query=v;render()}
 function setFight(v){fightAll=v=="1";render()}
@@ -355,34 +531,128 @@ function bankView(){
   return h+'</div>';
 }
 /* ---------- More ---------- */
+/* ---------- Alerts (Web Push) ---------- */
+var AL={state:"",sub:false,msg:""};   // state: "", "insecure", "install", "unsupported", "denied", "ready"
+function u8(b64){b64=b64.replace(/-/g,"+").replace(/_/g,"/");var raw=atob(b64+"====".slice(b64.length%4||4)),a=new Uint8Array(raw.length);for(var i=0;i<raw.length;i++)a[i]=raw.charCodeAt(i);return a}
+function alertsInit(){
+  var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform=="MacIntel"&&navigator.maxTouchPoints>1),standalone=navigator.standalone||matchMedia("(display-mode: standalone)").matches;
+  if(!window.isSecureContext){AL.state="insecure";return render()}
+  if(ios&&!standalone){AL.state="install";return render()}
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){AL.state="unsupported";return render()}
+  if(Notification.permission=="denied"){AL.state="denied";return render()}
+  AL.state="ready";
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription()}).then(function(sub){AL.sub=!!sub&&Notification.permission=="granted";render()}).catch(function(){render()})
+}
+/* One alert subscription per phone app, tied to the key of the app's home computer. Every other computer gets that key (handed over by the phone) and the same subscription. */
+var AK=localStorage.getItem("pr_appkey")||"";
+function appKey(){
+  var h=homeComp();
+  if(h&&h.token)return apiFor(h,"/api/push/key",null,6000).then(function(k){AK=k.key;localStorage.setItem("pr_appkey",AK);return AK},function(e){if(AK)return AK;throw e});
+  return AK?Promise.resolve(AK):Promise.reject(new Error("Pair "+PC_NAME+" (where this app was installed from) first"))
+}
+function alertsRegister(c,sub){
+  var body=Object.assign({vapid:AK},sub.toJSON());
+  return apiFor(c,"/api/push/subscribe",body,8000).then(function(r){
+    if(r.ok||r.need!="adopt")return r;
+    return apiFor(homeComp(),"/api/push/vapid",null,8000).then(function(k){return apiFor(c,"/api/push/adopt",{"private":k["private"]},8000)}).then(function(){return apiFor(c,"/api/push/subscribe",body,8000)})
+  })
+}
+/* register this phone's alert subscription with one computer (or all of them); resolves to the names that failed */
+function alertsRegisterAll(only,subIn){
+  if(!(window.isSecureContext&&"serviceWorker" in navigator&&window.PushManager&&window.Notification&&Notification.permission=="granted"))return Promise.resolve([]);
+  var get=subIn?Promise.resolve(subIn):navigator.serviceWorker.ready.then(function(r){return r.pushManager.getSubscription()});
+  return get.then(function(sub){
+    if(!sub)return [];
+    return appKey().then(function(){
+      var list=(only?[only]:COMPS).filter(function(c){return c.token});
+      return Promise.all(list.map(function(c){return alertsRegister(c,sub).then(function(r){return r&&r.ok?"":c.name},function(){return c.name})})).then(function(a){return a.filter(Boolean)})
+    })
+  }).catch(function(){return []})
+}
+function alertsOn(){
+  if(!window.Notification)return;
+  Notification.requestPermission().then(function(perm){
+    if(perm!="granted"){AL.state=perm=="denied"?"denied":"ready";AL.msg="Alerts need permission. Allow notifications for this app in the phone's settings.";return render()}
+    return navigator.serviceWorker.ready.then(function(reg){return appKey().then(function(k){return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k)})})})
+      .then(function(sub){return alertsRegisterAll(null,sub)}).then(function(bad){AL.sub=true;AL.msg=bad.length?"Alerts are on, but could not be set up on: "+bad.join(", ")+". Open it and try again.":"Alerts are on for "+(COMPS.filter(function(c){return c.token}).length>1?"all your computers.":"this phone.");render()})
+  }).catch(function(e){AL.msg="Could not turn alerts on: "+(e&&e.message?e.message:e);render()})
+}
+function alertsOff(){
+  navigator.serviceWorker.ready.then(function(reg){return reg.pushManager.getSubscription()}).then(function(sub){return sub?sub.unsubscribe():0})
+    .then(function(){return Promise.all(COMPS.filter(function(c){return c.token}).map(function(c){return apiFor(c,"/api/push/unsubscribe",{},5000).catch(function(){})}))})
+    .then(function(){AL.sub=false;AL.msg="Alerts are off.";render()}).catch(function(e){AL.msg="Could not turn alerts off: "+e;render()})
+}
+function alertsTest(){api("/api/push/test",{}).then(function(r){AL.msg=(r.msg||"")+(COMPS.length>1?" (from "+cur.name+")":"");render()}).catch(function(){AL.msg="No connection";render()})}
+function alertsView(){
+  var h='<div class="cap">Alerts</div><div class="card">',t=AL.state;
+  if(t==""){setTimeout(alertsInit,0);h+='<div class="small dim">Checking…</div>'}
+  else if(t=="insecure")h+='<b>Alerts need a secure connection</b><div class="small dim" style="margin-top:6px">Open this page through the computer\'s <b>Tailscale</b> address with HTTPS on (see the Phone window in the game). Plain http cannot receive alerts.</div>';
+  else if(t=="install")h+='<b>Add this page to your home screen first</b><div class="small dim" style="margin-top:6px">iPhone only allows alerts for home-screen apps: Share → Add to Home Screen (keep <b>Open as Web App</b> on), then open the app from its icon and come back here.</div>';
+  else if(t=="unsupported")h+='<b>This browser cannot receive alerts</b>';
+  else if(t=="denied")h+='<b>Alerts are blocked</b><div class="small dim" style="margin-top:6px">Allow notifications for this app in the phone\'s Settings, then reopen it.</div>';
+  else{
+    h+='<div class="row2" style="padding:0;border:0"><div class="t"><b>'+(AL.sub?"Alerts are on":"Alerts are off")+'</b><small>Low HP, out of food, queue events and more, even when the app is closed. Choose which ones in the game\'s Mods window.</small></div></div><div class="btns">';
+    h+=AL.sub?'<button class="btn dark" data-fn="alertsTest">Send a test</button><button class="btn stop" data-fn="alertsOff">Turn off</button>':'<button class="btn green full" data-fn="alertsOn">Turn on alerts</button>';
+    h+='</div>'
+  }
+  if(AL.msg)h+='<div class="small" style="margin-top:10px;color:var(--gold)">'+esc(AL.msg)+'</div>';
+  return h+'</div>'
+}
+/* what the phone reports about its screen: helps when the layout does not fit (screenshot this) */
+function displayInfo(){
+  var p=document.createElement("div");p.style.cssText="position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";document.body.appendChild(p);
+  var cs=getComputedStyle(p),vv=window.visualViewport,nv=document.getElementById("nav").getBoundingClientRect(),st=cs.paddingTop,sb=cs.paddingBottom;document.body.removeChild(p);
+  return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+" · tab bar bottom at "+Math.round(nv.bottom)+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
+}
 function moreView(){
   var h='<div class="cap" style="margin-top:6px">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
-  h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar</small></div></div></div>';
+  h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
+  h+='<div class="list" style="margin-top:10px"><div class="row2" data-fn="openComputers" style="cursor:pointer"><div class="t"><b>Computers</b><small>'+esc(COMPS.filter(function(c){return c.token}).map(function(c){return c.name}).join(", ")||"none paired")+' · add, switch or unpair</small></div><span class="dim">›</span></div></div>';
+  h+=alertsView();
+  h+='<div class="cap">Display</div><div class="card small dim" style="white-space:pre-line;font-family:ui-monospace,Menlo,monospace;font-size:12.5px">'+esc(displayInfo())+'</div>';
   return h;
 }
-function render(){
+/* a bug in drawing a screen must never leave a black page: show what went wrong, with a reload button */
+function showFail(e){
+  var m=document.getElementById("main");if(!m)return;
+  m.innerHTML='<div class="fail"><b>Something went wrong on this page.</b><br><button class="btn gold sm" style="margin-top:12px" onclick="location.reload()">Reload</button><pre>'+esc(e&&e.stack?e.stack:String(e))+'</pre></div>'
+}
+window.addEventListener("error",function(ev){if(!S&&token)showFail(ev.error||ev.message)});
+/* Not paired: scan the QR code, or type the code shown in the game. A phone's home-screen app keeps its own storage (separate from Safari), so it has to be paired once from inside the app: use this box. */
+function pairView(m){
+  if(document.getElementById("pc")&&m.querySelector(".pairbox"))return;   // keep what is being typed
+  m.innerHTML='<div class="center pairbox"><div class="h">Not paired</div><p>Scan the QR code in the game\'s Phone window with your camera, or type the code shown under it:</p>'
+   +'<input id="pc" class="search" style="text-align:center;letter-spacing:.18em;font-size:20px;text-transform:uppercase;max-width:320px" maxlength="16" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" placeholder="CODE">'
+   +'<div><button class="btn gold" id="pgo" style="min-width:160px">Pair</button></div><p id="pmsg" class="small"></p><p class="small dim" style="margin-top:26px">Have more computers? Pair this one first, then add the others from the name at the top: one app is enough.</p></div>';
+  var go=function(){var c=document.getElementById("pc").value;if(!c.trim())return;document.getElementById("pmsg").textContent="Pairing…";
+    pair(c).then(function(){if(!token)return}).catch(function(){document.getElementById("pmsg").textContent="Cannot reach your computer."})};
+  document.getElementById("pgo").onclick=go;document.getElementById("pc").onkeydown=function(e){if(e.key=="Enter")go()};
+}
+function render(){try{renderInner()}catch(e){console.error(e);showFail(e)}}
+function renderInner(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
   document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||(tab=="queue"&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
   dot.className="dot"+(token&&S&&!offline?" ok":"");
   document.getElementById("ctl").textContent=token&&S&&S.ready?(controls?"":"watch only"):"";
   document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
-  document.getElementById("live").textContent=!token?"Not paired":offline?"No connection":"Live";
+  document.getElementById("live").textContent=(!token?"Not paired":offline?"No connection":"Live")+(COMPS.length>1?" · "+cur.name:"")+" ▾";
   if(S&&S.ready&&S.combat&&S.combat.name)document.getElementById("who").textContent=S.combat.name;
-  if(!token){m.innerHTML='<div class="center"><div class="h">Not paired</div><p>Scan the QR code shown in the game (Phone window) with your phone camera.</p></div>';return}
-  if(!S){m.innerHTML='<div class="center">Connecting…</div>';return}
+  if(!token){pairView(m);return}
+  if(!S){m.innerHTML=offline?'<div class="center"><div class="h">Your computer is not reachable</div><p>Is the game running, and is this phone on the same network (or Tailscale)? This page keeps trying.</p></div>':'<div class="center">Connecting…</div>';return}
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
   var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
-  var top=window.scrollY;
+  var top=m.scrollTop;
   m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+queueView()):tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
   if(focus=="bq"||focus=="sq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
-  window.scrollTo(0,top);fetchIcons();
+  m.scrollTop=top;fetchIcons();
 }
 (function(){
   var q=new URLSearchParams(location.search).get("c");
-  if(q)pair(q);else poll();
+  if(q)pair(q).catch(function(){document.getElementById("main").innerHTML='<div class="center"><div class="h">Cannot reach your computer</div><p>Check that the game is running and the phone is on the same network (or Tailscale).</p></div>'});else startup();
   requestAnimationFrame(tickBars);
-  setInterval(function(){if(token&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
+  if("serviceWorker" in navigator&&window.isSecureContext)navigator.serviceWorker.register("/sw.js").catch(function(){});
+  setInterval(function(){if(token&&!stream.on&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))poll()},1500);
   if(tab=="skills"||tab=="combat"||tab=="queue")loadCatalog();if(tab=="skills")loadSkills();if(tab=="bank")loadBank();if(tab=="combat"&&csub!="fight")loadGear();
 })();
 </script></body></html>

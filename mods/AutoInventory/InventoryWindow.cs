@@ -3,7 +3,7 @@ using MelvorMods;
 
 namespace AutoInventory;
 
-/// <summary>The Auto Inventory window (F10): what a tidy would do per category, and the Tidy now button.</summary>
+/// <summary>The Auto Sort window (F10): what a tidy would do per category, and the Tidy now button.</summary>
 internal sealed class InventoryWindow
 {
     private readonly IModContext _ctx; private readonly Organizer _org; private readonly Func<bool> _sort;
@@ -37,7 +37,7 @@ internal sealed class InventoryWindow
         var gs = _ctx.GameStyle;
         var holder = new VBoxContainer { CustomMinimumSize = new Vector2(500, 0), MouseFilter = Control.MouseFilterEnum.Stop };
         holder.AddThemeConstantOverride("separation", -18);
-        var ribbonRow = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; ribbonRow.AddChild(gs.Ribbon("Auto Inventory")); holder.AddChild(ribbonRow);
+        var ribbonRow = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore }; ribbonRow.AddChild(gs.Ribbon("Auto Sort")); holder.AddChild(ribbonRow);
         var back = new PanelContainer(); back.AddThemeStyleboxOverride("panel", gs.Backing());
         var panel = new PanelContainer(); panel.AddThemeStyleboxOverride("panel", gs.Panel());
         var margin = new MarginContainer(); foreach (var side in new[] { "left", "right", "bottom" }) margin.AddThemeConstantOverride($"margin_{side}", 18); margin.AddThemeConstantOverride("margin_top", 26);

@@ -24,9 +24,9 @@ public sealed class AutoInventoryMod : IMod
             context.Settings.Toggle("cat." + c.Id, c.Tab, c.Hint + (c.Aliases.Length > 0 ? $" (Reuses a tab you already have called {string.Join(", ", c.Aliases.Take(2).Select(a => "\"" + a + "\""))}.)" : ""), true);
         _org = new Organizer(context, id => context.Settings.GetBool("cat." + id));
         _win = new InventoryWindow(context, _org, () => context.Settings.GetBool("sort"));
-        context.AddWindow("Auto Inventory", _win.Toggle, Key.F10, topBarButton: true);
+        context.AddWindow("Auto Sort", _win.Toggle, Key.F10, topBarButton: true);
         context.Frame += OnFrame;
-        context.Log.Info("Auto Inventory loaded.");
+        context.Log.Info("Auto Sort loaded.");
     }
 
     public void Shutdown() => _win.Dispose();

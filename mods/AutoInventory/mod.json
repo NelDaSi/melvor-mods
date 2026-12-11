@@ -1,6 +1,6 @@
 {
   "id": "auto-inventory",
-  "name": "Auto Inventory",
+  "name": "Auto Sort",
   "version": "0.1.0",
   "description": "Keeps your bank sorted: makes a tab for each kind of item and files new items into the right one.",
   "assembly": "AutoInventory.dll",
