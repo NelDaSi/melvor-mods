@@ -124,6 +124,8 @@ internal sealed class PhoneApi : IPhoneBridge
                 case "mastery": return Reply(true, "", Overview.Mastery(g));
                 case "statistics": return Reply(true, "", Overview.Statistics(g));
                 case "guide": return Reply(true, "", Overview.Guide(g));
+                case "shop": return Reply(true, "", Shop.Info(g));
+                case "shopbuy": { var (ok, m) = Shop.Buy(g, Str("id"), Math.Max(1, Int("qty", 1))); return Reply(ok, m); }
                 case "overview": return Reply(true, "", Overview.Info(g));
                 case "farm": return Reply(true, "", Farm.Info(g));
                 case "farmdo": { var (ok, m) = Farm.Do(g, Str("action"), Str("plot"), Str("recipe")); return Reply(ok, m); }

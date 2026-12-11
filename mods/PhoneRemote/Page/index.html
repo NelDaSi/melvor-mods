@@ -145,7 +145,7 @@ main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px
 "use strict";
 var PC_NAME="__PC__",COMPS=[],cur=null,BASE="",token="",tab=localStorage.getItem("pr_tab")||"now",S=null,catalog=null,bankQ="",bankData=null,offline=false,controls=false;
 var farm=null,plantFor=null,skillList=null,openSkill=null,fightAll=false,query="",gear=null,csub=localStorage.getItem("pr_csub")||"fight",skillSel=localStorage.getItem("pr_skill")||"",openAreas={},addOpen=false,addSkill=null,bankTimer=null;
-if(["now","skills","combat","bank","more","queue","game"].indexOf(tab)<0)tab="now";
+if(["now","skills","combat","bank","more","queue","game","shop"].indexOf(tab)<0)tab="now";
 /* ---------- computers: one app, several computers ----------
    The home screen app belongs to the computer it was installed from ("home", same address). Other computers are added by address and code and
    are reached across addresses; each keeps its own pairing token. The last one used opens first; if it is off, the app moves to one that answers. */
@@ -350,7 +350,7 @@ function events(ev){
   });
   lastEv=max;
 }
-function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="game")loadGame();if(t=="combat"&&csub!="fight")loadGear();document.getElementById("main").scrollTop=0}
+function setTab(t){tab=t;localStorage.setItem("pr_tab",t);addOpen=false;openSkill=null;render();if(t=="skills"||t=="combat"||t=="queue")ensureCatalog();if(t=="skills")loadSkills();if(t=="bank")loadBank();if(t=="game")loadGame();if(t=="shop")loadShop();if(t=="combat"&&csub!="fight")loadGear();document.getElementById("main").scrollTop=0}
 function ensureCatalog(){if(!catalog)loadCatalog()}
 function loadFarm(){api("/api/cmd",{cmd:"farm"}).then(function(r){if(r.ok){farm=r.data;render()}})}
 function openFarm(){openSkill="Farming";plantFor=null;loadFarm();render();document.getElementById("main").scrollTop=0}
@@ -370,6 +370,34 @@ function guideToggle(n){guideOpen=guideOpen==n?null:n;render()}
 function statToggle(n){statOpen=statOpen==n?null:n;render()}
 /* the browser has no pull-to-refresh once added to the home screen, and a plain tab cannot always tell the page is old: reload the whole page (keeps the pairing) */
 function refreshApp(){var b=document.getElementById("rf");if(b)b.style.opacity=".5";setTimeout(function(){location.reload()},120)}
+/* ---------- Shop ---------- */
+var shop=null,shopOpen=null,shopAff=false;
+function loadShop(){api("/api/cmd",{cmd:"shop"}).then(function(r){if(r.ok){shop=r.data;if(tab=="shop")render()}else{shop={err:r.msg};if(tab=="shop")render()}})}
+function bb(t){return String(t||"").replace(/\[\/?[a-z]+(=[^\]]*)?\]/gi,"").trim()}
+function shopCat(n){shopOpen=shopOpen==n?null:n;render()}
+function shopAffordable(){shopAff=!shopAff;render()}
+function shopBuy(v){
+  var a=v.split("|"),id=a[0],name=a[1],cost=a[2];
+  if(!confirm("Buy "+name+" for "+cost+"?"))return;
+  cmd("shopbuy",{id:id,qty:1}).then(function(){loadShop()})
+}
+function shopView(){
+  if(!shop)return '<div class="center">Loading…</div>';
+  if(shop.err)return '<div class="center">'+esc(shop.err)+'</div>';
+  var h='<div class="card"><div class="row"><b class="sp">Your money</b><span>'+(shop.wallet||[]).filter(function(w){return w.qty>0}).map(function(w){return num(w.qty)+" "+esc(w.name)}).join(" · ")+'</span></div></div>';
+  h+='<div class="list" style="margin-top:10px"><div class="row2"><div class="t"><b>Only what I can buy now</b></div>'+'<button class="sw'+(shopAff?' on':'')+'" data-fn="shopAffordable"></button>'+'</div></div>';
+  shop.categories.forEach(function(c){
+    var ps=c.purchases.filter(function(p){return !p.bought&&(!shopAff||p.canBuy)}),n=c.purchases.filter(function(p){return p.canBuy}).length;
+    if(!ps.length)return;
+    var open=shopOpen==c.name;
+    h+='<div class="list" style="margin-top:10px"><div class="row2" data-fn="shopCat" data-v="'+esc(c.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(c.name)+'</b><small>'+(n?n+" you can buy now":"nothing to buy right now")+' · '+ps.length+' listed</small></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
+    if(open)ps.forEach(function(p){
+      h+='<div class="row2" style="padding-left:22px;'+(p.locked?'opacity:.5':'')+'"><div class="t"><b>'+esc(p.name)+(p.owned?' <span class="dim">· '+p.owned+' owned</span>':'')+'</b><small style="white-space:normal">'+esc(p.cost)+(p.locked?' · locked':'')+(bb(p.desc)?'<br>'+esc(bb(p.desc)).slice(0,160):'')+'</small></div>'+(p.canBuy?'<button class="btn gold sm" data-fn="shopBuy" data-v="'+esc(p.id+"|"+p.name+"|"+p.cost)+'">Buy</button>':'')+'</div>'
+    });
+    h+='</div>'
+  });
+  return h
+}
 function toggleGameMore(){gameMore=!gameMore;render()}
 function gameQuest(id){gameQ=gameQ==id?null:id;render()}
 function gameView(){
@@ -670,7 +698,7 @@ function displayInfo(){
   return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+" · tab bar bottom at "+Math.round(nv.bottom)+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
 }
 function moreView(){
-  var h='<div class="cap" style="margin-top:6px">Game</div><div class="list"><div class="row2" data-t="game" style="cursor:pointer"><div class="t"><b>Game overview</b><small>Time and weather, completion, Mastery guild, guide, statistics, quests</small></div><span class="chev">›</span></div></div><div class="cap">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
+  var h='<div class="cap" style="margin-top:6px">Game</div><div class="list"><div class="row2" data-t="shop" style="cursor:pointer"><div class="t"><b>Shop</b><small>Upgrades, bank slots, items</small></div><span class="chev">›</span></div><div class="row2" data-t="game" style="cursor:pointer"><div class="t"><b>Game overview</b><small>Time and weather, completion, Mastery guild, guide, statistics, quests</small></div><span class="chev">›</span></div></div><div class="cap">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
   h+='<div class="list" style="margin-top:10px"><div class="row2" data-fn="openComputers" style="cursor:pointer"><div class="t"><b>Computers</b><small>'+esc(COMPS.filter(function(c){return c.token}).map(function(c){return c.name}).join(", ")||"none paired")+' · add, switch or unpair</small></div><span class="dim">›</span></div></div>';
@@ -697,7 +725,7 @@ function pairView(m){
 function render(){try{renderInner()}catch(e){console.error(e);showFail(e)}}
 function renderInner(){
   var m=document.getElementById("main"),dot=document.getElementById("dot");
-  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||((tab=="queue"||tab=="game")&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
+  document.getElementById("nav").innerHTML=token?TABS.map(function(t){return '<button class="'+((t[0]==tab||((tab=="queue"||tab=="game"||tab=="shop")&&t[0]=="more"))?"on":"")+'" data-t="'+t[0]+'"><i>'+t[1]+'</i>'+t[2]+'</button>'}).join(""):"";
   dot.className="dot"+(token&&S&&!offline?" ok":"");
   document.getElementById("ctl").textContent=token&&S&&S.ready?(controls?"":"watch only"):"";
   document.getElementById("ctl").style.display=document.getElementById("ctl").textContent?"":"none";
@@ -708,7 +736,7 @@ function renderInner(){
   if(!S.ready){m.innerHTML='<div class="center">'+esc(S.message||"Waiting for the game…")+'</div>';return}
   var focus=document.activeElement&&document.activeElement.id,keep=null;if(focus=="bq"||focus=="sq")keep=document.activeElement.selectionStart;
   var top=m.scrollTop;
-  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+queueView()):tab=="game"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+gameView()):tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
+  m.innerHTML=(offline?'<div class="card warn small">No connection to the PC. Retrying…</div>':'')+(tab=="now"?nowView():tab=="queue"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+queueView()):tab=="game"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+gameView()):tab=="shop"?("<button class=\"back\" data-t=\"more\">‹ More</button>"+shopView()):tab=="skills"?skillsView():tab=="combat"?combatView():tab=="more"?moreView():bankView());
   if(focus=="bq"||focus=="sq"){var el=document.getElementById(focus);el.focus();el.setSelectionRange(keep,keep)}
   m.scrollTop=top;fetchIcons();
 }
