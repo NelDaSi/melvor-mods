@@ -20,17 +20,15 @@ html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-u
 html,body{height:100%}
 body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;padding:0}
 button{font:inherit;color:inherit;cursor:pointer}
-header{flex:none;z-index:20;background:#12100d;border-bottom:1px solid var(--hair);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:58px}
+header{flex:none;z-index:20;background:rgba(18,16,13,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid var(--hair);padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top));display:flex;align-items:center;gap:10px;min-height:58px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--red);flex:none}.dot.ok{background:#5bc45b;box-shadow:0 0 0 3px rgba(91,196,91,.18)}
 .who{flex:1}.who b{display:block;font-size:17px}.who small{color:var(--dim)}
 .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:12px;padding:3px 9px}
 main{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px 24px;width:100%;max-width:680px;margin:0 auto}
-nav{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);display:flex;flex-direction:column;background:#161310;border-right:1px solid var(--hair);padding:calc(10px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)) env(safe-area-inset-left);z-index:50;overflow-y:auto;overscroll-behavior:contain;transform:translateX(-102%);transition:transform .22s ease;display:none}
-nav.show{display:flex}
-nav.open{transform:none;box-shadow:8px 0 30px rgba(0,0,0,.5)}
-#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;opacity:0;transition:opacity .22s ease;display:none}
-#scrim.show{display:block}
-#scrim.open{opacity:1}
+nav{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);display:flex;flex-direction:column;background:#161310;border-right:1px solid var(--hair);padding:calc(10px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom)) env(safe-area-inset-left);z-index:50;overflow-y:auto;overscroll-behavior:contain;transform:translateX(-102%);transition:transform .22s ease;visibility:hidden}
+nav.open{transform:none;visibility:visible;box-shadow:8px 0 30px rgba(0,0,0,.5)}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45;opacity:0;pointer-events:none;transition:opacity .22s ease}
+#scrim.open{opacity:1;pointer-events:auto}
 nav .nh{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);padding:16px 22px 6px}
 nav .nt{padding:6px 22px 4px;font-weight:700;font-size:19px}nav .nt small{display:block;font-size:13px;font-weight:400;color:var(--dim)}
 .burger{width:44px;height:44px;border-radius:12px;background:var(--s1);border:1px solid var(--line);font-size:22px;color:var(--text);flex:none;display:flex;align-items:center;justify-content:center;padding:0}
@@ -123,7 +121,7 @@ main{padding-left:calc(14px + env(safe-area-inset-left));padding-right:calc(14px
 /* ---- tablets and landscape: side rail instead of the bottom bar, wider content */
 @media (min-width:820px){
   body{padding-left:260px}
-  nav{width:260px;transform:none;display:flex;box-shadow:none;z-index:20}
+  nav{width:260px;transform:none;visibility:visible;box-shadow:none;z-index:20}
   #scrim,.burger{display:none}
   header{margin-left:0}
   main{max-width:1040px}
@@ -172,8 +170,8 @@ var MENU=[
   ["Your game"],["g:overview","🕑","Time & completion"],["g:quests","📜","Quests"],["g:mastery","🏅","Mastery guild"],["g:pets","🐾","Pets"],["g:guide","📖","Guide"],["g:stats","📊","Statistics"],
   ["This phone"],["more","⚙","Settings & alerts"]];
 var gsec=localStorage.getItem("pr_gsec")||"overview";
-function menuOpen(){var n=document.getElementById("nav"),c=document.getElementById("scrim");if(!n||!c)return;clearTimeout(menuOpen.t);n.classList.add("show");c.classList.add("show");void n.offsetWidth;n.classList.add("open");c.classList.add("open")}
-function menuClose(){var n=document.getElementById("nav"),c=document.getElementById("scrim");if(!n||!c||!n.classList.contains("open"))return;n.classList.remove("open");c.classList.remove("open");clearTimeout(menuOpen.t);menuOpen.t=setTimeout(function(){n.classList.remove("show");c.classList.remove("show")},260)}
+function menuOpen(){var n=document.getElementById("nav");if(n)n.classList.add("open");var c=document.getElementById("scrim");if(c)c.classList.add("open")}
+function menuClose(){var n=document.getElementById("nav");if(n)n.classList.remove("open");var c=document.getElementById("scrim");if(c)c.classList.remove("open")}
 function menuToggle(){var n=document.getElementById("nav");if(n&&n.classList.contains("open"))menuClose();else menuOpen()}
 document.addEventListener("keydown",function(e){if(e.key=="Escape")menuClose()})
 var _sx=0,_sy=0;document.addEventListener("touchstart",function(e){_sx=e.touches[0].clientX;_sy=e.touches[0].clientY},{passive:true});
