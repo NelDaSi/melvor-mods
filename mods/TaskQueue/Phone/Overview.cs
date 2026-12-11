@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GamesByMalcs.Melvor2;
 using GamesByMalcs.Melvor2.Components.MasteryGuild;
+using GamesByMalcs.Melvor2.Components.Statistics;
 using GamesByMalcs.Melvor2.Entities;
 using GamesByMalcs.Melvor2.Entities.CompletionLog;
 using GamesByMalcs.Melvor2.Entities.Quests;
@@ -49,6 +50,52 @@ public static class Overview
             else if (o is IGroupedMasteryGuildEntity ge) { try { foreach (var kv in ge.MasteryGuilds) One(kv.Key.DisplayName.ToString(), kv.Value); } catch (Exception ex) { Skills.Log?.Invoke("mastery group: " + ex.Message); } }
         }
         return new { skills = rows };
+    }
+
+    /// <summary>The plain number statistics of every part of the game that keeps some (kills, time played, items found, ...), skipping the ones still at zero.</summary>
+    public static object Statistics(Game g)
+    {
+        var groups = new List<object>();
+        foreach (var o in g.Entities.GetAllObjects())
+        {
+            if (o is not IStatisticsEntity se) continue;
+            try
+            {
+                var rows = new List<object>(); var seen = new HashSet<string>();
+                foreach (var v in se.Statistics.Config.ValueStatistics)
+                {
+                    double val; string name;
+                    try { val = v.Value; name = v.DisplayName; } catch { continue; }
+                    if (val == 0 || string.IsNullOrWhiteSpace(name) || !seen.Add(name)) continue;
+                    rows.Add(new { name, value = val, text = Pretty(name, val) });
+                }
+                if (rows.Count > 0) groups.Add(new { name = (o as GameEntity)?.DisplayName.ToString() ?? o.GetType().Name, rows });
+            }
+            catch (Exception ex) { Skills.Log?.Invoke("statistics " + o.GetType().Name + ": " + ex.Message); }
+        }
+        return new { groups };
+    }
+
+    private static string Dur(double ms)
+    {
+        var t = TimeSpan.FromMilliseconds(ms);
+        if (t.TotalDays >= 1) return $"{(int)t.TotalDays}d {t.Hours}h";
+        if (t.TotalHours >= 1) return $"{(int)t.TotalHours}h {t.Minutes}m";
+        if (t.TotalMinutes >= 1) return $"{(int)t.TotalMinutes}m {t.Seconds}s";
+        return $"{(int)t.TotalSeconds}s";
+    }
+
+    /// <summary>The game keeps durations as milliseconds, the character's age and creation date as .NET ticks: say them in words. Null for plain numbers.</summary>
+    private static string? Pretty(string name, double v)
+    {
+        try
+        {
+            if (name.Contains("Creation Date")) return new DateTime((long)v, DateTimeKind.Utc).ToLocalTime().ToString("d MMM yyyy");
+            if (name.Contains("Character Age")) return Dur(TimeSpan.FromTicks((long)v).TotalMilliseconds);
+            if (name.Contains("Playtime") || name.Contains("Time Spent") || name.Contains("Time Training") || name.EndsWith("Time")) return Dur(v);
+        }
+        catch { }
+        return null;
     }
 
     private static object? Time(IEnumerable<object> all)
