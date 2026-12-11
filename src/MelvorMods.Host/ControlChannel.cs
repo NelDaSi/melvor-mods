@@ -11,9 +11,7 @@ namespace MelvorMods.Host;
 ///   mods                 list loaded mods
 ///   modstab <0|1|2> [mod]  open the F1 Mods window on a tab (Mods, Hotkeys, Log)
 ///   modssize <w> <h>     set the F1 Mods window size
-///   modsmenu             open the top bar's Mods dropdown (to look at its styling)
 ///   tree <text>          dump the node holding that text (a Label or Button), its ancestors and its parent's children: for finding where to attach UI
-///   modsmenushot         save the open dropdown's image to control/modsmenu.png (use after modsmenu, in the same batch)
 /// </summary>
 internal sealed class ControlChannel
 {
@@ -129,9 +127,7 @@ internal sealed class ControlChannel
             case "subtree": return arg == null ? "usage: subtree <TypeName>" : DumpType(arg);
             case "modstab": return _menu.ShowTabCmd(int.TryParse(arg?.Split(' ')[0], out var tn) ? tn : 0, arg?.Split(' ').Skip(1).FirstOrDefault());
             case "modssize": { var a = (arg ?? "").Split(' '); return a.Length == 2 && float.TryParse(a[0], out var mw) && float.TryParse(a[1], out var mh) ? _menu.SetSizeCmd(mw, mh) : "usage: modssize <width> <height>"; }
-            case "modsmenu": return _topBar.OpenModsMenu();
             case "tree": return arg == null ? "usage: tree <text>" : DumpAround(arg);
-            case "modsmenushot": return _topBar.SaveModsMenuImage(Path.Combine(_dir, "modsmenu.png"));
             case "windows": return string.Join("; ", _windows.Windows.Select(w => $"{w.Id} [{w.KeyLabel}]"));
             case "toggle":
                 if (arg == null || !_windows.TryGet(arg, out var w)) return $"no such window '{arg}'";

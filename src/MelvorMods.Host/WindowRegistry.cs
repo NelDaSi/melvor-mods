@@ -33,7 +33,7 @@ internal sealed class ModWindow : IModWindow
     public KeyChord Default { get; }
     public KeyChord Chord { get; set; }
     public bool TopBar { get; init; }
-    /// <summary>Has its own button in the top bar (when TopBar). Unpinned top-bar windows are only listed in the Mods dropdown.</summary>
+    /// <summary>Has its own button in the top bar (when TopBar). Unpinned top-bar windows open from the Mods window (Esc menu).</summary>
     public bool Pinned { get; set; }
     public string KeyLabel => Chord.ToString();
     public event Action? Changed;

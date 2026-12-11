@@ -1,6 +1,6 @@
 # Auto Farm
 
-A separate mod (`mods/AutoFarm`, id `auto-farm`) that looks after the farming plots for you. Open its window with **F8** (rebindable in the F1 menu) or Mods > Auto Farm in the top bar (pin it in the Mods window for its own button). Settings are saved at once to `~/melvor-mods-runtime/data/auto-farm/settings.json`.
+A separate mod (`mods/AutoFarm`, id `auto-farm`) that looks after the farming plots for you. Open its window with **F8** (rebindable in the F1 menu) or Esc menu > Mods > Auto Farm (pin it in the Mods window for its own top bar button). Settings are saved at once to `~/melvor-mods-runtime/data/auto-farm/settings.json`.
 
 ## What it does
 About twice a second, while the switch at the top is **ON** and a character is open, it goes through every plot you own:

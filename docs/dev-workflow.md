@@ -19,7 +19,6 @@ Host commands, one argument per command (quote commands that contain spaces). Fi
 | `screenshot` | game window to `control/screenshot.png` |
 | `"modstab <0\|1\|2> [modId]"` | open the F1 Mods window on a tab (0 Mods, 1 Hotkeys, 2 Log), optionally with a mod selected, e.g. `"modstab 0 auto-farm"` |
 | `"modssize <w> <h>"` | set the F1 Mods window size, as if dragged (saved in `mods-window.json`) |
-| `modsmenu`, `modsmenushot` | open the top bar's Mods dropdown; save its image to `control/modsmenu.png` (popups are separate windows, so `screenshot` does not show them; use both in one call) |
 | `"tree <text>"` | dump the node holding that text (a Label or Button), its ancestors and its siblings: for finding where to attach UI |
 | `"subtree <TypeName>"` | dump the first node of that C# type, 7 levels deep: scene path, visibility, texture, rect, anchors, panel stylebox |
 

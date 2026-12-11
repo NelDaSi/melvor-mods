@@ -33,6 +33,7 @@ loaded into the game when it starts, it starts a .NET loader inside the game, an
 |---|---|
 | **Task Queue** | A to-do list for your character: "chop 500 logs, then fish until level 60, then fight until 100 kills". Carries on after a restart, with safety rules and saved queues. |
 | **Auto Farm** | Harvests, waters, composts and replants your farm plots, with a seed rule per plot. |
+| **Auto Eat** | Eats your food when health drops below a limit you set: in combat, when thieving goes wrong, or during any other skill that hurts. Never wastes a bite unless health is critical. |
 | **Auto Load** | Opens your last character on start-up and dismisses the "Welcome Back" popup after a countdown. |
 | **Auto Sort** | Sorts the bank into a tab for each kind of item (Weapons, Food, Farming, Raw Material, ...) and files new items into the right tab. |
 | **Game Speed** | Runs the game at 1x, 4x or 16x speed from a small window. |
@@ -69,8 +70,8 @@ Uninstalling: Windows has **Uninstall.bat**; on macOS and Linux delete the app a
 
 In the game:
 
-- The **Mods** button in the top bar lists every mod window. **F1** opens the Mods window.
-- **F7** Task Queue · **F8** Auto Farm · **F9** Game Speed · **F10** Auto Sort · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
+- The **Mods** button in the Esc menu (and on the character-selection page) opens the Mods window, which lists every mod window. **F1** opens it too.
+- **F7** Task Queue · **F8** Auto Farm · **F9** Game Speed · **F10** Auto Sort · **F4** Auto Eat · **F6** Phone Remote. Every key can be changed in the Mods window. (On a Mac keyboard the F-keys may need `fn`.)
 - On macOS, quit the game normally (not by killing it) and wait about 10 seconds before relaunching, otherwise macOS shows a hidden "reopen windows?" dialog.
 
 ## The mods
@@ -93,6 +94,13 @@ The window has no tabs: the steps stay on the left, and the right pane has four 
 </p>
 
 Details: [docs/task-queue.md](docs/task-queue.md).
+
+### Auto Eat
+
+Eats your selected food when your health drops below a limit (50% by default), whatever you are doing: fighting, thieving or any
+other skill that can hurt you. It waits until a whole bite fits in the health you are missing, unless health is critical, and
+picks the best food in the bank when the selected stack runs out. It is off until you switch it on (the **F4** window, or the
+Mods window, where the limit and the activities it applies to are set).
 
 ### Auto Farm
 
@@ -240,7 +248,7 @@ public sealed class MyMod : IMod
 {
     public void Initialize(IModContext context)
     {
-        // a window with a default hotkey (listed in the Mods window and the top bar menu)
+        // a window with a default hotkey (listed in the Mods window)
         context.AddWindow("My Mod", Toggle, Godot.Key.F9);
 
         // settings: drawn on the mod's page in the Mods window and saved by the loader
@@ -264,7 +272,7 @@ public sealed class MyMod : IMod
 |---|---|
 | `native/` | The injection shims (`shim.c` for macOS/Linux, `shim_win.c` + `launcher_win.c` for Windows) |
 | `src/` | `MelvorMods.Core` (bootstrap), `MelvorMods.Host` (windows, hotkeys, settings, Mods window, control channel), `MelvorMods.Abstractions` (the mod API) |
-| `mods/` | Task Queue, Auto Farm, Auto Load, Auto Sort, Game Speed, Phone Remote |
+| `mods/` | Task Queue, Auto Farm, Auto Eat, Auto Load, Auto Sort, Game Speed, Phone Remote |
 | `scripts/` | Build, launch, control and release scripts for all three systems |
 | `packaging/`, `.github/` | Release packages and the workflow that builds the native pieces |
 | `tools/` | `LoaderSmoke` (loader smoke test) and `Patcher` (an unused dead end, kept for reference) |
