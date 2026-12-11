@@ -110,6 +110,9 @@ internal sealed class PhoneApi : IPhoneBridge
                 case "prayer": { var (ok, m) = Gear.Prayer(g, Str("id")); return Reply(ok, m); }
                 case "spell": { var (ok, m) = Gear.Spell(g, Str("id")); return Reply(ok, m); }
                 case "gear": return Reply(true, "", Gear.Info(g));
+                case "gearoptions": return Reply(true, "", Gear.Options(g, Str("slot")));
+                case "equip": { var (ok, m) = Gear.Equip(g, Str("id"), Str("slot")); return Reply(ok, m); }
+                case "unequip": { var (ok, m) = Gear.Unequip(g, Str("id")); return Reply(ok, m); }
                 case "icons": { var o = new Dictionary<string, string>(); if (a.TryGetProperty("keys", out var ks)) foreach (var k in ks.EnumerateArray().Take(60)) { var key = k.GetString() ?? ""; var png = Gear.Icon(g, key); if (png != null) o[key] = png; } return Reply(true, "", o); }
                 case "skills": return Reply(true, "", Gear.SkillList(g));
                 case "sell":

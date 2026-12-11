@@ -162,7 +162,7 @@ loadComps();
 function homeComp(){return COMPS.filter(function(c){return c.id=="home"})[0]}
 function lostToken(c){c=c||cur;c.token="";if(c===cur)token="";saveComps();render()}
 var reach={};
-function resetData(){S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
+function resetData(){gearSlot=null;gearOpts=null;S=null;catalog=null;bankData=null;farm=null;skillList=null;gear=null;openSkill=null;plantFor=null;lastEv=-1;cyc=null}
 var TABS=[["now","⚡","Now"],["skills","▦","Skills"],["combat","⚔","Combat"],["bank","▣","Bank"],["more","⋯","More"]];
 var icons={},iconWant={},iconBusy=false;
 function IC(key,cls){
@@ -195,7 +195,7 @@ function apiFor(c,path,body,ms){
 }
 function api(path,body){return apiFor(cur,path,body)}
 function cmd(c,extra){
-  return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
+  return api("/api/cmd",Object.assign({cmd:c},extra||{})).then(function(r){if(r.msg)toast(r.msg);if(c=="equip"||c=="unequip"){var sl=gearSlot;gearSlot=null;gearOpts=null;loadGear();if(sl&&r.ok&&c=="unequip")gearPick(sl)}poll();return r}).catch(function(e){if(e.message!="unpaired")toast("No connection")})
 }
 /* buttons carry data-c (command) and data-a (JSON args); data-ask asks before running */
 document.addEventListener("click",function(ev){
@@ -465,6 +465,12 @@ function closeSk(){openSkill=null;render()}
 function setQ(v){query=v;render()}
 function setFight(v){fightAll=v=="1";render()}
 function loadCatalog(){api("/api/cmd",{cmd:"catalog"}).then(function(r){if(r.ok){catalog=r.data;render()}})}
+var gearSlot=null,gearOpts=null;
+function gearPick(id){
+  if(gearSlot==id){gearSlot=null;gearOpts=null;return render()}
+  gearSlot=id;gearOpts=null;render();
+  api("/api/cmd",{cmd:"gearoptions",slot:id}).then(function(r){if(gearSlot==id&&r.ok){gearOpts=r.data.items;render()}})
+}
 function loadGear(){api("/api/cmd",{cmd:"gear"}).then(function(r){if(r.ok){gear=r.data;render()}})}
 function pickC(v){csub=v;localStorage.setItem("pr_csub",v);if(v!="fight")loadGear();render()}
 function loadBank(){api("/api/cmd",{cmd:"bank",q:bankQ}).then(function(r){if(r.ok){bankData=r.data;render()}})}
@@ -602,7 +608,18 @@ function gearView(){
   if(!gear)return '<div class="center">Loading…</div>';
   var h='<h2>Loadouts</h2><div class="seg" style="flex-wrap:wrap">'+gear.loadouts.map(function(l){return '<button class="'+(l.current?"on":"")+'"'+(l.unlocked?'':' disabled style="opacity:.4"')+' data-c="loadout" data-a="'+esc(JSON.stringify({id:l.id}))+'"'+(l.current?'':' data-ask="Swap to '+esc(l.name)+'?"')+'>'+esc(l.name)+'</button>'}).join("")+'</div>';
   h+='<h2>Worn</h2><div class="list">';
-  gear.slots.forEach(function(s){h+='<div class="it">'+IC(s.icon)+'<div class="sp dim">'+esc(s.slot)+'</div><div>'+(s.item?'<b>'+esc(s.item)+'</b>'+(s.qty>1?' <span class="dim">×'+num(s.qty)+'</span>':''):'<span class="faint dim">empty</span>')+'</div></div>'});
+  gear.slots.forEach(function(s){
+    var open=gearSlot==s.id;
+    h+='<div class="it" data-fn="gearPick" data-v="'+esc(s.id)+'" style="cursor:pointer">'+IC(s.icon)+'<div class="sp dim">'+esc(s.slot)+'</div><div>'+(s.item?'<b>'+esc(s.item)+'</b>'+(s.qty>1?' <span class="dim">×'+num(s.qty)+'</span>':''):'<span class="faint dim">empty</span>')+'</div><span class="dim" style="margin-left:8px">'+(open?"▾":"›")+'</span></div>';
+    if(open){
+      h+='<div style="padding:4px 0 10px 18px">';
+      if(s.item)h+='<div style="margin-bottom:6px">'+B("Take off","dark sm","unequip",{id:s.itemId},"Take off "+s.item+"?")+'</div>';
+      if(!gearOpts)h+='<div class="small dim">Loading…</div>';
+      else if(!gearOpts.length)h+='<div class="small dim">Nothing in the bank fits here.</div>';
+      else gearOpts.forEach(function(o){h+='<div class="it">'+IC(o.icon)+'<div class="sp"><b>'+esc(o.name)+'</b> <span class="dim">×'+num(o.qty)+'</span></div><button class="btn gold sm" data-c="equip" data-a="'+esc(JSON.stringify({id:o.id,slot:s.id}))+'">Wear</button></div>'});
+      h+='</div>'
+    }
+  });
   return h+'</div>';
 }
 function buffsView(){

@@ -20,7 +20,7 @@ public static class Gear
         {
             foreach (var s in cb.Equipment.Config.EquipmentSlots)
                 if (cb.Equipment.TryGetActiveSlot(s, out var a))
-                    slots.Add(new { slot = s.DisplayName.ToString(), icon = a.IsOccupied ? "i:" + a.Equipped.Item.Id : null, item = a.IsOccupied ? a.Equipped.Item.DisplayName.ToString() : null, qty = a.IsOccupied ? a.Quantity : 0 });
+                    slots.Add(new { id = s.Id, slot = s.DisplayName.ToString(), itemId = a.IsOccupied ? a.Equipped.Item.Id : null, icon = a.IsOccupied ? "i:" + a.Equipped.Item.Id : null, item = a.IsOccupied ? a.Equipped.Item.DisplayName.ToString() : null, qty = a.IsOccupied ? a.Quantity : 0 });
         }
         catch (Exception e) { Skills.Log?.Invoke("gear slots: " + e.Message); }
 
@@ -51,6 +51,48 @@ public static class Gear
         }
         catch (Exception e) { Skills.Log?.Invoke("gear spells: " + e.Message); }
         return new { slots, loadouts, prayers, spells, spellBook = book, canSpells, prayerPoints = Skills.PrayerPoints(g) };
+    }
+
+    private static GamesByMalcs.Melvor2.Entities.Bank.BankEntity? BankOf(Game g) => g.Entities.GetAllObjects().OfType<GamesByMalcs.Melvor2.Entities.Bank.BankEntity>().FirstOrDefault();
+
+    /// <summary>The bank's items that fit a slot (and that the character may wear), for the phone's "change this" list.</summary>
+    public static object Options(Game g, string slotId)
+    {
+        var cb = Cb(g); var bank = BankOf(g);
+        var list = new List<object>();
+        if (cb == null || bank == null) return new { items = list };
+        foreach (var st in bank.Inventory.Stacks)
+        {
+            if (st.IsPlaceholder || st.Quantity <= 0) continue;
+            try
+            {
+                var slots = cb.Equipment.GetAvailableSlotsForItem(st.Item);
+                if (!slots.Any(x => x.Slot.Slot.Id == slotId)) continue;
+                list.Add(new { id = st.Item.Id, name = st.Item.DisplayName.ToString(), icon = "i:" + st.Item.Id, qty = st.Quantity });
+            }
+            catch { }
+        }
+        return new { items = list.Take(60).ToList() };
+    }
+
+    public static (bool, string) Equip(Game g, string itemId, string slotId)
+    {
+        var cb = Cb(g); var bank = BankOf(g); if (cb == null || bank == null) return (false, "no character");
+        if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(itemId, out var item) || item == null) return (false, "Unknown item.");
+        int have = bank.Inventory.GetQuantity(item); if (have <= 0) return (false, "None left in the bank.");
+        var slot = cb.Equipment.GetAvailableSlotsForItem(item).FirstOrDefault(x => x.Slot.Slot.Id == slotId);
+        if (slot == null) return (false, "That item does not fit there (or its requirements are not met).");
+        bank.ItemEquipping.EquipItem(item, have, slot.Slot.Slot);
+        bool ok = cb.Equipment.IsItemEquipped(item);
+        return ok ? (true, "Equipped " + item.DisplayName) : (false, "The game did not equip it.");
+    }
+
+    public static (bool, string) Unequip(Game g, string itemId)
+    {
+        var cb = Cb(g); if (cb == null) return (false, "no character");
+        if (!g.Data.TryGetObject<GamesByMalcs.Melvor2.Data.Items.Item>(itemId, out var item) || item == null) return (false, "Unknown item.");
+        bool ok = cb.Equipment.TryUnequipItem(item);
+        return ok ? (true, "Took off " + item.DisplayName) : (false, "Could not take it off (is the bank full?).");
     }
 
     public static (bool, string) Loadout(Game g, string id)
