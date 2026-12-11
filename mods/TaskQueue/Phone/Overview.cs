@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GamesByMalcs.Melvor2;
+using System.Reflection;
+using GamesByMalcs.Melvor2.Components.Experience;
+using GamesByMalcs.Melvor2.Components.Milestones;
 using GamesByMalcs.Melvor2.Components.MasteryGuild;
 using GamesByMalcs.Melvor2.Components.Statistics;
 using GamesByMalcs.Melvor2.Entities;
@@ -74,6 +77,44 @@ public static class Overview
             catch (Exception ex) { Skills.Log?.Invoke("statistics " + o.GetType().Name + ": " + ex.Message); }
         }
         return new { groups };
+    }
+
+    private static string? NameOf(object m)
+    {
+        try { var p = m.GetType().GetProperty("DisplayName", BindingFlags.Public | BindingFlags.Instance); return p?.GetValue(m)?.ToString(); }
+        catch { return null; }
+    }
+
+    /// <summary>The game's Guide: per skill, what unlocks at which level (milestones), and which of them you have reached.</summary>
+    public static object Guide(Game g)
+    {
+        var skills = new List<object>();
+        foreach (var o in g.Entities.GetAllObjects())
+        {
+            try
+            {
+                var prop = o.GetType().GetProperty("Milestones", BindingFlags.Public | BindingFlags.Instance);
+                if (prop?.GetValue(o) is not MilestonesComponent mc) continue;
+                var rows = new List<object>();
+                foreach (var m in mc.MilestonesSortedByLevel)
+                {
+                    if (!m.ShowInMilestones) continue;
+                    string? name = NameOf(m); if (string.IsNullOrWhiteSpace(name)) continue;
+                    int level = m.Requirements.Conditions.OfType<LevelCondition>().Select(c => c.Level).DefaultIfEmpty(0).Max();
+                    bool met = false; try { met = m.Requirements.AreMet; } catch { }
+                    rows.Add(new { name, level, met, category = m.Category?.DisplayName.ToString() });
+                }
+                if (rows.Count > 0) skills.Add(new { name = (o as GameEntity)?.DisplayName.ToString() ?? o.GetType().Name, level = SkillLevel(o), rows });
+            }
+            catch (Exception ex) { Skills.Log?.Invoke("guide " + o.GetType().Name + ": " + ex.Message); }
+        }
+        return new { skills };
+    }
+
+    private static int SkillLevel(object entity)
+    {
+        try { var e = entity.GetType().GetProperty("Experience", BindingFlags.Public | BindingFlags.Instance)?.GetValue(entity); return Convert.ToInt32(e?.GetType().GetProperty("Level")?.GetValue(e) ?? 0); }
+        catch { return 0; }
     }
 
     private static string Dur(double ms)

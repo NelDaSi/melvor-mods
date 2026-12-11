@@ -358,13 +358,15 @@ function farmDo(a,plot,recipe){cmd("farmdo",{action:a,plot:plot||"",recipe:recip
 function dur(ms){var m=Math.round(ms/60000);return m>=60?Math.floor(m/60)+"h "+(m%60)+"m":m+"m"}
 function plantPick(id){plantFor=plantFor==id?null:id;render()}
 /* ---------- Game overview: the in-game clock and weather, quests, completion (read only) ---------- */
-var game=null,mast=null,stats=null,statOpen=null,gameQ=null,gameTimer=0,gameMore=false;
+var game=null,mast=null,stats=null,statOpen=null,guide=null,guideOpen=null,gameQ=null,gameTimer=0,gameMore=false;
 function loadGame(){
   api("/api/cmd",{cmd:"overview"}).then(function(r){if(r.ok){game=r.data;if(tab=="game")render()}});
+  api("/api/cmd",{cmd:"guide"}).then(function(r){if(r.ok){guide=r.data.skills;if(tab=="game")render()}});
   api("/api/cmd",{cmd:"statistics"}).then(function(r){if(r.ok){stats=r.data.groups;if(tab=="game")render()}});
   api("/api/cmd",{cmd:"mastery"}).then(function(r){if(r.ok){mast=r.data.skills;if(tab=="game")render()}});
   clearInterval(gameTimer);gameTimer=setInterval(function(){if(tab=="game"&&!document.hidden)loadGame();else if(tab!="game")clearInterval(gameTimer)},6000)
 }
+function guideToggle(n){guideOpen=guideOpen==n?null:n;render()}
 function statToggle(n){statOpen=statOpen==n?null:n;render()}
 /* the browser has no pull-to-refresh once added to the home screen, and a plain tab cannot always tell the page is old: reload the whole page (keeps the pairing) */
 function refreshApp(){var b=document.getElementById("rf");if(b)b.style.opacity=".5";setTimeout(function(){location.reload()},120)}
@@ -387,6 +389,15 @@ function gameView(){
     started.forEach(function(x){var bn=x.bonuses.filter(function(b){return b.on}).length;
       h+='<div class="row2"><div class="t"><b>'+esc(x.name)+'</b><small>'+esc(x.rank||"")+' · '+x.tasksDone+' / '+x.tasks+' tasks · rank '+(bn+1)+' / '+(x.bonuses.length+1)+'</small>'+bar(x.need>0?x.cur/x.need*100:100,'y')+'</div><span class="dim" style="white-space:nowrap">'+x.points+(x.points==1?' pt':' pts')+'</span></div>'});
     if(rest.length)h+='<div class="row2" data-fn="toggleGameMore" style="cursor:pointer"><div class="t dim">'+(gameMore?"Hide":"Show")+' '+rest.length+' skills not started</div></div>'+(gameMore?rest.map(function(x){return '<div class="row2"><div class="t"><b>'+esc(x.name)+'</b><small>'+esc(x.rank||"")+' · 0 / '+x.tasks+' tasks</small></div></div>'}).join(""):"");
+    h+='</div>'
+  }
+  if(guide&&guide.length){
+    h+='<div class="cap">Guide · what unlocks next</div><div class="list">';
+    guide.forEach(function(sk){
+      var nxt=sk.rows.filter(function(r){return !r.met}),open=guideOpen==sk.name,nx=nxt.slice(0,2).map(function(r){return (r.level>0?"lvl "+r.level+": ":"")+r.name}).join(" · ");
+      h+='<div class="row2" data-fn="guideToggle" data-v="'+esc(sk.name)+'" style="cursor:pointer"><div class="t"><b>'+esc(sk.name)+' <span class="dim">· level '+sk.level+'</span></b><small>'+(nxt.length?esc(nx):"Everything unlocked")+'</small></div><span class="dim">'+(open?"▾":"›")+'</span></div>';
+      if(open)sk.rows.forEach(function(r){h+='<div class="row2" style="padding-left:26px;'+(r.met?'opacity:.55':'')+'"><div class="t small">'+esc(r.name)+(r.category?' <span class="dim">· '+esc(r.category)+'</span>':'')+'</div><span style="white-space:nowrap" class="'+(r.met?"dim":"")+'">'+(r.met?"✓":(r.level>0?"lvl "+r.level:"locked"))+'</span></div>'})
+    });
     h+='</div>'
   }
   if(stats&&stats.length){
@@ -659,7 +670,7 @@ function displayInfo(){
   return "window "+innerWidth+"×"+innerHeight+" · screen "+screen.width+"×"+screen.height+(vv?" · visual "+Math.round(vv.width)+"×"+Math.round(vv.height):"")+"\nsafe area top "+st+" bottom "+sb+" · tab bar bottom at "+Math.round(nv.bottom)+"\napp mode: "+((navigator.standalone||matchMedia("(display-mode: standalone)").matches)?"home-screen app":"browser tab")+" · stream: "+(stream.on?"live":"off")
 }
 function moreView(){
-  var h='<div class="cap" style="margin-top:6px">Game</div><div class="list"><div class="row2" data-t="game" style="cursor:pointer"><div class="t"><b>Game overview</b><small>Time and weather, completion, Mastery guild, statistics, quests</small></div><span class="chev">›</span></div></div><div class="cap">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
+  var h='<div class="cap" style="margin-top:6px">Game</div><div class="list"><div class="row2" data-t="game" style="cursor:pointer"><div class="t"><b>Game overview</b><small>Time and weather, completion, Mastery guild, guide, statistics, quests</small></div><span class="chev">›</span></div></div><div class="cap">Task Queue</div><div class="list"><div class="row2" data-t="queue" style="cursor:pointer"><div class="t"><b>Queue</b><small>Steps, keep-stocked groups, start and pause</small></div><span class="chev">›</span></div></div>';
   if(S.guards&&S.guards.length){h+='<div class="cap">Safety rules</div><div class="list">';S.guards.forEach(function(g){h+='<div class="row2"><div class="t small">'+esc(g.text)+'</div>'+SW(g.enabled,"guard",{i:g.i,on:!g.enabled})+'</div>'});h+='</div>'}
   h+='<div class="cap">This phone</div><div class="list"><div class="row2"><div class="t"><b>Add to home screen</b><small>In the browser\'s menu: opens like an app, without the address bar. The app keeps its own pairing: open it once and type the code shown in the game\'s Phone window.</small></div></div></div>';
   h+='<div class="list" style="margin-top:10px"><div class="row2" data-fn="openComputers" style="cursor:pointer"><div class="t"><b>Computers</b><small>'+esc(COMPS.filter(function(c){return c.token}).map(function(c){return c.name}).join(", ")||"none paired")+' · add, switch or unpair</small></div><span class="dim">›</span></div></div>';
