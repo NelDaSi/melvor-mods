@@ -5,6 +5,7 @@ using GamesByMalcs.Melvor2;
 using System.Reflection;
 using GamesByMalcs.Melvor2.Components.Experience;
 using GamesByMalcs.Melvor2.Components.Milestones;
+using GamesByMalcs.Melvor2.Components.Pets;
 using GamesByMalcs.Melvor2.Components.MasteryGuild;
 using GamesByMalcs.Melvor2.Components.Statistics;
 using GamesByMalcs.Melvor2.Entities;
@@ -75,6 +76,29 @@ public static class Overview
                 if (rows.Count > 0) groups.Add(new { name = (o as GameEntity)?.DisplayName.ToString() ?? o.GetType().Name, rows });
             }
             catch (Exception ex) { Skills.Log?.Invoke("statistics " + o.GetType().Name + ": " + ex.Message); }
+        }
+        return new { groups };
+    }
+
+    /// <summary>Pets per skill: which you have found and what each one gives.</summary>
+    public static object Pets(Game g)
+    {
+        var groups = new List<object>(); var seen = new HashSet<string>();
+        foreach (var o in g.Entities.GetAllObjects())
+        {
+            if (o is not IPetsEntity pe) continue;
+            try
+            {
+                var rows = new List<object>();
+                foreach (var kv in pe.Pets.ActivePets)
+                {
+                    string desc = ""; try { desc = kv.Key.Description ?? ""; } catch { }
+                    rows.Add(new { name = kv.Key.DisplayName.ToString(), desc, found = kv.Value.IsUnlocked });
+                }
+                string n = (o as GameEntity)?.DisplayName.ToString() ?? o.GetType().Name;
+                if (rows.Count > 0 && seen.Add(n)) groups.Add(new { name = n, found = pe.Pets.UnlockedPetCount, total = rows.Count, rows });
+            }
+            catch (Exception ex) { Skills.Log?.Invoke("pets " + o.GetType().Name + ": " + ex.Message); }
         }
         return new { groups };
     }
