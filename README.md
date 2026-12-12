@@ -97,10 +97,16 @@ Details: [docs/task-queue.md](docs/task-queue.md).
 
 ### Auto Eat
 
-Eats your selected food when your health drops below a limit (50% by default), whatever you are doing: fighting, thieving or any
-other skill that can hurt you. It waits until a whole bite fits in the health you are missing, unless health is critical, and
-picks the best food in the bank when the selected stack runs out. It is off until you switch it on (the **F4** window, or the
-Mods window, where the limit and the activities it applies to are set).
+Eats for you when your health is low, whatever you are doing: fighting, thieving or any other skill that can hurt you. Off until you
+switch it on. The **F4** window shows what it is doing and holds your **favorite food**; the rest is in the Mods window:
+
+- **Eat below:** a health limit for each activity (fighting, thieving, other skills, doing nothing).
+- **Which food:** your favorite first, the strongest, the strongest that does not overheal, the most or the least plentiful. When the
+  favorite runs out it can fall back to other food. Below the **critical health** the strongest food is always used.
+- **How much:** one piece, several pieces until health reaches a target, or as many as fit to fill the bar.
+- **Don't waste food:** waits until a whole piece fits in the health you are missing, unless health is critical.
+
+It puts the game's selected food back after eating, so the Task Queue's food guard keeps counting the food you chose.
 
 ### Auto Farm
 
