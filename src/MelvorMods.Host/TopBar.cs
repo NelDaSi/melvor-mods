@@ -3,14 +3,14 @@ using Godot;
 namespace MelvorMods.Host;
 
 /// <summary>
-/// Buttons for windows registered with topBarButton: inside the game's header navigation bar while a character is open,
-/// and as a floating button in the top-right corner on the save-selection screen (no character yet).
+/// Buttons for windows pinned to the header navigation bar while a character is open, a "Mods" entry in the game's Esc (pause) menu,
+/// and a Mods button in the top-right row of the character-selection page.
 /// </summary>
 internal sealed class TopBar
 {
     private readonly WindowRegistry _reg;
     private readonly Dictionary<ModWindow, Button> _inBar = new();
-    private MenuButton? _modsDrop;
+    private Button? _menuBtn;
     private Node? _nav;
     private int _frames;
     private bool _dirty = true;
@@ -21,17 +21,17 @@ internal sealed class TopBar
 
     public TopBar(WindowRegistry reg, Func<bool> updateAvailable) { _reg = reg; _updateAvailable = updateAvailable; reg.Changed += () => _dirty = true; }
 
-    /// <summary>A small gold dot on the header's Mods button while an update is waiting.</summary>
+    /// <summary>A small gold dot on the Esc menu's Mods button while an update is waiting.</summary>
     private void UpdateBadge()
     {
-        bool want = _updateAvailable() && _modsDrop != null && GodotObject.IsInstanceValid(_modsDrop) && _modsDrop.IsInsideTree();
+        bool want = _updateAvailable() && Alive(_menuBtn);
         if (!want) { if (_badge != null && GodotObject.IsInstanceValid(_badge)) { _badge.GetParent()?.RemoveChild(_badge); _badge.QueueFree(); } _badge = null; return; }
-        if (_badge != null && GodotObject.IsInstanceValid(_badge) && _badge.GetParent() == _modsDrop) return;
+        if (_badge != null && GodotObject.IsInstanceValid(_badge) && _badge.GetParent() == _menuBtn) return;
         var dot = new Panel { CustomMinimumSize = new Vector2(12, 12), Size = new Vector2(12, 12), MouseFilter = Control.MouseFilterEnum.Ignore };
         var sb = new StyleBoxFlat { BgColor = new Color(0.95f, 0.78f, 0.25f), BorderColor = new Color(0.1f, 0.08f, 0.03f) };
         sb.SetCornerRadiusAll(6); sb.SetBorderWidthAll(2); dot.AddThemeStyleboxOverride("panel", sb);
-        dot.Position = new Vector2(_modsDrop!.CustomMinimumSize.X - 18, 4);
-        _modsDrop.AddChild(dot); _badge = dot;
+        dot.Position = new Vector2(Math.Max(_menuBtn!.Size.X, _menuBtn.CustomMinimumSize.X) - 18, 6);
+        _menuBtn.AddChild(dot); _badge = dot;
     }
 
     public void Frame()
@@ -41,9 +41,10 @@ internal sealed class TopBar
         var nav = game ? FindNav() : null;
         if (nav != _nav || game != _hadGame) { _inBar.Clear(); _nav = nav; _hadGame = game; _dirty = true; }
         UpdateSelectScreen(game);
+        if (!game) _menuBtn = null; else SyncMenu();
         UpdateBadge();
         if (game && nav == null) return; // game is open but the header is not built yet
-        if (!_dirty && (nav == null || (_inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()) && (_modsDrop == null || (GodotObject.IsInstanceValid(_modsDrop) && _modsDrop.IsInsideTree()))))) return;
+        if (!_dirty && (nav == null || _inBar.Values.All(b => GodotObject.IsInstanceValid(b) && b.IsInsideTree()))) return;
         _dirty = false;
         SyncBar(nav);
     }
@@ -81,45 +82,24 @@ internal sealed class TopBar
         col.AddChild(icon); col.AddChild(label); b.AddChild(col);
     }
 
-    /// <summary>One "Mods" button for the header: opens a list of every mod window, so the bar does not grow with each mod.</summary>
-    /// <summary>Dev control channel: open the Mods dropdown as if it had been clicked.</summary>
-    public string OpenModsMenu()
+    /// <summary>"Mods" entry in the game's Esc (pause) menu, right after Settings. Opens the Mods window, which lists every mod window.</summary>
+    private void SyncMenu()
     {
-        if (_modsDrop == null || !GodotObject.IsInstanceValid(_modsDrop) || !_modsDrop.IsInsideTree()) return "no Mods button in the top bar";
-        _modsDrop.ShowPopup(); return "opened";
-    }
-
-    /// <summary>Dev control channel: save the open Mods dropdown's own image (popups are separate windows, so a game screenshot does not include them).</summary>
-    public string SaveModsMenuImage(string path)
-    {
-        if (_modsDrop == null || !GodotObject.IsInstanceValid(_modsDrop)) return "no Mods button";
-        var pop = _modsDrop.GetPopup();
-        if (!pop.Visible) return "the Mods dropdown is not open";
-        var err = pop.GetTexture().GetImage().SavePng(path);
-        return err == Error.Ok ? "saved " + path : "failed: " + err;
-    }
-
-    private MenuButton MakeModsDropdown()
-    {
-        var b = new MenuButton { CustomMinimumSize = new Vector2(68, 52), FocusMode = Control.FocusModeEnum.None, Flat = false };
-        FillNav(b, "Mods");
-        var pop = b.GetPopup();
-        GameStyle.PopupStyle(pop);
-        pop.AboutToPopup += () =>
-        {
-            HideTip(); pop.Clear(); int i = 0;
-            foreach (var w in _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods")) pop.AddItem(w.Title + (w.Chord.IsNone ? "" : $"    {w.KeyLabel}"), i++);
-            if (i == 0) pop.AddItem("No mod windows", 0);
-            if (_reg.TryGet("host/Mods", out _)) { pop.AddSeparator(); pop.AddItem(_updateAvailable() ? "Mod settings…  (update available)" : "Mod settings…", 1000); }
-        };
-        pop.IdPressed += id =>
-        {
-            if (id == 1000) { if (_reg.TryGet("host/Mods", out var m)) m.Toggle(); return; }
-            var list = _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods").ToList();
-            if (id >= 0 && id < list.Count) list[(int)id].Toggle();
-        };
-        if (!GameStyle.AttachGameTooltip(b, "Mods", "Open a mod window")) { b.MouseEntered += () => ShowTip(b, "Mods\nOpen a mod window"); b.MouseExited += HideTip; }
-        return b;
+        if (Alive(_menuBtn)) return;
+        var root = ((SceneTree)Engine.GetMainLoop()).Root;
+        // the pause menu's button column; other buttons elsewhere in the game share the name "SettingsButton"
+        var skip = root.FindChild("SkipOnboardingButton", true, false) as Button;
+        var anchor = skip?.GetParent()?.GetNodeOrNull<Button>("SettingsButton") ?? skip;
+        var box = anchor?.GetParent();
+        if (anchor == null || box == null || !_reg.TryGet("host/Mods", out var w)) return;
+        var b = new Button { Text = "Mods", CustomMinimumSize = anchor.CustomMinimumSize, SizeFlagsHorizontal = anchor.SizeFlagsHorizontal, FocusMode = anchor.FocusMode };
+        foreach (var st in new[] { "normal", "hover", "pressed", "focus", "disabled" }) { var sb = anchor.GetThemeStylebox(st); if (sb != null) b.AddThemeStyleboxOverride(st, sb); }
+        foreach (var c in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_focus_color" }) b.AddThemeColorOverride(c, anchor.GetThemeColor(c));
+        b.AddThemeFontSizeOverride("font_size", anchor.GetThemeFontSize("font_size"));
+        var f = anchor.GetThemeFont("font"); if (f != null) b.AddThemeFontOverride("font", f);
+        b.Pressed += () => w.Toggle();
+        box.AddChild(b); box.MoveChild(b, anchor.GetIndex() + 1);
+        _menuBtn = b;
     }
 
     private static CanvasLayer? _tipLayer;
@@ -152,13 +132,9 @@ internal sealed class TopBar
     {
         foreach (var b in _inBar.Values) if (GodotObject.IsInstanceValid(b)) { b.GetParent()?.RemoveChild(b); b.QueueFree(); }
         _inBar.Clear();
-        if (_modsDrop != null && GodotObject.IsInstanceValid(_modsDrop)) { _modsDrop.GetParent()?.RemoveChild(_modsDrop); _modsDrop.QueueFree(); }
-        _modsDrop = null;
         if (nav == null) return;
         var windows = _reg.Windows.Where(x => x.TopBar && x.Id != "host/Mods").ToList();
-        if (windows.Count == 0) return;
-        _modsDrop = MakeModsDropdown(); nav.AddChild(_modsDrop);          // every mod window is listed here
-        foreach (var w in windows.Where(x => x.Pinned))                  // pinned ones also get their own button
+        foreach (var w in windows.Where(x => x.Pinned))                  // pinned windows get a button in the header
         { var b = MakeNav(w); nav.AddChild(b); _inBar[w] = b; }
     }
 

@@ -414,7 +414,7 @@ internal sealed class ModsMenu
         row.AddChild(Btn(cap ? "press a key…" : w.KeyLabel, () => _reg.BeginCapture(w), "Click, then press the key you want", 96, cap ? new Color(1f, 0.85f, 0.5f) : null));
         row.AddChild(Btn("No key", () => _reg.SetKey(w, default), "Remove the hotkey"));
         row.AddChild(Spacer());
-        if (w.TopBar) row.AddChild(Btn(w.Pinned ? "Pinned" : "Pin", () => _reg.SetPinned(w, !w.Pinned), w.Pinned ? "Has its own button in the top bar. Click to move it into the Mods dropdown." : "Click to give it its own button in the top bar.", 76, w.Pinned ? new Color(0.7f, 1f, 0.7f) : null));
+        if (w.TopBar) row.AddChild(Btn(w.Pinned ? "Pinned" : "Pin", () => _reg.SetPinned(w, !w.Pinned), w.Pinned ? "Has its own button in the top bar. Click to unpin it. It still opens from the Mods window." : "Click to give it its own button in the top bar.", 76, w.Pinned ? new Color(0.7f, 1f, 0.7f) : null));
         col.AddChild(row);
         var others = _reg.Sharing(w).Select(o => o.Title).ToList();
         if (others.Count > 0) col.AddChild(Text("Same key as " + string.Join(", ", others), 12, Gold, wrap: true));

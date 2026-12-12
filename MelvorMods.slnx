@@ -6,6 +6,7 @@
     <Project Path="mods/AutoLoad/AutoLoad.csproj" />
     <Project Path="mods/GameSpeed/GameSpeed.csproj" />
     <Project Path="mods/AutoInventory/AutoInventory.csproj" />
+    <Project Path="mods/AutoEat/AutoEat.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/MelvorMods.Abstractions/MelvorMods.Abstractions.csproj" />

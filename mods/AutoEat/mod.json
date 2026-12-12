@@ -1,0 +1,8 @@
+{
+  "id": "auto-eat",
+  "name": "Auto Eat",
+  "version": "0.1.0",
+  "description": "Eats your food for you when your health gets low, in combat, thieving or anything else that hurts.",
+  "assembly": "AutoEat.dll",
+  "dependencies": []
+}
